@@ -4277,5 +4277,103 @@
   requestAnimationFrame(loop);
 })();
 </script>
+<script>
+// Lyria BGM add-only module (independent AudioContext; existing code untouched)
+
+(function(){
+  var P = {startSec:0.0, endSec:120.0, xfadeSec:4.0, startDelaySec:0.18, fadeInSec:2.4};
+  var START=P.startSec, END=P.endSec, XFADE=P.xfadeSec, PERIOD=(END-START)-XFADE;
+  var ctx=null, buffer=null, sceneGain=null, visGain=null, started=false, failed=false, timer=null, sceneTimer=null, curScene=null;
+  function slotCurve(dur){
+    var N=1024, arr=new Float32Array(N);
+    for(var i=0;i<N;i++){ var t=dur*i/(N-1);
+      if(t<XFADE) arr[i]=Math.sin(Math.PI/2*(t/XFADE));
+      else if(t<=PERIOD) arr[i]=1;
+      else if(t<PERIOD+XFADE) arr[i]=Math.cos(Math.PI/2*((t-PERIOD)/XFADE));
+      else arr[i]=0; }
+    return arr;
+  }
+  function makeSlot(when){
+    var src=ctx.createBufferSource(); src.buffer=buffer;
+    var g=ctx.createGain(); var dur=(END-START)+XFADE;
+    g.gain.setValueCurveAtTime(slotCurve(dur), when, dur);
+    src.connect(g); g.connect(sceneGain);
+    src.start(when, START, dur); src.stop(when+dur+0.1);
+  }
+  function schedule(){
+    var now=ctx.currentTime+0.05; makeSlot(now); var next=now+PERIOD;
+    timer=setInterval(function(){ if(!ctx) return;
+      if(ctx.currentTime>=next-0.3){ makeSlot(next); next+=PERIOD; } },200);
+  }
+  function setScene(gain, trans){
+    if(!sceneGain||!ctx) return;
+    var t=ctx.currentTime; sceneGain.gain.cancelScheduledValues(t);
+    sceneGain.gain.setValueAtTime(sceneGain.gain.value, t);
+    sceneGain.gain.linearRampToValueAtTime(gain, t+Math.max(0.05,trans));
+  }
+  
+  var cv=null, cx2=null;
+  function sampleScene(){
+    try{
+      if(!cv){ cv=document.getElementById('canvas'); if(!cv) return 'S1'; cx2=cv.getContext('2d'); }
+      var sx=cv.width/1280;
+      function px(x,y){ var d=cx2.getImageData(Math.min(cv.width-1,Math.round(x*sx)), Math.min(cv.height-1,Math.round(y*(cv.height/720))),1,1).data; return d; }
+      var d1=px(610,2), d2=px(675,2); var d=(d1[0]<=d2[0])?d1:d2; var R=d[0], B=d[2];
+      if(R>=134) return 'S1';
+      if(R<134&&(R>=17||B>=57)) return 'S2';
+      if(R<17&&B>=32&&B<57) return 'S3';
+      if(R<17&&B<32) return 'S4';
+      return 'S2';
+    }catch(e){ return 'S1'; }
+  }
+  var GAINS={S1:[0.140,1.8], S2:[0.110,2.5], S3:[0.080,3.0], S4:[0.058,3.0]};
+  function startScenes(){
+    var first=true;
+    sceneTimer=setInterval(function(){
+      var s=sampleScene(); if(s===curScene&&!first) return; curScene=s;
+      var g=GAINS[s]; setScene(g[0], first?P.fadeInSec:g[1]); first=false;
+    },250);
+    var s0=sampleScene(); curScene=s0; setScene(GAINS[s0][0], P.fadeInSec);
+  }
+
+  function load(attempt){
+    var ctrl=new AbortController(); var to=setTimeout(function(){ctrl.abort();},8000);
+    fetch('bgm_main.mp3',{signal:ctrl.signal}).then(function(r){ if(!r.ok) throw new Error('http '+r.status); return r.arrayBuffer(); })
+    .then(function(ab){ clearTimeout(to); return ctx.decodeAudioData(ab); })
+    .then(function(buf){ buffer=buf; if(END>buf.duration) END=buf.duration-0.05; PERIOD=(END-START)-XFADE;
+      schedule(); startScenes();
+      window.__lyriaBgm={playing:true, duration:buf.duration, ctx:ctx};
+    }).catch(function(e){ clearTimeout(to);
+      if(attempt<2){ setTimeout(function(){ if(ctx&&!buffer) load(attempt+1); }, attempt===0?1500:3000); }
+      else { failed=true; window.__lyriaBgm={playing:false, error:String(e), ctx:ctx}; }
+    });
+  }
+  function start(){
+    if(started||failed) return; started=true;
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+      ctx=new AC();
+      sceneGain=ctx.createGain(); sceneGain.gain.value=0;
+      visGain=ctx.createGain(); visGain.gain.value=1;
+      sceneGain.connect(visGain); visGain.connect(ctx.destination);
+      if(ctx.state==='suspended') ctx.resume();
+      setTimeout(function(){ load(0); }, Math.round(P.startDelaySec*1000));
+    }catch(e){ window.__lyriaBgm={playing:false,error:String(e)}; }
+  }
+  document.addEventListener('pointerdown', start, false);
+  document.addEventListener('touchstart', start, false);
+  document.addEventListener('visibilitychange', function(){
+    if(!ctx||!visGain) return; var t=ctx.currentTime;
+    if(document.hidden){ visGain.gain.cancelScheduledValues(t); visGain.gain.setValueAtTime(visGain.gain.value,t);
+      visGain.gain.linearRampToValueAtTime(0, t+0.12);
+      setTimeout(function(){ if(document.hidden&&ctx&&ctx.state==='running') ctx.suspend(); },140);
+    } else { if(ctx.state==='suspended') ctx.resume();
+      visGain.gain.cancelScheduledValues(t); visGain.gain.setValueAtTime(visGain.gain.value,t);
+      visGain.gain.linearRampToValueAtTime(1, t+0.6); }
+  });
+  window.__lyriaScene = function(){ return curScene; };
+})();
+
+</script>
 </body>
 </html>
