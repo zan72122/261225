@@ -1,0 +1,4281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #07080d;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 56.25vw;
+    max-height: 100vh;
+    max-width: 177.78vh;
+    background: #07080d;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const LOGICAL_W = 1280;
+  const LOGICAL_H = 720;
+
+  // Area boundaries: Left 45% (576px), Center 10% (128px), Right 45% (576px)
+  const PARK_W = 576;
+  const ALLEY_X = 576;
+  const ALLEY_W = 128;
+  const HOUSE_X = 704;
+  const HOUSE_W = 576;
+
+  // Living room large window: 440px x 320px
+  const WIN_X = 772;
+  const WIN_Y = 240;
+  const WIN_W = 440;
+  const WIN_H = 320;
+
+  // Large family photo frame: 140px x 100px
+  const PHOTO_W = 140;
+  const PHOTO_H = 100;
+  const PHOTO_X = WIN_X + (WIN_W - PHOTO_W) / 2; // 922
+  const PHOTO_Y = WIN_Y + 10; // 250
+
+  // Snapshot frames: 50px x 40px, max 6
+  const SNAP_W = 50;
+  const SNAP_H = 40;
+  const SNAP_Y = PHOTO_Y + PHOTO_H + 10; // 360
+
+  // Swing geometry (1 swing set only: 2 posts, 1 crossbar, 2 chains, 1 seat)
+  const SWING_PIVOT_BACK = { x: 286, y: 248 };
+  const SWING_PIVOT_FRONT = { x: 320, y: 260 };
+  const SWING_PIVOT_MID = { x: 303, y: 254 };
+  const CHAIN_LEN = 238;
+  const MAX_ANGLE_DEG = 65;
+  const MAX_ANGLE_RAD = (MAX_ANGLE_DEG * Math.PI) / 180;
+
+  // Door geometry
+  const DOOR_X = 620;
+  const DOOR_Y = 398;
+  const DOOR_W = 68;
+  const DOOR_H = 168;
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = LOGICAL_W * dpr;
+    canvas.height = LOGICAL_H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  // =========================================================================
+  // Procedural Web Audio Engine
+  // =========================================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.started = false;
+      this.mutedForFreeze = false;
+      this.masterGain = null;
+      this.ambGain = null;
+      this.eveGain = null;
+      this.nightGain = null;
+      this.windGain = null;
+      this.windFilter = null;
+      this.noiseBuffer = null;
+      this.cricketTimer = 0;
+      this.birdTimer = 1.5;
+      this.lastChainCreakPhase = 0;
+    }
+
+    init() {
+      if (this.started) {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.started = true;
+
+      // Create 2-second noise buffer
+      const sr = this.ctx.sampleRate;
+      this.noiseBuffer = this.ctx.createBuffer(1, sr * 2, sr);
+      const data = this.noiseBuffer.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < data.length; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + white * 0.099046;
+        b1 = 0.96300 * b1 + white * 0.2965164;
+        b2 = 0.57000 * b2 + white * 1.0526913;
+        data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.18;
+      }
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0.85;
+      this.masterGain.connect(this.ctx.destination);
+
+      this.ambGain = this.ctx.createGain();
+      this.ambGain.gain.value = 1.0;
+      this.ambGain.connect(this.masterGain);
+
+      // Evening soft breeze
+      const eveNoise = this.ctx.createBufferSource();
+      eveNoise.buffer = this.noiseBuffer;
+      eveNoise.loop = true;
+      const eveFilter = this.ctx.createBiquadFilter();
+      eveFilter.type = 'lowpass';
+      eveFilter.frequency.value = 340;
+      this.eveGain = this.ctx.createGain();
+      this.eveGain.gain.value = 0.09;
+      eveNoise.connect(eveFilter);
+      eveFilter.connect(this.eveGain);
+      this.eveGain.connect(this.ambGain);
+      eveNoise.start();
+
+      // Night deep air
+      const nightNoise = this.ctx.createBufferSource();
+      nightNoise.buffer = this.noiseBuffer;
+      nightNoise.loop = true;
+      const nightFilter = this.ctx.createBiquadFilter();
+      nightFilter.type = 'bandpass';
+      nightFilter.frequency.value = 600;
+      nightFilter.Q.value = 1.2;
+      this.nightGain = this.ctx.createGain();
+      this.nightGain.gain.value = 0.0;
+      nightNoise.connect(nightFilter);
+      nightFilter.connect(this.nightGain);
+      this.nightGain.connect(this.ambGain);
+      nightNoise.start();
+
+      // Swing wind whoosh continuous node
+      const windSrc = this.ctx.createBufferSource();
+      windSrc.buffer = this.noiseBuffer;
+      windSrc.loop = true;
+      this.windFilter = this.ctx.createBiquadFilter();
+      this.windFilter.type = 'bandpass';
+      this.windFilter.frequency.value = 320;
+      this.windFilter.Q.value = 1.8;
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0.0;
+      windSrc.connect(this.windFilter);
+      this.windFilter.connect(this.windGain);
+      this.windGain.connect(this.ambGain);
+      windSrc.start();
+    }
+
+    setFreezeMute(freeze) {
+      if (!this.started || !this.ctx) return;
+      this.mutedForFreeze = freeze;
+      const now = this.ctx.currentTime;
+      this.ambGain.gain.cancelScheduledValues(now);
+      if (freeze) {
+        this.ambGain.gain.setValueAtTime(0.0, now);
+      } else {
+        this.ambGain.gain.setValueAtTime(0.001, now);
+        this.ambGain.gain.linearRampToValueAtTime(1.0, now + 0.25);
+      }
+    }
+
+    update(dt, progress01, angularVel, angleRad) {
+      if (!this.started || !this.ctx) return;
+      if (this.mutedForFreeze) return;
+
+      const now = this.ctx.currentTime;
+      const eveLevel = Math.max(0, 1 - progress01 * 1.8) * 0.09;
+      const nightLevel = Math.min(1, Math.max(0, (progress01 - 0.25) * 1.5)) * 0.035;
+      this.eveGain.gain.setTargetAtTime(eveLevel, now, 0.1);
+      this.nightGain.gain.setTargetAtTime(nightLevel, now, 0.1);
+
+      // Swing wind sound
+      const speed = Math.min(1, Math.abs(angularVel) / 4.2);
+      this.windGain.gain.setTargetAtTime(speed * speed * 0.16, now, 0.04);
+      this.windFilter.frequency.setTargetAtTime(240 + speed * 420, now, 0.04);
+
+      // Subtle chain creak near turning points / motion
+      if (speed > 0.28) {
+        this.lastChainCreakPhase += Math.abs(angularVel) * dt;
+        if (this.lastChainCreakPhase > 1.45) {
+          this.lastChainCreakPhase = 0;
+          this.playChainCreak(speed, angleRad > 0);
+        }
+      }
+
+      // Evening distant bird tone (Stage 1)
+      if (progress01 < 0.3) {
+        this.birdTimer -= dt;
+        if (this.birdTimer <= 0) {
+          this.birdTimer = 3.2 + Math.random() * 3.5;
+          this.playEveningBird((1 - progress01 / 0.3) * 0.035);
+        }
+      }
+
+      // Night insects / crickets (Stage 2 -> 4)
+      if (progress01 >= 0.28) {
+        const intensity = Math.min(1, (progress01 - 0.25) / 0.45);
+        this.cricketTimer -= dt;
+        if (this.cricketTimer <= 0) {
+          this.cricketTimer = 0.85 + Math.random() * (1.4 - intensity * 0.5);
+          this.playCricket(intensity * 0.045);
+        }
+      }
+    }
+
+    playEveningBird(vol) {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1650, now);
+      osc.frequency.exponentialRampToValueAtTime(1320, now + 0.18);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      osc.connect(g);
+      g.connect(this.ambGain);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    }
+
+    playCricket(vol) {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const baseFreq = 4250 + Math.random() * 320;
+      const pulses = 2;
+      for (let p = 0; p < pulses; p++) {
+        const t0 = now + p * 0.28;
+        const osc = this.ctx.createOscillator();
+        const mod = this.ctx.createOscillator();
+        const modGain = this.ctx.createGain();
+        const g = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq, t0);
+
+        mod.type = 'sine';
+        mod.frequency.setValueAtTime(48, t0);
+        modGain.gain.setValueAtTime(vol * 0.5, t0);
+
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(vol, t0 + 0.03);
+        g.gain.setValueAtTime(vol * 0.9, t0 + 0.16);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.23);
+
+        mod.connect(modGain);
+        modGain.connect(g.gain);
+        osc.connect(g);
+        g.connect(this.ambGain);
+
+        osc.start(t0);
+        mod.start(t0);
+        osc.stop(t0 + 0.24);
+        mod.stop(t0 + 0.24);
+      }
+    }
+
+    playChainCreak(intensity, dirRight) {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const f1 = dirRight ? 2350 : 2120;
+      const f2 = dirRight ? 2680 : 1960;
+      osc.frequency.setValueAtTime(f1, now);
+      osc.frequency.linearRampToValueAtTime(f2, now + 0.09);
+      const v = Math.min(0.025, intensity * 0.02);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(v, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+      osc.connect(g);
+      g.connect(this.ambGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+
+    playPeelHint() {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(1600, now);
+      f.Q.value = 3.0;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.03, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      src.connect(f);
+      f.connect(g);
+      g.connect(this.ambGain);
+      src.start(now, Math.random() * 0.5, 0.1);
+    }
+
+    playPeelTick(tension) {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(1400 + tension * 1400, now);
+      f.Q.value = 4.5;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.05, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      src.connect(f);
+      f.connect(g);
+      g.connect(this.ambGain);
+      src.start(now, Math.random(), 0.05);
+    }
+
+    playPeelPop() {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      // Crisp sticker peel pop
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.09);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(g);
+      g.connect(this.ambGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = 1800;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.11, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      src.connect(f);
+      f.connect(ng);
+      ng.connect(this.ambGain);
+      src.start(now, 0.2, 0.08);
+    }
+
+    playStepHop(pitchMul = 1) {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(340 * pitchMul, now);
+      osc.frequency.exponentialRampToValueAtTime(520 * pitchMul, now + 0.055);
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(g);
+      g.connect(this.ambGain);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    }
+
+    playDoor(open) {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(open ? 190 : 240, now);
+      osc.frequency.exponentialRampToValueAtTime(open ? 290 : 125, now + 0.09);
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(g);
+      g.connect(this.ambGain);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    }
+
+    playDoorLock() {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      // A metal catch followed by the lower knock of the bolt.
+      for (const [delay, hz, length] of [[0, 3200, 0.045], [0.073, 1050, 0.085]]) {
+        const start = now + delay;
+        const click = this.ctx.createBufferSource();
+        click.buffer = this.noiseBuffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = hz;
+        filter.Q.value = 2.5;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.42, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + length);
+        click.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ambGain);
+        click.start(start, 0, length);
+      }
+    }
+
+    playSandScuff() {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(920, now);
+      f.Q.value = 1.4;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      src.connect(f);
+      f.connect(g);
+      g.connect(this.ambGain);
+      src.start(now, Math.random() * 0.8, 0.16);
+    }
+
+    playStreetlampFlicker() {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      [0, 0.11].forEach((offset, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(idx === 0 ? 120 : 180, now + offset);
+        g.gain.setValueAtTime(0.045, now + offset);
+        g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.06);
+        osc.connect(g);
+        g.connect(this.ambGain);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.07);
+      });
+    }
+
+    playDishClink(isMilestone = false) {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      const freqs = isMilestone ? [1480, 1960, 2480] : [1620 + Math.random() * 280, 2340 + Math.random() * 200];
+      freqs.forEach((freq, i) => {
+        const t0 = now + i * 0.045;
+        const osc = this.ctx.createOscillator();
+        const f = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t0);
+        f.type = 'lowpass';
+        f.frequency.value = 2600; // Muffled gently through window glass
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.linearRampToValueAtTime(isMilestone ? 0.05 : 0.036, t0 + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.19);
+        osc.connect(f);
+        f.connect(g);
+        g.connect(this.ambGain);
+        osc.start(t0);
+        osc.stop(t0 + 0.21);
+      });
+    }
+
+    playSnapshotShutter() {
+      if (!this.started || this.mutedForFreeze) return;
+      const now = this.ctx.currentTime;
+      // A sharp opening click followed by a lower mechanical snap.
+      [[0, 3800, 0.26], [0.052, 1100, 0.2]].forEach(([delay, freq, level]) => {
+        const t = now + delay;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(freq, t);
+        f.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.035);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level, t + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+        src.connect(f);
+        f.connect(g);
+        g.connect(this.ambGain);
+        src.start(t, 0.28 + delay, 0.045);
+      });
+    }
+
+    playFilmFlip() {
+      // Played during the 0.8s freeze directly to masterGain (bypassing muted ambGain)
+      if (!this.started || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(1250, now);
+      f.frequency.exponentialRampToValueAtTime(520, now + 0.065);
+      f.Q.value = 2.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.085, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+      src.connect(f);
+      f.connect(g);
+      g.connect(this.masterGain);
+      src.start(now, 0.35, 0.08);
+    }
+
+    playPhotoAccents() {
+      if (!this.started || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const envelope = (start, peak, duration) => {
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        gain.connect(this.masterGain);
+        return gain;
+      };
+
+      // A high glass swish at the flip, then the frame taps the wall 20 ms later.
+      const swish = this.ctx.createBufferSource();
+      swish.buffer = this.noiseBuffer;
+      const glass = this.ctx.createBiquadFilter();
+      glass.type = 'bandpass';
+      glass.frequency.setValueAtTime(4200, now);
+      glass.frequency.exponentialRampToValueAtTime(8400, now + 0.055);
+      swish.connect(glass);
+      glass.connect(envelope(now, 0.14, 0.085));
+      swish.start(now, 0.65, 0.085);
+
+      const land = now + 0.020;
+      const wood = this.ctx.createOscillator();
+      wood.type = 'triangle';
+      wood.frequency.setValueAtTime(710, land);
+      wood.frequency.exponentialRampToValueAtTime(360, land + 0.025);
+      wood.connect(envelope(land, 0.04, 0.06));
+      wood.start(land);
+      wood.stop(land + 0.06);
+    }
+  }
+
+  const sound = new SoundEngine();
+
+  // =========================================================================
+  // Static Scene Data (Stars, Trees, Scenery)
+  // =========================================================================
+  // 24 stars total: first 6 appear in Stage 2 (9..18), all 24 appear in Stage 3 (19+)
+  const STARS = [
+    // First 6 stars
+    { x: 95, y: 56, r: 1.9, phase: 0.2 },
+    { x: 240, y: 42, r: 2.1, phase: 1.4 },
+    { x: 382, y: 74, r: 1.8, phase: 2.7 },
+    { x: 520, y: 48, r: 2.0, phase: 3.9 },
+    { x: 660, y: 64, r: 1.9, phase: 5.1 },
+    { x: 825, y: 44, r: 2.1, phase: 0.8 },
+    // Remaining 18 stars (total 24)
+    { x: 42, y: 108, r: 1.4, phase: 1.1 },
+    { x: 155, y: 92, r: 1.6, phase: 2.3 },
+    { x: 198, y: 28, r: 1.5, phase: 4.4 },
+    { x: 298, y: 62, r: 1.7, phase: 0.5 },
+    { x: 344, y: 30, r: 1.4, phase: 3.2 },
+    { x: 445, y: 38, r: 1.6, phase: 1.9 },
+    { x: 478, y: 96, r: 1.5, phase: 4.9 },
+    { x: 582, y: 34, r: 1.7, phase: 2.6 },
+    { x: 618, y: 88, r: 1.4, phase: 0.9 },
+    { x: 722, y: 36, r: 1.6, phase: 3.7 },
+    { x: 765, y: 78, r: 1.4, phase: 5.5 },
+    { x: 895, y: 30, r: 1.6, phase: 1.7 },
+    { x: 960, y: 58, r: 1.5, phase: 4.1 },
+    { x: 1045, y: 34, r: 1.7, phase: 2.9 },
+    { x: 1120, y: 52, r: 1.5, phase: 0.3 },
+    { x: 1195, y: 32, r: 1.8, phase: 3.5 },
+    { x: 1245, y: 70, r: 1.4, phase: 5.0 },
+    { x: 130, y: 138, r: 1.4, phase: 2.0 }
+  ];
+
+  // Canopy leaf clusters for the 2 deciduous trees in the park
+  const TREE_CLUSTERS = [
+    // Left tree canopy spreading overhead
+    { x: 35, y: 95, rx: 68, ry: 46, shade: 0 },
+    { x: 95, y: 65, rx: 76, ry: 48, shade: 1 },
+    { x: 165, y: 82, rx: 74, ry: 44, shade: 2 },
+    { x: 225, y: 105, rx: 62, ry: 38, shade: 1 },
+    { x: 115, y: 120, rx: 72, ry: 42, shade: 0 },
+    { x: 45, y: 145, rx: 58, ry: 36, shade: 2 },
+    // Right-park tree canopy spreading overhead
+    { x: 410, y: 108, rx: 64, ry: 38, shade: 1 },
+    { x: 472, y: 78, rx: 76, ry: 46, shade: 2 },
+    { x: 538, y: 96, rx: 66, ry: 44, shade: 0 },
+    { x: 485, y: 126, rx: 68, ry: 40, shade: 1 }
+  ];
+
+  // Milestones where +2 table items and +1 wall snapshot are added (6 total)
+  const MILESTONES = [5, 10, 15, 20, 25, 29];
+  // Move the normal serving on pump 15 to 9. Pumps 9–15 still use eight slots.
+  const NORMAL_ITEM_PUMPS = new Set([
+    1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 13, 16, 18, 20, 22, 24, 25, 27, 29
+  ]);
+  // 19 normal + 12 milestone items, capped at 30 on pump 29.
+
+  // Predefined table item slots on the dining table (WIN_X: 772..1212, table y: 504..556)
+  const WHOLE_CAKE = { type: 'wholeCake', x: 992, y: 556 };
+  const TABLE_ITEM_DEFS = [
+    { type: 'mug', x: 1126, y: 516, color: '#E74C43', shade: '#A83130' },
+    { type: 'mug', x: 1036, y: 516, color: '#3BA46D', shade: '#206949' },
+    { type: 'tumbler', x: 944, y: 516, color: '#FFCF38', shade: '#C48216' },
+    { type: 'tumbler', x: 837, y: 516, color: '#489DE5', shade: '#235999' },
+    { type: 'omurice', x: 992, y: 531 }, // Pump 5 also adds the cake and reserves the steak.
+    { type: 'cake', x: 922, y: 534, seed: 0.3 },
+    { type: 'hamburg', x: 1075, y: 534 }, // Served on pump 7.
+    { type: 'cornSoup', x: 867, y: 536 }, // Pump 6
+    { type: 'salad', x: 1149, y: 536 }, // Pump 8
+    { type: 'friedShrimp', x: 901, y: 524 }, // Pump 9
+    { type: 'cake', x: 1012, y: 533, seed: 0.5,
+      side: { x: 1173, y: 516, draw: drawOrangePitcher } }, // Pump 10
+    { type: 'karaage', x: 952, y: 556, serveAt: 12 },
+    { type: 'puddings', x: 1118, y: 548, serveAt: 14 },
+    { type: 'pizza', x: 1042, y: 556 }, // Pump 11
+    { type: 'plateStack', x: 814, y: 542, seed: 0.9 }, // Pump 13, four plates
+    { type: 'cake', x: 882, y: 527, seed: 0.8,
+      side: { x: 1085, y: 515, draw: drawFruitBasket } }, // Pump 15
+    { type: 'plateStack', x: 1160, y: 542, seed: 0.4 },
+    { type: 'creamStew', x: 839, y: 555, serveAt: 17,
+      side: { x: 990, y: 502, draw: () => drawDinnerPlate('roastChicken') },
+      crown: { x: 915, y: 517, color: '#FFE066' } }, // Pump 16
+    { type: 'flowerVase', x: 811, y: 518, serveAt: 19,
+      side: { x: 942, y: 535, draw: drawStrawberryMilk } }, // Pump 18
+    { type: 'cake', x: 1054, y: 530, seed: 0.6 },
+    { ...WHOLE_CAKE, serveAt: 21 },
+    { ...WHOLE_CAKE, serveAt: 22, candles: true },
+    { type: 'donuts', x: 893, y: 556, serveAt: 23,
+      side: { x: 844, y: 518, draw: () => drawPlateStack(0.9) } }, // Keep the plates on pump 22.
+    { type: 'sundae', x: 1172, y: 555 }, // Pump 24
+    { type: 'cake', x: 968, y: 532, seed: 0.2,
+      side: { x: WHOLE_CAKE.x, y: 544, draw: drawGoldenPaperCrown } }, // Pump 25
+    { type: 'streamers', serveAt: 26 },
+    { type: 'fruitParfait', x: 868, y: 556, serveAt: 27,
+      side: { x: 868, y: 548, draw: drawBananaPeel } }, // Keep pump 25 until the platter covers it.
+    { type: 'starCookies', x: 1138, y: 510, serveAt: 28,
+      side: { x: 1125, y: 534, draw: () => drawPlateStack(0.5) } }, // Pump 27
+    { type: 'juiceGlasses',
+      side: { x: 940, y: 547, draw: () => drawPaperCrownShape(0, 0, 0.72, '#FFD12A') } }, // Pump 29
+    { type: 'cake', x: 1088, y: 532, seed: 0.1 }
+  ];
+
+  // =========================================================================
+  // Application State
+  // =========================================================================
+  const PHASE_IDLE = 'IDLE';               // Before shadow is peeled
+  const PHASE_DRAGGING = 'DRAGGING';       // Dragging shadow
+  const PHASE_WALKING = 'WALKING';         // Shadow walking 1s to house & entering door
+  const PHASE_PLAYING = 'PLAYING';         // Shadow seated, pumping swing
+
+  // After the photo swap, each panel travels one tenth of the pane per pump.
+  const CURTAIN_SECONDS = 0.36;
+  const FAREWELL_SECONDS = 1.08;
+  const SUN_HOME = { x: 1158, y: 40 };
+  const SUN_RADIUS = 24;
+  const REWIND_SECONDS = 1.2;
+
+  const createInitialState = () => ({
+    time: 0,
+    phase: PHASE_IDLE,
+
+    // Time progression: 0..30 steps
+    timeStepTarget: 0,
+    timeStepSmooth: 0,
+
+    // Swing physics & chain events
+    pumpCount: 0,              // Cumulative pumps after shadow is seated
+    swingPhase: 0,             // Oscillator phase: 0 = bottom moving right, PI/2 = right apex
+    swingOmega: 4.3,
+    swingAmp: 0.03,            // Current amplitude in radians
+    swingTargetAmp: 0.03,
+    swingAngle: 0,
+    swingAngularVel: 0,
+    kickAnim: 0,               // Player leg kick animation timer
+
+    // Pending single-pump sequence tracking
+    activePumpIndex: 0,        // 0 if no unprocessed pump cycle, else pumpCount
+    awaitingBottom: false,
+    awaitingRightApex: false,
+    propagationTimer: -1,      // 0.2s delay after right apex to trigger shadow reaction
+    propagationPumpIdx: 0,
+    windowLight: null,         // One light from the swing to the window
+
+    // 30th pump climax freeze
+    climaxTriggered: false,
+    freezeTimer: 0,            // 0.8s freeze countdown
+    freezeElapsed: 0,
+    photoApexAt: null,         // Game time pauses here during the photo swap
+    photoReplaced: false,
+    photoHighlight: 0,
+
+    // Pumps 31..35 and the return to sunset
+    curtainAt: null,
+    lockAt: null,
+    resetSun: null,
+
+    // Shadow peeling & walking
+    shadowExistsOnGround: true,
+    peelHintTimer: 1.4,
+    shadowIdleTime: 0,
+    dragPointerId: null,
+    dragX: 390,
+    dragY: 625,
+    shadowDetachedFromAnkle: false,
+    lastPeelTickDist: 0,
+
+    walkTimer: 0,
+    walkStartX: 400,
+    walkStartY: 620,
+    doorOpen: 0,
+    doorAjarAt: null,          // The 15th pump leaves the entrance ajar
+    shadowSeated: false,
+
+    // Streetlamp flicker at pump 9
+    lampLit: false,
+    lampFlickerTimer: 0,
+    lampBrightness: 0,
+
+    // Accumulations
+    scuffs: [],                // Max 30
+    leaves: [],                // Max 30 (never disappear)
+    tableItems: [],            // Max 30
+    snapshots: [],             // Max 6
+
+    // Indoor characters & seats
+    // Seat X positions smoothly interpolated
+    shadowSeatX: 848,
+    sisSeatX: 944,
+    dadSeatX: 1036,
+    momSeatX: 1126,
+
+    shadowPoseType: 0,
+    shadowActionTimer: 0,
+    familyReactTimer: 0,
+    talkTimer: 0,
+    talkTarget: 0
+  });
+  const state = createInitialState();
+
+  // =========================================================================
+  // Color & Math Helpers
+  // =========================================================================
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function smoothStep(t) {
+    const p = clamp(t, 0, 1);
+    return p * p * (3 - 2 * p);
+  }
+
+  function lerpColor(hex1, hex2, t) {
+    const c1 = parseInt(hex1.slice(1), 16);
+    const c2 = parseInt(hex2.slice(1), 16);
+    const r = Math.round(lerp((c1 >> 16) & 255, (c2 >> 16) & 255, t));
+    const g = Math.round(lerp((c1 >> 8) & 255, (c2 >> 8) & 255, t));
+    const b = Math.round(lerp(c1 & 255, c2 & 255, t));
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function getSkyPalette(step) {
+    // Stage 1 (0..8): Madder / orange sunset
+    // Stage 2 (9..18): Purple / ultramarine dusk
+    // Stage 3 & 4 (19..30): Deep navy night
+    const s1 = { top: '#B83B2A', mid: '#E86F38', bot: '#FFBE6B', ground: '#C78A56', ambient: 1.0 };
+    const s2 = { top: '#1E2559', mid: '#4E387E', bot: '#B55B68', ground: '#52577A', ambient: 0.52 };
+    const s3 = { top: '#060B1E', mid: '#0E1A3D', bot: '#1A2B56', ground: '#1E263B', ambient: 0.18 };
+
+    if (step <= 8) {
+      const t = clamp(step / 8, 0, 1) * 0.32;
+      return {
+        top: lerpColor(s1.top, s2.top, t),
+        mid: lerpColor(s1.mid, s2.mid, t),
+        bot: lerpColor(s1.bot, s2.bot, t),
+        ground: lerpColor(s1.ground, s2.ground, t),
+        ambient: lerp(s1.ambient, s2.ambient, t)
+      };
+    } else if (step <= 18) {
+      const u = clamp((step - 8) / 10, 0, 1);
+      const t = 0.32 + u * 0.68;
+      if (t <= 1) {
+        const sub = clamp((step - 8) / 6, 0, 1);
+        const sub2 = clamp((step - 14) / 4, 0, 1);
+        const topA = lerpColor(s1.top, s2.top, Math.min(1, 0.32 + sub * 0.68));
+        const midA = lerpColor(s1.mid, s2.mid, Math.min(1, 0.32 + sub * 0.68));
+        const botA = lerpColor(s1.bot, s2.bot, Math.min(1, 0.32 + sub * 0.68));
+        const grdA = lerpColor(s1.ground, s2.ground, Math.min(1, 0.32 + sub * 0.68));
+        return {
+          top: lerpColor(topA, s3.top, sub2 * 0.55),
+          mid: lerpColor(midA, s3.mid, sub2 * 0.55),
+          bot: lerpColor(botA, s3.bot, sub2 * 0.55),
+          ground: lerpColor(grdA, s3.ground, sub2 * 0.55),
+          ambient: lerp(lerp(s1.ambient, s2.ambient, Math.min(1, 0.32 + sub * 0.68)), s3.ambient, sub2 * 0.55)
+        };
+      }
+    }
+    const v = clamp((step - 18) / 6, 0, 1);
+    const startTop = lerpColor(s2.top, s3.top, 0.55);
+    const startMid = lerpColor(s2.mid, s3.mid, 0.55);
+    const startBot = lerpColor(s2.bot, s3.bot, 0.55);
+    const startGrd = lerpColor(s2.ground, s3.ground, 0.55);
+    const startAmb = lerp(s2.ambient, s3.ambient, 0.55);
+    return {
+      top: lerpColor(startTop, s3.top, v),
+      mid: lerpColor(startMid, s3.mid, v),
+      bot: lerpColor(startBot, s3.bot, v),
+      ground: lerpColor(startGrd, s3.ground, v),
+      ambient: lerp(startAmb, s3.ambient, v)
+    };
+  }
+
+  // =========================================================================
+  // Accumulations & Chain Event Functions
+  // =========================================================================
+  function getSeatAnklePos() {
+    const a = state.swingAngle;
+    const seatX = SWING_PIVOT_MID.x + Math.sin(a) * CHAIN_LEN;
+    const seatY = SWING_PIVOT_MID.y + Math.cos(a) * CHAIN_LEN;
+    return {
+      seatX,
+      seatY,
+      ankleX: seatX + Math.sin(a) * 28 + 10,
+      ankleY: seatY + Math.cos(a) * 28 + 22
+    };
+  }
+
+  function addSandScuff(pumpIdx) {
+    if (state.scuffs.length >= 30) return;
+    const idx = state.scuffs.length;
+    const spread = (Math.random() - 0.5) * 20;
+    const yOff = (Math.random() - 0.5) * 14;
+    state.scuffs.push({
+      cx: 306 + spread * 0.4,
+      cy: 606 + yOff,
+      len: 44 + Math.min(30, idx) * 1.4 + Math.random() * 10,
+      curve: 7 + Math.random() * 6,
+      width: 2.2 + (idx / 30) * 3.5,
+      darkness: 0.22 + (idx / 30) * 0.48
+    });
+  }
+
+  function spawnOrFlutterLeaves() {
+    const palette = ['#D95B26', '#E88A25', '#C23E29', '#DFA62E', '#B34924'];
+    const count = 2 + (Math.random() < 0.5 ? 1 : 0); // 2 to 3 leaves
+
+    if (state.leaves.length < 30) {
+      const canAdd = Math.min(count, 30 - state.leaves.length);
+      for (let i = 0; i < canAdd; i++) {
+        const fromLeftTree = Math.random() < 0.55;
+        const startX = fromLeftTree ? (60 + Math.random() * 185) : (395 + Math.random() * 140);
+        const startY = 105 + Math.random() * 65;
+        const targetX = clamp(startX + (Math.random() - 0.35) * 150, 28, PARK_W - 32);
+        const targetY = 588 + Math.random() * 98;
+        state.leaves.push({
+          x: startX,
+          y: startY,
+          startX,
+          startY,
+          targetX,
+          targetY,
+          fallProgress: 0,
+          fallSpeed: 0.65 + Math.random() * 0.4,
+          swayAmp: 18 + Math.random() * 18,
+          swayFreq: 5 + Math.random() * 3,
+          swayOffset: Math.random() * Math.PI * 2,
+          rot: Math.random() * Math.PI * 2,
+          size: 6.5 + Math.random() * 3.5,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          flutter: 0
+        });
+      }
+    } else {
+      // Max 30 reached: never remove any leaf; flutter 2-3 existing fallen leaves in the swing breeze
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor(Math.random() * state.leaves.length);
+        const leaf = state.leaves[idx];
+        if (leaf && leaf.fallProgress >= 1) {
+          leaf.flutter = 1.0;
+        }
+      }
+    }
+  }
+
+  function addTableItems(count) {
+    for (let i = 0; i < count; i++) {
+      if (state.tableItems.length >= 30) break;
+      const def = TABLE_ITEM_DEFS[state.tableItems.length];
+      state.tableItems.push({
+        ...def,
+        popAnim: 1.0
+      });
+    }
+  }
+
+  function triggerBottomPassage(pumpIdx) {
+    addSandScuff(pumpIdx);
+    spawnOrFlutterLeaves();
+    sound.playSandScuff();
+
+    state.timeStepTarget = Math.min(30, pumpIdx);
+
+    // Stage 2 entry (9th pump): Streetlamp flickers on
+    if (pumpIdx >= 9 && !state.lampLit) {
+      state.lampLit = true;
+      state.lampFlickerTimer = 0.42;
+      sound.playStreetlampFlicker();
+    }
+  }
+
+  function triggerWindowPropagation(pumpIdx) {
+    // Shadow comical gesture & family smiling reaction
+    state.shadowActionTimer = 0.95;
+    if (pumpIdx >= 21) {
+      state.shadowPoseType = 4 + (pumpIdx % 2); // Royal toast / center comedy
+    } else if (pumpIdx >= 11) {
+      state.shadowPoseType = 2 + (pumpIdx % 2); // Magic / cheer toast
+    } else {
+      state.shadowPoseType = pumpIdx % 2;       // Exaggerated knife & fork / polite toast
+    }
+    state.familyReactTimer = 0.9;
+
+    const isMilestone = MILESTONES.includes(pumpIdx);
+    let addCount = 0;
+    if (NORMAL_ITEM_PUMPS.has(pumpIdx)) {
+      addCount += 1;
+    }
+    if (isMilestone) {
+      addCount += 2; // Up to 3 items total on milestone pumps
+      if (state.snapshots.length < 6) {
+        state.snapshots.push({
+          sceneId: state.snapshots.length + 1,
+          appearedAt: state.time
+        });
+        sound.playSnapshotShutter();
+      }
+    }
+    if (addCount > 0) {
+      addTableItems(addCount);
+    }
+    sound.playDishClink(isMilestone);
+  }
+
+  // =========================================================================
+  // Input Handling (Tap & Drag only)
+  // =========================================================================
+  function getLogicalPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * LOGICAL_W;
+    const y = ((e.clientY - rect.top) / rect.height) * LOGICAL_H;
+    return { x, y };
+  }
+
+  function isPointOnGroundShadow(px, py) {
+    // Shadow stretches on sand beneath the swing seat: x ~ 305..455, y ~ 580..655
+    return px >= 280 && px <= 475 && py >= 565 && py <= 675;
+  }
+
+  function handlePumpTap() {
+    if (state.phase === PHASE_IDLE) {
+      // Before peeling shadow: swing sways lightly, no pump count or time progression
+      state.swingTargetAmp = Math.max(state.swingTargetAmp, 0.21);
+      state.kickAnim = 0.45;
+      if (state.swingAmp < 0.08) {
+        state.swingPhase = -0.35;
+      }
+      return;
+    }
+
+    if (state.phase !== PHASE_PLAYING) return;
+    if (state.freezeTimer > 0) return;
+    if (state.climaxTriggered && !state.photoReplaced) return;
+    if (state.pumpCount >= 35) return;
+    if (state.pumpCount === 30 && state.propagationTimer >= 0) return;
+    // Keep the gap open for both waves, even if the next tap comes early.
+    if (state.pumpCount === 34 && state.time - state.curtainAt < CURTAIN_SECONDS + FAREWELL_SECONDS) return;
+
+    // Prevent overlapping before the current pump's bottom passage has cleared,
+    // ensuring every tap cleanly triggers the 4-stage chain in exact order.
+    if (state.awaitingBottom || (state.awaitingRightApex && state.pumpCount === 29)) {
+      return;
+    }
+    // If previous pump is between bottom and right apex (within ~0.25s), allow next tap only after apex
+    if (state.awaitingRightApex) {
+      return;
+    }
+
+    state.pumpCount += 1;
+    if (state.pumpCount === 15) state.doorAjarAt = state.time;
+    if (state.pumpCount > 30) state.curtainAt = state.time;
+    state.kickAnim = 0.6;
+
+    const normPhase = ((state.swingPhase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    // Check if player tapped in rhythm with the swing (moving forward or turning from left)
+    const inRhythm = (normPhase >= Math.PI * 1.1 && normPhase <= Math.PI * 1.98) || normPhase < 0.35;
+    const boost = inRhythm ? 0.23 : 0.14;
+    const minGuaranteed = Math.min(MAX_ANGLE_RAD, 0.38 + Math.min(state.pumpCount, 30) * 0.026);
+    state.swingTargetAmp = clamp(Math.max(state.swingTargetAmp + boost, minGuaranteed), 0.38, MAX_ANGLE_RAD);
+
+    // 30th pump guaranteed to swing all the way up to 65 degrees
+    if (state.pumpCount === 30) {
+      state.swingTargetAmp = MAX_ANGLE_RAD;
+      state.climaxTriggered = true;
+    }
+
+    // If swing was nearly stationary, pull slightly back so it immediately kicks through bottom
+    if (state.swingAmp < 0.16) {
+      state.swingAmp = 0.22;
+      state.swingPhase = -0.45;
+    } else if (normPhase > 0.12 && normPhase < Math.PI * 0.85) {
+      // Currently rising on the right; it will swing back left and pass bottom moving right
+    }
+
+    state.activePumpIndex = state.pumpCount;
+    state.awaitingBottom = true;
+    state.awaitingRightApex = false;
+  }
+
+  function handleEndingTap(pt, pointerId) {
+    const sun = state.resetSun;
+    if (sun && (sun.pointerId !== null || sun.rewindAt !== null)) return;
+    if (pt.x >= DOOR_X && pt.x <= DOOR_X + DOOR_W &&
+        pt.y >= DOOR_Y && pt.y <= DOOR_Y + DOOR_H) {
+      state.lockAt = state.time;
+      sound.playDoorLock();
+      if (!sun) {
+        state.resetSun = { ...SUN_HOME, appearedAt: state.time, pointerId: null, rewindAt: null };
+      }
+    } else if (sun && Math.hypot(pt.x - sun.x, pt.y - sun.y) <= SUN_RADIUS + 10) {
+      sun.pointerId = pointerId;
+      sun.dx = sun.x - pt.x;
+      sun.dy = sun.y - pt.y;
+      canvas.setPointerCapture(pointerId);
+    }
+  }
+
+  function handleSunDrag(e) {
+    const sun = state.resetSun;
+    if (!sun || e.pointerId !== sun.pointerId) return;
+    e.preventDefault();
+    const pt = getLogicalPoint(e);
+    const x = pt.x + sun.dx;
+    const y = pt.y + sun.dy;
+    sun.x = clamp(x, SUN_RADIUS, LOGICAL_W - SUN_RADIUS);
+    sun.y = clamp(y, SUN_RADIUS, LOGICAL_H - SUN_RADIUS);
+    if (e.type === 'pointermove') return;
+
+    sun.pointerId = null;
+    // The sunset disk sits at (365, 455), just above the park hedges.
+    if (e.type === 'pointerup' && x >= 0 && x <= PARK_W && y >= 405 && y <= 565) {
+      sun.rewindAt = state.time;
+    } else {
+      Object.assign(sun, SUN_HOME);
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sound.init();
+    const pt = getLogicalPoint(e);
+
+    if (state.pumpCount >= 35) return handleEndingTap(pt, e.pointerId);
+
+    if (state.phase === PHASE_IDLE && state.shadowExistsOnGround && isPointOnGroundShadow(pt.x, pt.y)) {
+      state.phase = PHASE_DRAGGING;
+      state.dragPointerId = e.pointerId;
+      state.dragX = pt.x;
+      state.dragY = pt.y;
+      state.shadowDetachedFromAnkle = false;
+      state.lastPeelTickDist = 0;
+      canvas.setPointerCapture(e.pointerId);
+      sound.playPeelTick(0.2);
+      return;
+    }
+
+    handlePumpTap();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (state.resetSun) return handleSunDrag(e);
+    if (state.phase !== PHASE_DRAGGING || e.pointerId !== state.dragPointerId) return;
+    e.preventDefault();
+    const pt = getLogicalPoint(e);
+    state.dragX = clamp(pt.x, 30, LOGICAL_W - 30);
+    state.dragY = clamp(pt.y, 80, LOGICAL_H - 25);
+
+    const anchorX = 315;
+    const anchorY = 602;
+    const dist = Math.hypot(state.dragX - anchorX, state.dragY - anchorY);
+
+    if (!state.shadowDetachedFromAnkle) {
+      if (Math.abs(dist - state.lastPeelTickDist) > 16) {
+        state.lastPeelTickDist = dist;
+        sound.playPeelTick(clamp(dist / 85, 0, 1));
+      }
+      if (dist > 78) {
+        // Peel cleanly off the ankle! From this moment on, player's ground shadow disappears permanently
+        state.shadowDetachedFromAnkle = true;
+        state.shadowExistsOnGround = false;
+        sound.playPeelPop();
+      }
+    }
+  });
+
+  function finishDrag(e) {
+    if (state.resetSun) return handleSunDrag(e);
+    if (state.phase !== PHASE_DRAGGING || e.pointerId !== state.dragPointerId) return;
+    const pt = getLogicalPoint(e);
+    state.dragX = clamp(pt.x, 30, LOGICAL_W - 30);
+    state.dragY = clamp(pt.y, 80, LOGICAL_H - 25);
+
+    const anchorX = 315;
+    const anchorY = 602;
+    const dist = Math.hypot(state.dragX - anchorX, state.dragY - anchorY);
+
+    // Send shadow home if peeled/dragged toward the house side
+    if (state.shadowDetachedFromAnkle || (state.dragX - anchorX > 48 && dist > 52)) {
+      if (!state.shadowDetachedFromAnkle) {
+        state.shadowDetachedFromAnkle = true;
+        state.shadowExistsOnGround = false;
+        sound.playPeelPop();
+      }
+      state.phase = PHASE_WALKING;
+      state.walkTimer = 0;
+      state.walkStartX = clamp(state.dragX, 180, DOOR_X + 10);
+      state.walkStartY = clamp(state.dragY, 440, 650);
+      sound.playStepHop(1.0);
+    } else {
+      // Barely moved: snap back to ground shadow and treat subtle tap as light swing sway
+      state.phase = PHASE_IDLE;
+      if (dist < 14) {
+        handlePumpTap();
+      }
+    }
+    state.dragPointerId = null;
+  }
+
+  canvas.addEventListener('pointerup', finishDrag);
+  canvas.addEventListener('pointercancel', finishDrag);
+  canvas.addEventListener('lostpointercapture', handleSunDrag);
+
+  // =========================================================================
+  // Update Loop
+  // =========================================================================
+  let lastTime = performance.now();
+
+  // Pause only the idle animation while pressed, even if released off the canvas.
+  canvas.addEventListener('pointerdown', () => {
+    if (state.shadowExistsOnGround) state.shadowIdleTime = null;
+  }, { passive: true });
+  function restartShadowHint() {
+    if (state.shadowIdleTime === null) state.shadowIdleTime = 0;
+  }
+  window.addEventListener('pointerup', restartShadowHint, { passive: true });
+  window.addEventListener('pointercancel', restartShadowHint, { passive: true });
+
+  function update(dt) {
+    // 30th pump climax: ~0.8s absolute freeze of all physics, motion, and ambient sound
+    if (state.freezeTimer > 0) {
+      state.freezeTimer -= dt;
+      state.freezeElapsed += dt;
+
+      // Subtle light highlight gathers onto the large family photo
+      const progress = clamp(state.freezeElapsed / 0.8, 0, 1);
+      state.photoHighlight = Math.sin(progress * Math.PI);
+
+      // Dry film-flip sound & replacement right at the middle of the silent beat
+      if (!state.photoReplaced && state.freezeElapsed >= 0.4) {
+        state.photoReplaced = true;
+        sound.playFilmFlip();
+        sound.playPhotoAccents();
+      }
+
+      if (state.freezeTimer <= 0) {
+        state.freezeTimer = 0;
+        state.photoHighlight = 0;
+        sound.setFreezeMute(false);
+        // Schedule gentle post-apex indoor reaction after resuming
+        state.propagationTimer = 0.2;
+        state.propagationPumpIdx = 30;
+      }
+      return;
+    }
+
+    state.time += dt;
+
+    const sun = state.resetSun;
+    if (sun && sun.rewindAt !== null) {
+      const rewind = (state.time - sun.rewindAt) / REWIND_SECONDS;
+      if (rewind >= 1) {
+        Object.assign(state, createInitialState());
+        return;
+      }
+      state.timeStepSmooth = lerp(state.timeStepTarget, 0, smoothStep(rewind));
+    } else {
+      state.timeStepSmooth = lerp(state.timeStepSmooth, state.timeStepTarget, Math.min(1, dt * 3.2));
+    }
+
+    // Track the visual hint separately from the existing sound timer.
+    if (state.phase === PHASE_IDLE && state.shadowExistsOnGround) {
+      if (state.shadowIdleTime !== null) state.shadowIdleTime += dt;
+      state.peelHintTimer -= dt;
+      if (state.peelHintTimer <= 0) {
+        state.peelHintTimer = 2.6;
+        sound.playPeelHint();
+      }
+    } else {
+      state.shadowIdleTime = 0;
+    }
+
+    // Shadow walking to entrance door (1.0s walk + quick door pass-through)
+    if (state.phase === PHASE_WALKING) {
+      const prevWalk = state.walkTimer;
+      state.walkTimer += dt;
+
+      // Hop footsteps during the 1-second walk
+      if (Math.floor(prevWalk * 5) !== Math.floor(state.walkTimer * 5) && state.walkTimer < 1.0) {
+        sound.playStepHop(0.95 + (state.walkTimer * 0.15));
+      }
+
+      // Open entrance door as shadow reaches porch (~0.75s - 1.18s)
+      if (state.walkTimer >= 0.72 && state.walkTimer < 1.18) {
+        if (prevWalk < 0.72) sound.playDoor(true);
+        state.doorOpen = clamp((state.walkTimer - 0.72) / 0.18, 0, 1);
+      } else if (state.walkTimer >= 1.18) {
+        if (prevWalk < 1.18) {
+          state.shadowSeated = true;
+          sound.playDoor(false);
+        }
+        state.doorOpen = clamp(1 - (state.walkTimer - 1.18) / 0.18, 0, 1);
+      }
+
+      if (state.walkTimer >= 1.36) {
+        state.doorOpen = 0;
+        state.shadowSeated = true;
+        state.phase = PHASE_PLAYING;
+      }
+    }
+
+    // Swing physics update
+    const prevPhase = state.swingPhase;
+    const ampRatio = state.swingAmp / MAX_ANGLE_RAD;
+    state.swingOmega = 4.55 - ampRatio * 0.55;
+
+    // Smooth amplitude approach or air damping
+    if (state.awaitingBottom || state.awaitingRightApex) {
+      const rate = state.activePumpIndex === 30 ? 7.5 : 5.2;
+      state.swingAmp = lerp(state.swingAmp, state.swingTargetAmp, Math.min(1, dt * rate));
+      if (state.activePumpIndex === 30 && Math.abs(state.swingTargetAmp - state.swingAmp) < 0.015) {
+        state.swingAmp = MAX_ANGLE_RAD;
+      }
+    } else {
+      state.swingTargetAmp = Math.max(0.035, state.swingTargetAmp * Math.pow(0.84, dt));
+      state.swingAmp = lerp(state.swingAmp, state.swingTargetAmp, Math.min(1, dt * 3.0));
+    }
+
+    state.swingPhase += state.swingOmega * dt;
+
+    // Detect bottom passage moving left -> right (phase crossing multiples of 2*PI)
+    const twoPi = Math.PI * 2;
+    const prevCyclesBottom = Math.floor(prevPhase / twoPi);
+    const currCyclesBottom = Math.floor(state.swingPhase / twoPi);
+
+    if (state.awaitingBottom && currCyclesBottom > prevCyclesBottom) {
+      state.awaitingBottom = false;
+      state.awaitingRightApex = true;
+      if (state.activePumpIndex === 30) {
+        state.swingAmp = MAX_ANGLE_RAD;
+        state.swingTargetAmp = MAX_ANGLE_RAD;
+      }
+      if (state.activePumpIndex <= 30) {
+        triggerBottomPassage(state.activePumpIndex);
+      } else {
+        spawnOrFlutterLeaves();
+        sound.playSandScuff();
+      }
+    }
+
+    // Detect right apex (home-side highest point: phase crossing PI/2 + 2*PI*k)
+    const prevCyclesApex = Math.floor((prevPhase - Math.PI * 0.5) / twoPi);
+    const currCyclesApex = Math.floor((state.swingPhase - Math.PI * 0.5) / twoPi);
+
+    if (state.awaitingRightApex && currCyclesApex > prevCyclesApex) {
+      state.awaitingRightApex = false;
+      const idx = state.activePumpIndex;
+
+      // The chest stripe is 20px above the seat at the home-side apex.
+      const radius = CHAIN_LEN - 20;
+      state.windowLight = {
+        x: SWING_PIVOT_MID.x + Math.sin(state.swingAmp) * radius,
+        y: SWING_PIVOT_MID.y + Math.cos(state.swingAmp) * radius,
+        start: state.time,
+        hit: null
+      };
+
+      if (idx === 30) {
+        // Snap cleanly to the exact apex (65 degrees) and freeze for 0.8s!
+        state.swingPhase = currCyclesApex * twoPi + Math.PI * 0.5;
+        state.swingAmp = MAX_ANGLE_RAD;
+        state.swingAngle = MAX_ANGLE_RAD;
+        state.swingAngularVel = 0;
+        state.freezeTimer = 0.8;
+        state.freezeElapsed = 0;
+        state.photoApexAt = state.time;
+        sound.setFreezeMute(true);
+        return;
+      } else {
+        // Schedule motion propagation to window shadow 0.2s later
+        state.propagationTimer = 0.2;
+        state.propagationPumpIdx = idx;
+      }
+    }
+
+    state.swingAngle = state.swingAmp * Math.sin(state.swingPhase);
+    state.swingAngularVel = state.swingAmp * state.swingOmega * Math.cos(state.swingPhase);
+
+    if (state.kickAnim > 0) {
+      state.kickAnim = Math.max(0, state.kickAnim - dt);
+    }
+
+    // 0.2s delayed window shadow propagation
+    if (state.propagationTimer >= 0) {
+      state.propagationTimer -= dt;
+      if (state.propagationTimer < 0) {
+        if (state.windowLight) state.windowLight.hit = state.time;
+        triggerWindowPropagation(state.propagationPumpIdx);
+      }
+    }
+
+    // Streetlamp flicker update
+    if (state.lampLit) {
+      if (state.lampFlickerTimer > 0) {
+        state.lampFlickerTimer -= dt;
+        const t = state.lampFlickerTimer;
+        state.lampBrightness = (t > 0.31 || (t < 0.22 && t > 0.14)) ? 0.25 : 0.95;
+      } else {
+        state.lampBrightness = lerp(state.lampBrightness, 1.0, Math.min(1, dt * 6));
+      }
+    }
+
+    // Update falling & fluttering leaves
+    for (let i = 0; i < state.leaves.length; i++) {
+      const leaf = state.leaves[i];
+      if (leaf.fallProgress < 1) {
+        leaf.fallProgress = Math.min(1, leaf.fallProgress + dt * leaf.fallSpeed);
+        const p = leaf.fallProgress;
+        const ease = 1 - Math.pow(1 - p, 1.6);
+        leaf.y = lerp(leaf.startY, leaf.targetY, ease);
+        leaf.x = lerp(leaf.startX, leaf.targetX, p) + Math.sin(p * leaf.swayFreq + leaf.swayOffset) * leaf.swayAmp * (1 - p);
+        leaf.rot += dt * 2.4 * (1 - p * 0.8);
+      } else if (leaf.flutter > 0) {
+        leaf.flutter = Math.max(0, leaf.flutter - dt * 1.3);
+      }
+    }
+
+    // Pop animations for table items
+    for (let i = 0; i < state.tableItems.length; i++) {
+      if (state.tableItems[i].popAnim > 0) {
+        state.tableItems[i].popAnim = Math.max(0, state.tableItems[i].popAnim - dt * 3.2);
+      }
+    }
+
+    // Seat migration toward the center of the family
+    // Pumps 1..10: Leftmost seat (x = 848)
+    // Pumps 11..20: Swap with sister to 2nd seat from left (x = 942)
+    // Pumps 21+: Center of the dining table (x = 992, directly below the family photo!), Dad & Mom yield left/right
+    let targetShadowX = 848;
+    let targetSisX = 944;
+    let targetDadX = 1036;
+    let targetMomX = 1126;
+
+    if (state.pumpCount >= 21) {
+      targetSisX = 852;
+      targetDadX = 918;
+      targetShadowX = 992; // Exact center of window (WIN_X + WIN_W/2 = 772 + 220 = 992)
+      targetMomX = 1072;
+    } else if (state.pumpCount >= 11) {
+      targetSisX = 850;
+      targetShadowX = 942;
+      targetDadX = 1036;
+      targetMomX = 1126;
+    }
+
+    const seatLerp = Math.min(1, dt * 4.5);
+    state.shadowSeatX = lerp(state.shadowSeatX, targetShadowX, seatLerp);
+    state.sisSeatX = lerp(state.sisSeatX, targetSisX, seatLerp);
+    state.dadSeatX = lerp(state.dadSeatX, targetDadX, seatLerp);
+    state.momSeatX = lerp(state.momSeatX, targetMomX, seatLerp);
+
+    if (state.shadowActionTimer > 0) {
+      state.shadowActionTimer = Math.max(0, state.shadowActionTimer - dt);
+    }
+    if (state.familyReactTimer > 0) {
+      state.familyReactTimer = Math.max(0, state.familyReactTimer - dt);
+    }
+
+    // Family talking animation toward the shadow
+    state.talkTimer -= dt;
+    if (state.talkTimer <= 0) {
+      state.talkTimer = 0.9 + Math.random() * 1.4;
+      state.talkTarget = Math.floor(Math.random() * 3);
+    }
+
+    sound.update(dt, clamp(state.timeStepSmooth / 30, 0, 1), state.swingAngularVel, state.swingAngle);
+  }
+
+  // =========================================================================
+  // Rendering Functions
+  // =========================================================================
+  function drawSkyAndCelestials(sky) {
+    const step = state.timeStepSmooth;
+    const grad = ctx.createLinearGradient(0, 0, 0, 580);
+    grad.addColorStop(0, sky.top);
+    grad.addColorStop(0.55, sky.mid);
+    grad.addColorStop(1, sky.bot);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, LOGICAL_W, 585);
+
+    // Stage 1 Low setting sun (sets completely during Stage 2)
+    if (step < 12) {
+      const sunProgress = clamp(step / 10.5, 0, 1);
+      const sunX = 365;
+      const sunY = lerp(455, 595, sunProgress);
+      const sunAlpha = clamp(1 - sunProgress * 1.05, 0, 1);
+
+      ctx.save();
+      const glow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 195);
+      glow.addColorStop(0, `rgba(255, 235, 165, ${0.85 * sunAlpha})`);
+      glow.addColorStop(0.35, `rgba(255, 145, 68, ${0.42 * sunAlpha})`);
+      glow.addColorStop(1, 'rgba(255, 95, 45, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 220, PARK_W + 140, 380);
+
+      ctx.fillStyle = `rgba(255, 232, 168, ${0.92 * sunAlpha})`;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Stars: 6 stars in Stage 2 (step 9..18), 24 stars in Stage 3+ (step 19..30)
+    if (step >= 8.2) {
+      const stage2Alpha = clamp((step - 8.2) / 2.5, 0, 1);
+      const stage3Alpha = clamp((step - 18.2) / 2.5, 0, 1);
+
+      for (let i = 0; i < STARS.length; i++) {
+        const baseAlpha = i < 6 ? stage2Alpha : stage3Alpha;
+        if (baseAlpha <= 0.01) continue;
+        const st = STARS[i];
+        const twinkle = 0.72 + 0.28 * Math.sin(state.time * 2.6 + st.phase);
+        ctx.fillStyle = `rgba(255, 252, 230, ${baseAlpha * twinkle})`;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 1 Crescent Moon in Stage 3+ (step 19..30)
+    if (step >= 18.2) {
+      const moonAlpha = clamp((step - 18.2) / 2.8, 0, 1);
+      const mx = 408;
+      const my = 112;
+      ctx.save();
+      ctx.globalAlpha = moonAlpha;
+
+      const mGlow = ctx.createRadialGradient(mx, my, 10, mx, my, 68);
+      mGlow.addColorStop(0, 'rgba(255, 246, 195, 0.32)');
+      mGlow.addColorStop(1, 'rgba(255, 246, 195, 0)');
+      ctx.fillStyle = mGlow;
+      ctx.beginPath();
+      ctx.arc(mx, my, 68, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFF6C8';
+      ctx.beginPath();
+      ctx.arc(mx, my, 23, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Carve crescent using sky color at moon height
+      ctx.fillStyle = lerpColor(sky.top, sky.mid, 0.32);
+      ctx.beginPath();
+      ctx.arc(mx + 9, my - 5, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawResetSun() {
+    const sun = state.resetSun;
+    const appear = smoothStep((state.time - sun.appearedAt) / 0.25);
+    // Sink behind the hedges as the original sunset comes back into view.
+    const sink = sun.rewindAt === null ? 0 : smoothStep((state.time - sun.rewindAt) / 0.68);
+    const x = lerp(sun.x, 365, sink);
+    const y = lerp(sun.y, 535, sink);
+    ctx.save();
+    ctx.globalAlpha = 0.75 * appear * (1 - sink);
+    ctx.shadowColor = '#FF842D';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#FF9137';
+    ctx.beginPath();
+    ctx.arc(x, y, SUN_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawParkBackground(sky) {
+    const amb = sky.ambient;
+
+    // 1 row of low hedges in the back of the park (x: 0..576)
+    const hedgeDark = lerpColor('#13221C', '#2E4B2B', amb);
+    const hedgeLight = lerpColor('#1C3128', '#4F7338', amb);
+    ctx.fillStyle = hedgeDark;
+    ctx.fillRect(0, 526, PARK_W + 6, 52);
+
+    for (let hx = 10; hx < PARK_W; hx += 38) {
+      ctx.fillStyle = hedgeDark;
+      ctx.beginPath();
+      ctx.arc(hx, 530, 25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hedgeLight;
+      ctx.beginPath();
+      ctx.arc(hx - 3, 526, 19, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Park sandy ground (Left 45%: 0..576)
+    const sandGrad = ctx.createLinearGradient(0, 565, 0, LOGICAL_H);
+    sandGrad.addColorStop(0, lerpColor('#1B2133', '#D99E6A', amb));
+    sandGrad.addColorStop(1, lerpColor('#111522', '#B87B4B', amb));
+    ctx.fillStyle = sandGrad;
+    ctx.fillRect(0, 565, PARK_W, LOGICAL_H - 565);
+
+    // 2 Deciduous trees spreading branches overhead
+    const trunkCol = lerpColor('#161824', '#4A3228', amb);
+    ctx.fillStyle = trunkCol;
+    ctx.strokeStyle = trunkCol;
+    ctx.lineCap = 'round';
+
+    // Tree 1 (left side)
+    ctx.beginPath();
+    ctx.moveTo(32, 576);
+    ctx.quadraticCurveTo(52, 390, 44, 150);
+    ctx.lineTo(74, 150);
+    ctx.quadraticCurveTo(78, 395, 92, 576);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tree 1 branches overhead
+    const branches1 = [
+      [58, 215, 145, 130, 245, 108, 12],
+      [55, 175, 118, 95, 185, 78, 10],
+      [48, 240, 15, 175, -10, 155, 10]
+    ];
+    branches1.forEach(b => {
+      ctx.lineWidth = b[6];
+      ctx.beginPath();
+      ctx.moveTo(b[0], b[1]);
+      ctx.quadraticCurveTo(b[2], b[3], b[4], b[5]);
+      ctx.stroke();
+    });
+
+    // Tree 2 (right side of park)
+    ctx.beginPath();
+    ctx.moveTo(500, 570);
+    ctx.quadraticCurveTo(510, 390, 502, 145);
+    ctx.lineTo(528, 145);
+    ctx.quadraticCurveTo(532, 390, 548, 570);
+    ctx.closePath();
+    ctx.fill();
+
+    const branches2 = [
+      [512, 210, 450, 138, 392, 112, 11],
+      [516, 175, 475, 102, 430, 84, 9],
+      [522, 200, 552, 140, 574, 115, 9]
+    ];
+    branches2.forEach(b => {
+      ctx.lineWidth = b[6];
+      ctx.beginPath();
+      ctx.moveTo(b[0], b[1]);
+      ctx.quadraticCurveTo(b[2], b[3], b[4], b[5]);
+      ctx.stroke();
+    });
+
+    // Tree foliage clusters
+    const leafCols = [
+      lerpColor('#121829', '#8C3B2B', amb),
+      lerpColor('#172036', '#B3532D', amb),
+      lerpColor('#1D2842', '#CC7333', amb)
+    ];
+    for (let i = 0; i < TREE_CLUSTERS.length; i++) {
+      const c = TREE_CLUSTERS[i];
+      ctx.fillStyle = leafCols[c.shade];
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 1 Streetlamp diagonally behind the swing
+    const poleCol = lerpColor('#19202E', '#3A424D', amb);
+    ctx.strokeStyle = poleCol;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(188, 572);
+    ctx.lineTo(188, 232);
+    ctx.quadraticCurveTo(188, 198, 224, 198);
+    ctx.lineTo(236, 206);
+    ctx.stroke();
+
+    // Streetlamp base
+    ctx.fillStyle = poleCol;
+    ctx.beginPath();
+    ctx.roundRect(179, 556, 18, 20, 3);
+    ctx.fill();
+
+    // Lamp hood & bulb
+    ctx.fillStyle = poleCol;
+    ctx.beginPath();
+    ctx.moveTo(218, 210);
+    ctx.lineTo(254, 210);
+    ctx.lineTo(246, 198);
+    ctx.lineTo(226, 198);
+    ctx.closePath();
+    ctx.fill();
+
+    if (state.lampLit && state.lampBrightness > 0.05) {
+      ctx.fillStyle = `rgba(255, 244, 190, ${state.lampBrightness})`;
+    } else {
+      ctx.fillStyle = 'rgba(180, 190, 200, 0.45)';
+    }
+    ctx.beginPath();
+    ctx.arc(236, 213, 8, 0, Math.PI);
+    ctx.fill();
+  }
+
+  function drawSandScuffsAndLeaves(sky) {
+    const count = state.scuffs.length;
+    if (count > 0) {
+      // Underlying carved arc groove deepening up to 30 pumps
+      const grooveRatio = count / 30;
+      ctx.save();
+      ctx.strokeStyle = `rgba(22, 16, 14, ${0.12 + grooveRatio * 0.48})`;
+      ctx.lineWidth = 8 + grooveRatio * 20;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(258, 601);
+      ctx.quadraticCurveTo(306, 616 + grooveRatio * 5, 356, 601);
+      ctx.stroke();
+
+      // Individual shoe scuff marks (1 added per pump, max 30)
+      for (let i = 0; i < count; i++) {
+        const s = state.scuffs[i];
+        ctx.strokeStyle = `rgba(28, 19, 15, ${s.darkness})`;
+        ctx.lineWidth = s.width;
+        ctx.beginPath();
+        ctx.moveTo(s.cx - s.len * 0.5, s.cy - 2);
+        ctx.quadraticCurveTo(s.cx, s.cy + s.curve, s.cx + s.len * 0.5, s.cy - 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Fallen and falling leaves (max 30, never removed from screen)
+    const nightDim = lerp(0.52, 1.0, sky.ambient);
+    for (let i = 0; i < state.leaves.length; i++) {
+      const leaf = state.leaves[i];
+      let lx = leaf.x;
+      let ly = leaf.y;
+      let lrot = leaf.rot;
+      if (leaf.flutter > 0) {
+        const f = Math.sin(leaf.flutter * Math.PI);
+        ly -= f * 18;
+        lx += Math.sin(leaf.flutter * 9) * 10;
+        lrot += f * 1.4;
+      }
+
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(lrot);
+      ctx.globalAlpha = nightDim;
+      ctx.fillStyle = leaf.color;
+      ctx.beginPath();
+      ctx.moveTo(-leaf.size, 0);
+      ctx.quadraticCurveTo(0, -leaf.size * 0.7, leaf.size, 0);
+      ctx.quadraticCurveTo(0, leaf.size * 0.7, -leaf.size, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawGroundAndDraggedShadow() {
+    // Ground shadow BEFORE peeling (never drawn again once detached)
+    if (state.phase === PHASE_IDLE && state.shadowExistsOnGround) {
+      // Two short pulls after 2.5 seconds without input.
+      const hintTime = (state.shadowIdleTime ?? 0) - 2.5;
+      const pullDuration = 0.28;
+      const pull = hintTime >= 0 && hintTime < 2 * pullDuration
+        ? 12 * Math.sin(Math.PI * hintTime / pullDuration) ** 2 : 0;
+      const angle = 4 * Math.PI / 180;
+      const tipX = 280 + 14 * Math.sin(state.swingPhase) + pull;
+      const length = tipX / Math.cos(angle);
+      const midX = length / 2;
+      const headX = length - 24;
+
+      ctx.save();
+      ctx.translate(315, 602);
+      ctx.rotate(angle);
+      ctx.fillStyle = 'rgba(18,12,24,0.78)';
+      ctx.shadowColor = 'rgba(18,12,24,0.28)';
+      ctx.shadowBlur = 3 * canvas.width / LOGICAL_W;
+      ctx.beginPath();
+      // One fill keeps the contact ellipse, legs, torso and head evenly tinted.
+      ctx.ellipse(0, 0, 9, 13, 0, 0, Math.PI * 2);
+      ctx.moveTo(0, -13);
+      ctx.bezierCurveTo(38, -13, midX * 0.6, -6, midX, -11);
+      ctx.bezierCurveTo(midX + 38, -14, headX - 52, -11, headX - 39, -6);
+      ctx.quadraticCurveTo(headX - 32, -4, headX - 19, -5);
+      ctx.lineTo(headX - 19, 5);
+      ctx.quadraticCurveTo(headX - 32, 4, headX - 39, 6);
+      ctx.bezierCurveTo(headX - 52, 10, midX + 40, 12, midX, 11);
+      ctx.bezierCurveTo(midX * 0.6, 8, 38, 13, 0, 13);
+      ctx.lineTo(0, 2);
+      ctx.quadraticCurveTo(54, 3, midX * 0.8, 0);
+      ctx.quadraticCurveTo(54, -3, 0, -2);
+      ctx.closePath();
+      ctx.moveTo(length, 0);
+      ctx.ellipse(headX, 0, 24, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Dragging state: elastic dry sticker peel or detached floating silhouette
+    if (state.phase === PHASE_DRAGGING) {
+      const anchorX = 315;
+      const anchorY = 602;
+
+      ctx.save();
+      if (!state.shadowDetachedFromAnkle) {
+        // Elastic felt/sticker peel still anchored at the ankle
+        const dx = state.dragX - anchorX;
+        const dy = state.dragY - anchorY;
+        const midX = anchorX + dx * 0.45;
+        const midY = anchorY + dy * 0.72 + 12;
+
+        ctx.fillStyle = '#07070A';
+        ctx.beginPath();
+        ctx.moveTo(anchorX - 7, anchorY);
+        ctx.quadraticCurveTo(midX - 12, midY, state.dragX - 14, state.dragY + 10);
+        ctx.arc(state.dragX, state.dragY - 12, 17, Math.PI * 0.8, Math.PI * 0.2, false);
+        ctx.quadraticCurveTo(midX + 14, midY - 6, anchorX + 7, anchorY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp sticker fold highlight line (no slime, pure paper/felt curl)
+        ctx.strokeStyle = '#2B2D3A';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(midX - 12, midY - 2);
+        ctx.lineTo(midX + 13, midY - 5);
+        ctx.stroke();
+      } else {
+        // Completely peeled off! Pure black silhouette dangling playfully from pointer
+        const wiggle = Math.sin(state.time * 14) * 0.16;
+        drawStandingShadowSilhouette(state.dragX, state.dragY + 22, 0.92, wiggle, true);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawStandingShadowSilhouette(footX, footY, scale, tilt, dangling = false, walkPhase = 0) {
+    ctx.save();
+    ctx.translate(footX, footY);
+    ctx.scale(scale, scale);
+    ctx.rotate(tilt);
+    ctx.fillStyle = '#060609';
+    ctx.strokeStyle = '#060609';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const hop = dangling ? 0 : Math.abs(Math.sin(walkPhase)) * 7;
+    ctx.translate(0, -hop);
+
+    // Head (pure black circle, zero facial features)
+    ctx.beginPath();
+    ctx.arc(0, -58, 13.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Torso
+    ctx.beginPath();
+    ctx.moveTo(-9, -43);
+    ctx.lineTo(9, -43);
+    ctx.lineTo(11, -18);
+    ctx.lineTo(-11, -18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Arms
+    ctx.lineWidth = 5.5;
+    const armSwing = dangling ? 0.55 : Math.sin(walkPhase) * 0.55;
+    ctx.beginPath();
+    ctx.moveTo(-8, -40);
+    ctx.quadraticCurveTo(-18, -32, -15 - armSwing * 8, dangling ? -52 : -24 + armSwing * 6);
+    ctx.moveTo(8, -40);
+    ctx.quadraticCurveTo(18, -32, 15 + armSwing * 8, dangling ? -52 : -24 - armSwing * 6);
+    ctx.stroke();
+
+    // Legs
+    ctx.lineWidth = 6;
+    const legSwing = dangling ? Math.sin(state.time * 16) * 5 : Math.sin(walkPhase) * 9;
+    ctx.beginPath();
+    ctx.moveTo(-5, -19);
+    ctx.lineTo(-6 - legSwing, 0);
+    ctx.moveTo(5, -19);
+    ctx.lineTo(6 + legSwing, 0);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawChainLine(x1, y1, x2, y2, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.floor(dist / 9);
+    for (let i = 0; i < steps; i++) {
+      const t1 = i / steps;
+      const t2 = (i + 0.72) / steps;
+      ctx.beginPath();
+      ctx.moveTo(lerp(x1, x2, t1), lerp(y1, y2, t1));
+      ctx.lineTo(lerp(x1, x2, t2), lerp(y1, y2, t2));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawSwingAndPlayer(sky) {
+    const amb = sky.ambient;
+    const lampBoost = state.lampLit ? state.lampBrightness * 0.45 : 0;
+    const lit = clamp(amb + lampBoost, 0.25, 1.0);
+
+    const postBackCol = lerpColor('#252E42', '#526073', lit);
+    const postFrontCol = lerpColor('#313D57', '#6B7D94', lit);
+    const chainCol = lerpColor('#47536B', '#8E9BAE', lit);
+
+    const a = state.swingAngle;
+    const sinA = Math.sin(a);
+    const cosA = Math.cos(a);
+
+    const seatBackX = SWING_PIVOT_BACK.x + sinA * CHAIN_LEN;
+    const seatBackY = SWING_PIVOT_BACK.y + cosA * CHAIN_LEN;
+    const seatFrontX = SWING_PIVOT_FRONT.x + sinA * CHAIN_LEN;
+    const seatFrontY = SWING_PIVOT_FRONT.y + cosA * CHAIN_LEN;
+    const seatMidX = (seatBackX + seatFrontX) * 0.5;
+    const seatMidY = (seatBackY + seatFrontY) * 0.5;
+
+    // 1. Back post (Post 1 of 2)
+    ctx.strokeStyle = postBackCol;
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(270, 588);
+    ctx.lineTo(SWING_PIVOT_BACK.x - 6, SWING_PIVOT_BACK.y - 4);
+    ctx.stroke();
+
+    // 2. Back chain (Chain 1 of 2)
+    drawChainLine(SWING_PIVOT_BACK.x, SWING_PIVOT_BACK.y, seatBackX, seatBackY, chainCol);
+
+    // 3. Swing seat (1 seat) & Player (always smiling!)
+    ctx.save();
+    ctx.translate(seatMidX, seatMidY);
+    ctx.rotate(-a);
+
+    // Seat board
+    ctx.fillStyle = '#C94A38';
+    ctx.beginPath();
+    ctx.roundRect(-22, -4, 44, 9, 4);
+    ctx.fill();
+
+    // Player legs kicking forward when pumping or swinging right
+    const kick = (state.kickAnim > 0 ? 0.55 : 0) + clamp(state.swingAngularVel * 0.12 + sinA * 0.35, -0.45, 0.65);
+
+    // Pants / legs
+    ctx.strokeStyle = '#2B4570';
+    ctx.lineWidth = 8.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(4, -2);
+    ctx.lineTo(16, 8 - kick * 8);
+    ctx.lineTo(22 + kick * 18, 26 - kick * 16);
+    ctx.stroke();
+
+    // Red shoes
+    ctx.fillStyle = '#E03E36';
+    ctx.beginPath();
+    ctx.ellipse(25 + kick * 19, 27 - kick * 16, 7.5, 4.8, -kick * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Torso (distinctive bright sky-blue jacket with yellow stripe — matches family photo!)
+    ctx.save();
+    ctx.rotate(kick * 0.16);
+    ctx.fillStyle = '#29A8DF';
+    ctx.beginPath();
+    ctx.roundRect(-13, -38, 24, 35, 8);
+    ctx.fill();
+
+    // Yellow chest stripe
+    ctx.fillStyle = '#FFD43B';
+    ctx.fillRect(-12, -23, 22, 6);
+
+    // Head & warm skin
+    ctx.fillStyle = '#FFDFC4';
+    ctx.beginPath();
+    ctx.arc(0, -53, 15.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Chestnut rounded hair
+    ctx.fillStyle = '#593626';
+    ctx.beginPath();
+    ctx.arc(-1, -56, 16, Math.PI * 0.88, Math.PI * 2.08);
+    ctx.quadraticCurveTo(10, -64, -14, -52);
+    ctx.fill();
+
+    // Rosy cheek & full beaming smile (NEVER fades!)
+    ctx.fillStyle = 'rgba(255, 118, 118, 0.55)';
+    ctx.beginPath();
+    ctx.arc(7, -50, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Happy curved smiling eye (facing slightly right toward swing direction/viewer)
+    ctx.strokeStyle = '#2B1B17';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(6, -55, 3.5, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-4, -55, 3.2, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+
+    // Big joyful open smile
+    ctx.fillStyle = '#D94B4B';
+    ctx.beginPath();
+    ctx.arc(2.5, -48, 5.5, 0.05, Math.PI - 0.05);
+    ctx.closePath();
+    ctx.fill();
+
+    // Arm gripping the chain
+    ctx.strokeStyle = '#29A8DF';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, -32);
+    ctx.lineTo(7, -38);
+    ctx.lineTo(3, -52);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFDFC4';
+    ctx.beginPath();
+    ctx.arc(3, -53, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+
+    // 4. Front chain (Chain 2 of 2)
+    drawChainLine(SWING_PIVOT_FRONT.x, SWING_PIVOT_FRONT.y, seatFrontX, seatFrontY, chainCol);
+
+    // 5. Front post (Post 2 of 2)
+    ctx.strokeStyle = postFrontCol;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(334, 620);
+    ctx.lineTo(SWING_PIVOT_FRONT.x + 6, SWING_PIVOT_FRONT.y + 4);
+    ctx.stroke();
+
+    // 6. Top crossbar (1 crossbar connecting the 2 posts)
+    ctx.strokeStyle = postFrontCol;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(SWING_PIVOT_BACK.x - 10, SWING_PIVOT_BACK.y - 6);
+    ctx.lineTo(SWING_PIVOT_FRONT.x + 10, SWING_PIVOT_FRONT.y + 6);
+    ctx.stroke();
+  }
+
+  function drawLampInsects() {
+    const count = clamp(state.pumpCount - 10, 0, 25);
+    if (!count) return;
+
+    const t = state.time;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = 'rgba(255, 255, 235, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < count; i++) {
+      // Vary each orbit independently, keeping the swarm in the widening beam.
+      const phase = i * 2.4;
+      const orbit = phase + t * (1.6 + (i % 7) * 0.23) + 0.45 * Math.sin(t * 3.7 + i);
+      const depth = 38 + (i * 17 % 57) + 17 * Math.sin(orbit) + 5 * Math.sin(t * 5.3 + phase);
+      const x = 237 + depth * 0.15 + (2 + depth * 0.28) * Math.cos(orbit) + 2.5 * Math.sin(t * 6.7 + i);
+      const y = 212 + depth;
+      const flap = Math.sin(t * (49 + (i % 5) * 4) + phase);
+      const span = 1.6 + flap;
+      const tipY = y - 1.6 + flap * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(x - span, tipY);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + span, tipY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawParkNightOverlayAndLampCone() {
+    const step = state.timeStepSmooth;
+
+    // Deep night darkness outside the streetlamp cone in Stage 2 -> Stage 3/4
+    if (step > 8) {
+      const darkAlpha = clamp((step - 8) / 16, 0, 1) * 0.56;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, PARK_W, LOGICAL_H);
+      // Cut out soft radial hole around the swing when lamp is lit
+      const grad = ctx.createRadialGradient(295, 430, 60, 295, 430, 290);
+      if (state.lampLit) {
+        grad.addColorStop(0, `rgba(8, 14, 34, ${darkAlpha * 0.08})`);
+        grad.addColorStop(0.65, `rgba(8, 14, 34, ${darkAlpha * 0.45})`);
+        grad.addColorStop(1, `rgba(5, 9, 22, ${darkAlpha})`);
+      } else {
+        grad.addColorStop(0, `rgba(8, 14, 34, ${darkAlpha * 0.7})`);
+        grad.addColorStop(1, `rgba(5, 9, 22, ${darkAlpha})`);
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Conical light beam from the single streetlamp onto the swing area
+    if (state.lampLit && state.lampBrightness > 0.02) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(230, 212);
+      ctx.lineTo(244, 212);
+      ctx.lineTo(485, 665);
+      ctx.lineTo(125, 665);
+      ctx.closePath();
+
+      const coneGrad = ctx.createLinearGradient(236, 212, 305, 650);
+      const b = state.lampBrightness;
+      coneGrad.addColorStop(0, `rgba(255, 242, 185, ${0.26 * b})`);
+      coneGrad.addColorStop(0.55, `rgba(255, 235, 168, ${0.13 * b})`);
+      coneGrad.addColorStop(1, 'rgba(255, 230, 160, 0)');
+      ctx.fillStyle = coneGrad;
+      ctx.fill();
+      drawLampInsects();
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // Center Alley, Entrance Porch, House Exterior & Large Living Room Window
+  // =========================================================================
+  function drawDoorSneakers() {
+    ctx.save();
+    ctx.translate(DOOR_X + DOOR_W - 3, DOOR_Y + DOOR_H - 10);
+    ctx.strokeStyle = '#76232A';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 2; i++) {
+      // A pair of small red sneakers, one just behind the other.
+      ctx.fillStyle = i ? '#E03E36' : '#B72E32';
+      ctx.beginPath();
+      ctx.moveTo(-13, -1);
+      ctx.quadraticCurveTo(-13, -5, -9, -5);
+      ctx.lineTo(-6, -9);
+      ctx.lineTo(-3, -7);
+      ctx.lineTo(0, -8);
+      ctx.lineTo(0, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFF6DE';
+      ctx.fillRect(-13, -2, 13, 2);
+      ctx.fillRect(-7, -6, 3, 1);
+      ctx.fillRect(-9, -4, 3, 1);
+      ctx.translate(-1, 7);
+    }
+    ctx.restore();
+  }
+
+  function drawAlleyAndHouseExterior(sky) {
+    const amb = sky.ambient;
+
+    // Boundary alley & porch ground (Center 10%: 576..704, plus house yard 704..1280)
+    ctx.fillStyle = lerpColor('#181D2B', '#8C8984', amb);
+    ctx.fillRect(ALLEY_X, 568, ALLEY_W + HOUSE_W, LOGICAL_H - 568);
+
+    // Park curb stone at x = 576
+    ctx.fillStyle = lerpColor('#262D3F', '#B5AFA8', amb);
+    ctx.fillRect(ALLEY_X - 4, 565, 10, LOGICAL_H - 565);
+
+    // House main roof & exterior wall (Right 45%: 704..1280, with entrance alcove extending into porch 606..704)
+    const wallMain = lerpColor('#252C42', '#E8DCCB', amb);
+    const wallSide = lerpColor('#1E2436', '#D6C7B2', amb);
+    const roofCol = lerpColor('#151A2B', '#6E3B35', amb);
+
+    // Entrance alcove wall (x: 606..704)
+    ctx.fillStyle = wallSide;
+    ctx.fillRect(606, 215, 102, 355);
+
+    // Porch roof overhang
+    ctx.fillStyle = roofCol;
+    ctx.beginPath();
+    ctx.moveTo(590, 220);
+    ctx.lineTo(708, 185);
+    ctx.lineTo(708, 220);
+    ctx.closePath();
+    ctx.fill();
+
+    // Main house wall (x: 704..1280)
+    ctx.fillStyle = wallMain;
+    ctx.fillRect(HOUSE_X, 148, HOUSE_W, 430);
+
+    // Main house roof
+    ctx.fillStyle = roofCol;
+    ctx.beginPath();
+    ctx.moveTo(682, 154);
+    ctx.lineTo(745, 78);
+    ctx.lineTo(1280, 78);
+    ctx.lineTo(1280, 154);
+    ctx.closePath();
+    ctx.fill();
+
+    // House foundation & porch steps
+    ctx.fillStyle = lerpColor('#1B2030', '#968F88', amb);
+    ctx.fillRect(HOUSE_X, 564, HOUSE_W, 20);
+    ctx.fillRect(600, 566, 106, 14);
+    ctx.fillRect(590, 578, 116, 12);
+
+    // Small warm porch lamp above entrance door
+    const nightFactor = 1 - amb;
+    ctx.fillStyle = nightFactor > 0.35 ? '#FFE59E' : '#D9D4CC';
+    ctx.beginPath();
+    ctx.arc(654, 372, 7, 0, Math.PI * 2);
+    ctx.fill();
+    if (nightFactor > 0.35) {
+      const pGlow = ctx.createRadialGradient(654, 372, 4, 654, 372, 56);
+      pGlow.addColorStop(0, `rgba(255, 220, 140, ${nightFactor * 0.35})`);
+      pGlow.addColorStop(1, 'rgba(255, 220, 140, 0)');
+      ctx.fillStyle = pGlow;
+      ctx.beginPath();
+      ctx.arc(654, 372, 56, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 1 Hinged Entrance Door (opens to let the shadow slip inside, then closes)
+    // Warm interior hallway behind door
+    ctx.fillStyle = '#FFB95E';
+    ctx.fillRect(DOOR_X, DOOR_Y, DOOR_W, DOOR_H);
+
+    // Door panel swinging inward/foreshortened
+    let doorScaleX = 1 - state.doorOpen * 0.78;
+    if (state.doorAjarAt !== null && state.pumpCount < 35) {
+      const p = clamp((state.time - state.doorAjarAt) / 0.48, 0, 1);
+      doorScaleX -= (16 / DOOR_W) * p * p * (3 - 2 * p);
+      drawDoorSneakers(); // The panel uncovers the shoes as the gap widens.
+    }
+    ctx.fillStyle = lerpColor('#2E211D', '#7A4935', clamp(amb + 0.25, 0, 1));
+    ctx.fillRect(DOOR_X, DOOR_Y, DOOR_W * doorScaleX, DOOR_H);
+
+    // Door frame
+    ctx.strokeStyle = lerpColor('#1A1D2B', '#54382D', amb);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(DOOR_X, DOOR_Y, DOOR_W, DOOR_H);
+
+    // Door handle
+    if (doorScaleX > 0.3) {
+      const elapsed = state.lockAt === null ? 0 : state.time - state.lockAt;
+      const shake = elapsed < 0.32 ? 3 * Math.sin(elapsed * Math.PI * 8 / 0.32) : 0;
+      ctx.fillStyle = '#D9B86C';
+      ctx.beginPath();
+      ctx.arc(DOOR_X + (DOOR_W - 12) * doorScaleX + shake, DOOR_Y + DOOR_H * 0.52, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Walking shadow animation (stands up and walks 1s to the door, then slips inside)
+    if (state.phase === PHASE_WALKING && !state.shadowSeated) {
+      const t = clamp(state.walkTimer / 1.0, 0, 1);
+      const targetX = DOOR_X + DOOR_W * 0.55;
+      const targetY = DOOR_Y + DOOR_H - 2;
+      const wx = lerp(state.walkStartX, targetX, t);
+      const wy = lerp(state.walkStartY, targetY, t);
+
+      let alpha = 1;
+      let scale = lerp(0.95, 0.85, t);
+      if (state.walkTimer > 1.0) {
+        const enterT = clamp((state.walkTimer - 1.0) / 0.18, 0, 1);
+        alpha = 1 - enterT;
+        scale *= (1 - enterT * 0.25);
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      drawStandingShadowSilhouette(wx, wy, scale, Math.sin(t * Math.PI * 6) * 0.08, false, state.walkTimer * 18);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // Living Room Interior (Strictly inside 440px x 320px large window, 0 obstructions)
+  // =========================================================================
+  function drawPortraitBoyHair() {
+    ctx.beginPath();
+    ctx.arc(0, -20, 13, Math.PI * 0.88, Math.PI * 2.12);
+    ctx.fill();
+  }
+
+  function drawPortraitPerson(cx, cy, scale, kind, joyfulBoost = 0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    if (kind === 'shadow') {
+      // Pure jet-black silhouette without eyes, mouth, or clothing patterns
+      ctx.fillStyle = '#0B0B0F';
+      ctx.beginPath();
+      ctx.roundRect(-14, -4, 28, 30, 9);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -17, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      drawPortraitBoyHair();
+      ctx.restore();
+      return;
+    }
+
+    // Shoulders / clothing
+    const shirtColors = {
+      dad: '#3E8E68',
+      mom: '#E86F68',
+      sis: '#F5A623',
+      me: '#29A8DF'
+    };
+    ctx.fillStyle = shirtColors[kind];
+    ctx.beginPath();
+    ctx.roundRect(-15, -4, 30, 32, 9);
+    ctx.fill();
+
+    if (kind === 'me') {
+      // Same yellow stripe as player on the swing!
+      ctx.fillStyle = '#FFD43B';
+      ctx.fillRect(-14, 7, 28, 5);
+    } else if (kind === 'dad') {
+      ctx.fillStyle = '#F4F1EA';
+      ctx.beginPath();
+      ctx.moveTo(-6, -4);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(6, -4);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'mom') {
+      ctx.fillStyle = '#FFF3E6';
+      ctx.beginPath();
+      ctx.arc(0, -2, 7, 0, Math.PI);
+      ctx.fill();
+    }
+
+    // Head
+    ctx.fillStyle = '#FFE0C4';
+    ctx.beginPath();
+    ctx.arc(0, -17, 12.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    if (kind === 'dad') {
+      ctx.fillStyle = '#362925';
+      ctx.beginPath();
+      ctx.arc(0, -20, 12.8, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.fill();
+    } else if (kind === 'mom') {
+      ctx.fillStyle = '#633B2C';
+      ctx.beginPath();
+      ctx.arc(0, -19, 13.5, Math.PI * 0.82, Math.PI * 2.18);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(12, -16, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'sis') {
+      ctx.fillStyle = '#523022';
+      ctx.beginPath();
+      ctx.arc(0, -19, 12.5, Math.PI * 0.88, Math.PI * 2.12);
+      ctx.fill();
+      // Cute twin pigtails
+      ctx.beginPath();
+      ctx.arc(-13, -15, 4.8, 0, Math.PI * 2);
+      ctx.arc(13, -15, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'me') {
+      ctx.fillStyle = '#593626';
+      drawPortraitBoyHair();
+    }
+
+    // Cheeks
+    ctx.fillStyle = `rgba(255, 115, 115, ${0.48 + joyfulBoost * 0.3})`;
+    ctx.beginPath();
+    ctx.arc(-7, -14.5, 2.6, 0, Math.PI * 2);
+    ctx.arc(7, -14.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Smiling eyes
+    ctx.strokeStyle = '#2A1B18';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(-4.5, -18, 2.6, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(4.5, -18, 2.6, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+
+    // Beaming smile
+    ctx.fillStyle = '#D94848';
+    ctx.beginPath();
+    ctx.arc(0, -13.5, 4.5 + joyfulBoost * 0.8, 0.05, Math.PI - 0.05);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawLargeFamilyPhoto(photoMs) {
+    // Bold, vivid orange frame: strictly 140px x 100px
+    ctx.save();
+
+    // Rise for 90 ms, then land at 320 ms. Only the frame and its contents move.
+    if (photoMs >= 140 && photoMs < 320) {
+      const lift = 1 - ((photoMs - 230) / 90) ** 2;
+      const cx = PHOTO_X + PHOTO_W / 2;
+      const cy = PHOTO_Y + PHOTO_H / 2;
+      ctx.translate(cx, cy - 11 * lift);
+      ctx.rotate(-2.5 * Math.PI / 180 * lift);
+      ctx.translate(-cx, -cy);
+    }
+
+    // Subtle drop shadow on wall
+    ctx.fillStyle = 'rgba(90, 45, 15, 0.22)';
+    ctx.fillRect(PHOTO_X + 3, PHOTO_Y + 4, PHOTO_W, PHOTO_H);
+
+    // Vivid orange thick frame
+    ctx.fillStyle = '#FF6D00';
+    ctx.fillRect(PHOTO_X, PHOTO_Y, PHOTO_W, PHOTO_H);
+    ctx.strokeStyle = '#FF9E2C';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(PHOTO_X + 2, PHOTO_Y + 2, PHOTO_W - 4, PHOTO_H - 4);
+
+    // Catch the light on the rim, then fade it over 250 ms.
+    if (photoMs >= 190 && photoMs < 740) {
+      const shine = photoMs < 490 ? (photoMs - 190) / 300 : (740 - photoMs) / 250;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${shine})`;
+      ctx.strokeRect(PHOTO_X + 5, PHOTO_Y + 5, PHOTO_W - 10, PHOTO_H - 10);
+    }
+
+    // Always bright photo interior
+    const inX = PHOTO_X + 9;
+    const inY = PHOTO_Y + 9;
+    const inW = PHOTO_W - 18; // 122
+    const inH = PHOTO_H - 18; // 82
+
+    ctx.beginPath();
+    ctx.rect(inX, inY, inW, inH);
+    ctx.clip();
+
+    const bgGrad = ctx.createLinearGradient(0, inY, 0, inY + inH);
+    bgGrad.addColorStop(0, '#BCE9FF');
+    bgGrad.addColorStop(0.72, '#E8F8D8');
+    bgGrad.addColorStop(1, '#98D87E');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(inX, inY, inW, inH);
+
+    // 4 family members shoulder-to-shoulder with beaming smiles: Dad, Me (or Shadow!), Sister, Mom
+    const baseY = inY + 63;
+    drawPortraitPerson(inX + 20, baseY - 4, 0.88, 'dad', 0.2);
+    drawPortraitPerson(inX + 49, baseY + 1, 0.80, state.photoReplaced ? 'shadow' : 'me', 0.2);
+    drawPortraitPerson(inX + 75, baseY + 3, 0.76, 'sis', 0.2);
+    drawPortraitPerson(inX + 103, baseY - 2, 0.85, 'mom', 0.2);
+
+    // Subtle converging highlight during the 30th pump silent beat
+    const faceX = inX + 49;
+    const faceY = baseY - 12;
+    if (state.photoHighlight > 0.01) {
+      const h = state.photoHighlight;
+      const hGrad = ctx.createRadialGradient(faceX, faceY, 2, faceX, faceY, 65);
+      hGrad.addColorStop(0, `rgba(255, 255, 245, ${0.78 * h})`);
+      hGrad.addColorStop(0.5, `rgba(255, 245, 200, ${0.35 * h})`);
+      hGrad.addColorStop(1, 'rgba(255, 240, 180, 0)');
+      ctx.fillStyle = hGrad;
+      ctx.fillRect(inX, inY, inW, inH);
+    }
+
+    // Sweep a 40 px band inside the photo clip. Its center crosses the boy at 300 ms.
+    if (photoMs >= 190 && photoMs < 490) {
+      const progress = (photoMs - 190) / 300;
+      const half = 20 / Math.SQRT2;
+      const face = ((faceX - inX) + (faceY - inY)) / 2;
+      const d = (face + half) * progress / (110 / 300) - half;
+      const flash = ctx.createLinearGradient(
+        inX + d - half, inY + d - half, inX + d + half, inY + d + half
+      );
+      flash.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      flash.addColorStop(0.5, '#FFFFFF');
+      flash.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = flash;
+      ctx.fillRect(inX, inY, inW, inH);
+    }
+
+    ctx.restore();
+  }
+
+  function drawWallSnapshots() {
+    // Wooden display ledge below the large family photo
+    const shelfX = WIN_X + 36;
+    const shelfW = WIN_W - 72;
+    const shelfY = SNAP_Y + SNAP_H;
+
+    ctx.fillStyle = '#B87B4B';
+    ctx.fillRect(shelfX, shelfY, shelfW, 5);
+
+    // Up to 6 textless snapshot frames (strictly 50px x 40px each)
+    const startX = WIN_X + (WIN_W - (6 * SNAP_W + 5 * 8)) / 2; // Centered 6 slots
+    for (let i = 0; i < state.snapshots.length; i++) {
+      const snap = state.snapshots[i];
+      const sx = startX + i * (SNAP_W + 8);
+      const sy = SNAP_Y;
+      const t = Math.min(1, (state.time - snap.appearedAt) / 0.18);
+      const pop = 1 + 0.15 * (1 - t) ** 2 * Math.cos(t * Math.PI * 1.5);
+
+      ctx.save();
+      ctx.translate(sx + SNAP_W * 0.5, sy + SNAP_H * 0.5);
+      ctx.scale(pop, pop);
+      ctx.translate(-SNAP_W * 0.5, -SNAP_H * 0.5);
+
+      // Frame border (50 x 40)
+      ctx.fillStyle = '#8C5832';
+      ctx.fillRect(0, 0, SNAP_W, SNAP_H);
+      ctx.fillStyle = '#FFF5E1';
+      ctx.fillRect(3, 3, SNAP_W - 6, SNAP_H - 6);
+
+      ctx.beginPath();
+      ctx.rect(3, 3, SNAP_W - 6, SNAP_H - 6);
+      ctx.clip();
+
+      // Draw each of the 6 specific scenes where the shadow bonds with the family
+      const scene = snap.sceneId;
+      // Mini table at bottom of snapshot
+      ctx.fillStyle = '#D99B66';
+      ctx.fillRect(3, 28, 44, 9);
+
+      const miniHead = (mx, my, col, r = 4.2) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(mx, my + 7, r * 1.15, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = col === '#060609' ? '#060609' : '#FFDAB8';
+        ctx.beginPath();
+        ctx.arc(mx, my, r, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      if (scene === 1) {
+        // 1: First meeting at table (shadow sitting politely on far left, 3 family smiling)
+        miniHead(11, 18, '#060609', 4.0);
+        miniHead(22, 18, '#F5A623', 3.8);
+        miniHead(31, 16, '#3E8E68', 4.2);
+        miniHead(40, 17, '#E86F68', 4.0);
+      } else if (scene === 2) {
+        // 2: Paper crown toast
+        miniHead(13, 17, '#060609', 4.2);
+        // Tiny gold crown & raised cups
+        ctx.fillStyle = '#FFD43B';
+        ctx.fillRect(10, 9, 6, 3.5);
+        miniHead(26, 17, '#F5A623', 4.0);
+        miniHead(38, 16, '#3E8E68', 4.2);
+        ctx.fillStyle = '#FF9E2C';
+        ctx.fillRect(18, 14, 3, 5);
+        ctx.fillRect(21, 14, 3, 5);
+      } else if (scene === 3) {
+        // 3: Shadow's magic trick & family laughter (shadow moved inward)
+        miniHead(11, 18, '#F5A623', 3.8);
+        miniHead(23, 16, '#060609', 4.3);
+        miniHead(36, 16, '#3E8E68', 4.2);
+        // Floating colorful magic confetti shapes (non-text circles)
+        ctx.fillStyle = '#FF6B6B';
+        ctx.beginPath(); ctx.arc(18, 9, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#4DABF7';
+        ctx.beginPath(); ctx.arc(24, 7, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FFD43B';
+        ctx.beginPath(); ctx.arc(29, 9, 2, 0, Math.PI * 2); ctx.fill();
+      } else if (scene === 4) {
+        // 4: Arms around shoulders commemorative photo
+        miniHead(15, 17, '#F5A623', 4.2);
+        miniHead(25, 16, '#060609', 4.5);
+        miniHead(35, 16, '#3E8E68', 4.3);
+        ctx.strokeStyle = '#060609';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(14, 21);
+        ctx.lineTo(36, 21);
+        ctx.stroke();
+      } else if (scene === 5) {
+        // 5: Helping after meal (shadow carrying stacked white plates)
+        miniHead(18, 17, '#060609', 4.4);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#ADB5BD';
+        ctx.lineWidth = 1;
+        for (let p = 0; p < 3; p++) {
+          ctx.fillRect(25, 18 - p * 3, 9, 2.5);
+          ctx.strokeRect(25, 18 - p * 3, 9, 2.5);
+        }
+        miniHead(39, 16, '#E86F68', 4.2);
+      } else {
+        // 6: Full view of table with crowned shadow seated right in the middle
+        miniHead(9, 18, '#F5A623', 3.6);
+        miniHead(17, 17, '#3E8E68', 4.0);
+        miniHead(26, 16, '#060609', 4.5);
+        miniHead(37, 17, '#E86F68', 4.0);
+        ctx.fillStyle = '#FFD43B';
+        ctx.beginPath();
+        ctx.moveTo(22, 11);
+        ctx.lineTo(23, 7);
+        ctx.lineTo(26, 9);
+        ctx.lineTo(29, 7);
+        ctx.lineTo(30, 11);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawPaperCrownShape(cx, cy, scale, col = '#FFD43B') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#E09F1F';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-12, 5);
+    ctx.lineTo(-14, -7);
+    ctx.lineTo(-6, -1);
+    ctx.lineTo(0, -10);
+    ctx.lineTo(6, -1);
+    ctx.lineTo(14, -7);
+    ctx.lineTo(12, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawChairBack(cx, cy) {
+    ctx.fillStyle = '#8F5B38';
+    ctx.beginPath();
+    ctx.roundRect(cx - 23, cy - 38, 46, 52, 6);
+    ctx.fill();
+    ctx.fillStyle = '#B0754D';
+    ctx.beginPath();
+    ctx.roundRect(cx - 18, cy - 33, 36, 16, 3);
+    ctx.fill();
+  }
+
+  function drawSeatedFamilyMember(cx, cy, kind, leanDir, isTalking, reactAmt, climaxWarmth) {
+    ctx.save();
+    const bounce = Math.sin(reactAmt * Math.PI * 3) * 4 * reactAmt + Math.sin(state.time * 2.5 + cx) * 1.2;
+    ctx.translate(cx, cy - bounce);
+    ctx.rotate(leanDir * 0.08);
+
+    // Torso
+    const colors = { dad: '#3E8E68', mom: '#E86F68', sis: '#F5A623' };
+    const scale = kind === 'sis' ? 0.9 : (kind === 'dad' ? 1.04 : 0.98);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = colors[kind];
+    ctx.beginPath();
+    ctx.roundRect(-22, -16, 44, 48, 13);
+    ctx.fill();
+
+    if (kind === 'dad') {
+      ctx.fillStyle = '#F5F2EB';
+      ctx.beginPath();
+      ctx.moveTo(-8, -16);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(8, -16);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'mom') {
+      ctx.fillStyle = '#FFF4E6';
+      ctx.fillRect(-13, -6, 26, 32);
+    }
+
+    // Joyful hands gesturing / clapping during reactions or dinner prep
+    if (reactAmt > 0.1 || !state.shadowSeated) {
+      const wave = Math.sin(state.time * 9 + cx) * 4;
+      ctx.fillStyle = '#FFE0C4';
+      ctx.beginPath();
+      ctx.arc(-18, 4 + wave * 0.4, 5, 0, Math.PI * 2);
+      ctx.arc(18, 4 - wave * 0.4, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Head
+    ctx.fillStyle = '#FFE0C4';
+    ctx.beginPath();
+    ctx.arc(0, -35, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    if (kind === 'dad') {
+      ctx.fillStyle = '#362925';
+      ctx.beginPath();
+      ctx.arc(0, -39, 18.5, Math.PI * 0.94, Math.PI * 2.06);
+      ctx.fill();
+    } else if (kind === 'mom') {
+      ctx.fillStyle = '#633B2C';
+      ctx.beginPath();
+      ctx.arc(0, -38, 19.2, Math.PI * 0.82, Math.PI * 2.18);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(18, -34, 7, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#523022';
+      ctx.beginPath();
+      ctx.arc(0, -38, 18, Math.PI * 0.86, Math.PI * 2.14);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(-19, -33, 6.5, 0, Math.PI * 2);
+      ctx.arc(19, -33, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Warm rosy cheeks (brighter after pump 25)
+    ctx.fillStyle = `rgba(255, 108, 108, ${0.45 + climaxWarmth * 0.35 + reactAmt * 0.2})`;
+    ctx.beginPath();
+    ctx.arc(-10, -31, 3.8, 0, Math.PI * 2);
+    ctx.arc(10, -31, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Happy smiling eyes
+    ctx.strokeStyle = '#2A1B18';
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.arc(-6.5, -36, 3.8, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(6.5, -36, 3.8, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+
+    // Smiling mouth (talks warmly to shadow in Stage 2+, laughs wide on reaction & Stage 3+)
+    const openAmt = (reactAmt > 0.15 ? 1.2 : 0) + (isTalking ? (0.5 + 0.5 * Math.sin(state.time * 16)) : 0.4) + climaxWarmth * 0.4;
+    ctx.fillStyle = '#D94545';
+    ctx.beginPath();
+    ctx.arc(0, -29.5, 5.5 + clamp(openAmt, 0, 1.4) * 2.2, 0.04, Math.PI - 0.04);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawSeatedShadow() {
+    if (!state.shadowSeated) return;
+
+    const cx = state.shadowSeatX;
+    const cy = 486;
+    const act = state.shadowActionTimer;
+    const isActing = act > 0.01;
+    const t = state.time;
+
+    // Comical bounce & posture
+    const idleHop = Math.abs(Math.sin(t * 3.4)) * 2.5;
+    const actHop = isActing ? Math.abs(Math.sin(act * Math.PI * 4)) * 9 : 0;
+
+    ctx.save();
+    ctx.translate(cx, cy - idleHop - actHop);
+
+    // Pumps 1..10: Sitting primly upright on the left edge
+    // Pumps 11..20: Animated gestures between family
+    // Pumps 21+: Wearing paper crown right in the center!
+    const headTilt = isActing
+      ? Math.sin(act * Math.PI * 5) * 0.28
+      : Math.sin(t * 2.2) * (state.pumpCount <= 10 ? 0.07 : 0.15);
+
+    ctx.fillStyle = '#050508';
+    ctx.strokeStyle = '#050508';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Pure black silhouette torso (no patterns)
+    const postureWidth = state.pumpCount <= 10 ? 17 : 20;
+    ctx.beginPath();
+    ctx.roundRect(-postureWidth, -18, postureWidth * 2, 46, 11);
+    ctx.fill();
+
+    // Head (pure black silhouette, no eyes/mouth)
+    ctx.save();
+    ctx.translate(0, -35);
+    ctx.rotate(headTilt);
+    ctx.beginPath();
+    ctx.arc(0, 0, 16.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Paper crown worn on shadow's head from pump 21 onward!
+    if (state.pumpCount >= 21) {
+      drawPaperCrownShape(0, -18, 1.05, '#FFD43B');
+    }
+    ctx.restore();
+
+    // Comical pantomime arms
+    ctx.lineWidth = 6.5;
+    if (!isActing) {
+      if (state.pumpCount <= 10) {
+        // Prim, polite eating posture on edge
+        const eatMove = Math.sin(t * 5) * 4;
+        ctx.beginPath();
+        ctx.moveTo(-14, -10);
+        ctx.lineTo(-20, 4 + eatMove * 0.5);
+        ctx.lineTo(-10, 6);
+        ctx.moveTo(14, -10);
+        ctx.lineTo(20, 4 - eatMove * 0.5);
+        ctx.lineTo(10, 6);
+        ctx.stroke();
+      } else {
+        // Cheerful animated chatting gestures
+        const g = Math.sin(t * 4.5) * 6;
+        ctx.beginPath();
+        ctx.moveTo(-15, -10);
+        ctx.quadraticCurveTo(-28, -8, -22, -18 + g);
+        ctx.moveTo(15, -10);
+        ctx.quadraticCurveTo(28, -8, 22, -18 - g);
+        ctx.stroke();
+      }
+    } else {
+      // Triggered comical gesture (6 pantomime variations)
+      const wave = Math.sin(act * Math.PI * 6);
+      const pose = state.shadowPoseType;
+
+      if (pose === 0) {
+        // Exaggerated knife & fork flourish
+        ctx.beginPath();
+        ctx.moveTo(-14, -10);
+        ctx.lineTo(-26, -24 + wave * 9);
+        ctx.moveTo(14, -10);
+        ctx.lineTo(26, -24 - wave * 9);
+        ctx.stroke();
+        // Silhouette fork & knife held high
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-26, -24 + wave * 9);
+        ctx.lineTo(-26, -38 + wave * 9);
+        ctx.moveTo(26, -24 - wave * 9);
+        ctx.lineTo(26, -38 - wave * 9);
+        ctx.stroke();
+      } else if (pose === 1 || pose === 3) {
+        // Playful toast pose (one hand on hip, other raising cup high)
+        ctx.beginPath();
+        ctx.moveTo(-15, -10);
+        ctx.lineTo(-25, 0);
+        ctx.lineTo(-14, 8);
+        ctx.moveTo(15, -10);
+        ctx.lineTo(27, -30 + wave * 5);
+        ctx.stroke();
+        ctx.fillStyle = '#FF9E2C';
+        ctx.fillRect(23, -41 + wave * 5, 8, 11);
+      } else if (pose === 2) {
+        // Wide theatrical pantomime / magic hands
+        ctx.beginPath();
+        ctx.moveTo(-15, -12);
+        ctx.quadraticCurveTo(-34, -22, -30, -36 + wave * 7);
+        ctx.moveTo(15, -12);
+        ctx.quadraticCurveTo(34, -22, 30, -36 - wave * 7);
+        ctx.stroke();
+      } else {
+        // Grand center-of-table royal comedy wave
+        ctx.beginPath();
+        ctx.moveTo(-16, -12);
+        ctx.lineTo(-32, -28 - wave * 8);
+        ctx.moveTo(16, -12);
+        ctx.lineTo(32, -28 + wave * 8);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawFarewellShadow() {
+    // Turn only once the opening is 88px wide. Hold the final pose on pump 35.
+    const t = state.pumpCount === 34 ? state.time - state.curtainAt - CURTAIN_SECONDS : FAREWELL_SECONDS;
+    const turn = smoothStep(t / 0.18);
+    const lift = turn * smoothStep((FAREWELL_SECONDS - t) / 0.18);
+    const wave = clamp((t - 0.18) / (FAREWELL_SECONDS - 0.36), 0, 1);
+
+    ctx.save();
+    ctx.translate(state.shadowSeatX, 486 - 4 * turn - 2 * Math.abs(Math.sin(state.time * 3.4)));
+    ctx.fillStyle = ctx.strokeStyle = '#050508';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const shoulder = 17 + 3 * turn;
+    ctx.roundRect(-shoulder, -18, shoulder * 2, 46, 11);
+    ctx.fill();
+
+    // Square the shoulders and bring both ears and the paper crown into view.
+    ctx.save();
+    ctx.translate(-5 * (1 - turn), -35);
+    ctx.rotate(-0.24 * (1 - turn));
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14 + 2.5 * turn, 16.5, 0, 0, Math.PI * 2);
+    for (const side of [-1, 1]) ctx.arc(side * (12 + 4 * turn), 1, 3, 0, Math.PI * 2);
+    ctx.fill();
+    drawPaperCrownShape(0, -18, 1.05);
+    ctx.restore();
+
+    const elbowX = 22 + 4 * lift;
+    const elbowY = 4 - 20 * lift;
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(-14, -10);
+    ctx.quadraticCurveTo(-26, -4, -21, 5);
+    ctx.moveTo(14, -10);
+    ctx.lineTo(elbowX, elbowY);
+    ctx.stroke();
+    ctx.translate(elbowX, elbowY);
+    ctx.rotate(0.14 + 0.34 * Math.sin(wave * Math.PI * 4));
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -18 * lift);
+    ctx.stroke();
+    ctx.translate(0, -19 * lift);
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    for (const finger of [-1, 0, 1]) {
+      ctx.moveTo(finger * 2, 0);
+      ctx.lineTo(finger * 3.4, -(8 - Math.abs(finger)) * lift);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function tableOval(x, y, rx, ry, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawTableCup(it) {
+    const mug = it.type === 'mug';
+    const rim = mug ? 10.5 : 12;
+    const base = mug ? 10.5 : 9;
+    tableOval(1, 0, 12, 2.8, 'rgba(106, 63, 35, 0.16)');
+    if (mug) {
+      ctx.beginPath();
+      ctx.moveTo(9, -20);
+      ctx.bezierCurveTo(19, -24, 20, -5, 9, -6);
+      ctx.strokeStyle = it.shade;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = it.color;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(-rim, -25);
+    ctx.lineTo(-base, -5);
+    ctx.bezierCurveTo(-base, 2, base, 2, base, -5);
+    ctx.lineTo(rim, -25);
+    ctx.closePath();
+    ctx.fillStyle = it.color;
+    ctx.fill();
+    ctx.strokeStyle = it.shade;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    tableOval(0, -25, rim, 4, '#FFF6DE');
+    ctx.stroke();
+    tableOval(0, -25, rim - 2, 2.5, it.shade);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.beginPath();
+    ctx.moveTo(4 - rim, -17);
+    ctx.lineTo(4 - base, -7);
+    ctx.stroke();
+  }
+
+  function drawTableSteam(y) {
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const x of [-9, 0, 9]) {
+      const bend = 3 + Math.sin(state.time * 2.4 + x);
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + bend, y - 6, x - bend, y - 10, x, y - (x ? 15 : 20));
+    }
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(146, 89, 43, 0.22)';
+    ctx.stroke();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.stroke();
+  }
+
+  function drawFriedShrimp() {
+    tableOval(-18, -6, 8, 5, '#479442');
+    tableOval(-14, -10, 6, 5, '#85BC39');
+    for (const x of [-14, 0, 14]) {
+      ctx.save();
+      ctx.translate(x, 0);
+      ctx.rotate(0.55);
+      // Split red tails above the golden breading.
+      ctx.fillStyle = '#E44726';
+      ctx.beginPath();
+      ctx.moveTo(-2, -12);
+      ctx.quadraticCurveTo(-7, -18, -5, -23);
+      ctx.lineTo(0, -19);
+      ctx.lineTo(5, -23);
+      ctx.quadraticCurveTo(6, -17, 2, -12);
+      ctx.fill();
+      tableOval(0, -2, 5.8, 13, '#AC4A15');
+      tableOval(-0.5, -3, 5.2, 12.5, '#EF901A');
+      tableOval(-1.5, -4, 3.8, 10.5, '#FFBE31');
+      tableOval(-2, -10, 1.5, 2, '#FFE88B');
+      tableOval(1, -5, 1.6, 1.6, '#E87A15');
+      tableOval(-2, 0, 2, 2.5, '#FFE88B');
+      tableOval(1, 5, 1.3, 1.5, '#DB6A13');
+      ctx.restore();
+    }
+  }
+
+  function drawOrangePitcher() {
+    tableOval(-1, 0, 11, 2, 'rgba(106, 63, 35, 0.16)');
+    ctx.beginPath();
+    ctx.moveTo(5, -22);
+    ctx.bezierCurveTo(16, -27, 17, -5, 6, -7);
+    ctx.strokeStyle = '#578FA6';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#E1FDFF';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-15, -29);
+    ctx.quadraticCurveTo(-4, -33, 7, -29);
+    ctx.lineTo(5, -21);
+    ctx.lineTo(8, -5);
+    ctx.bezierCurveTo(9, 2, -12, 2, -11, -5);
+    ctx.lineTo(-9, -22);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(209, 247, 253, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = '#578FA6';
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    tableOval(-2, -29, 8, 2, '#FFFFFF');
+    tableOval(-2, -29, 6.5, 1.2, '#91C6D6');
+
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -19);
+    ctx.lineTo(3.5, -19);
+    ctx.lineTo(6, -5);
+    ctx.bezierCurveTo(6, -1, -9, -1, -9, -5);
+    ctx.fillStyle = '#FF9211';
+    ctx.fill();
+    tableOval(-2, -19, 5.5, 2, '#FFD644');
+    ctx.beginPath();
+    ctx.moveTo(-6, -22);
+    ctx.lineTo(-7.5, -8);
+    ctx.lineWidth = 2.3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.stroke();
+    tableOval(1, -13, 1.3, 1.3, '#FFE077');
+    tableOval(-1, -9, 1, 1, '#FFE077');
+  }
+
+  function drawCheesePizza() {
+    tableOval(0, 0, 29, 15, '#A4471B');
+    tableOval(0, -3, 29, 15, '#E88929');
+    tableOval(0, -3, 25.5, 13, '#C73C23');
+    tableOval(0, -3, 24, 12, '#FFD54A');
+    for (const [x, y] of [[-14, -7], [0, -11], [14, -7], [-14, 1], [0, 5], [14, 1]]) {
+      tableOval(x, y, 4.3, 2.4, '#D94825');
+      tableOval(x - 1, y - 0.5, 1.4, 0.8, '#FF9C55');
+    }
+    for (const [x, y] of [[-8, -6], [4, -9], [9, 0], [-3, 2]]) {
+      tableOval(x, y, 2.8, 1.7, '#FFF5B9');
+    }
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3;
+      ctx.moveTo(0, -3);
+      ctx.lineTo(29 * Math.cos(angle), -3 + 15 * Math.sin(angle));
+    }
+    ctx.strokeStyle = '#99401B';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  function drawKaraage() {
+    tableOval(-17, -3, 9, 7, '#538D37');
+    tableOval(16, -6, 9, 6, '#86B93B');
+    for (const [x, y] of [[-14, -7], [12, -8], [-2, -15], [0, -6], [-13, 2], [3, 3]]) {
+      tableOval(x, y, 9, 7.5, '#873816');
+      tableOval(x, y - 1, 8, 6, '#BC5519');
+      tableOval(x - 4, y - 3, 4.5, 4.5, '#D87521');
+      tableOval(x + 2, y - 5, 5, 4, '#E99031');
+      tableOval(x - 1, y, 3, 2.5, '#F09830');
+      tableOval(x - 4, y - 5, 2.2, 1.4, '#FFC863');
+      tableOval(x + 4, y - 1, 1.7, 1.5, '#99421B');
+    }
+
+    // A cut lemon wedge at the front of the mound.
+    ctx.save();
+    ctx.translate(16, -1);
+    ctx.rotate(-0.35);
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI);
+    ctx.fillStyle = '#FFEA37';
+    ctx.fill();
+    ctx.closePath();
+    ctx.strokeStyle = '#D99B0B';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI);
+    ctx.closePath();
+    ctx.moveTo(-5, 5);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(4, 6);
+    ctx.strokeStyle = '#FFFBD2';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCherryPuddings() {
+    for (const x of [-13.5, 13.5]) {
+      tableOval(x, 2, 13.5, 5.5, '#9FB7C2');
+      tableOval(x, 0, 13.5, 5.5, '#FFFEFA');
+      tableOval(x, 0, 11, 4, '#D67E31');
+      ctx.beginPath();
+      ctx.moveTo(x - 7.5, -14);
+      ctx.lineTo(x - 10, -1);
+      ctx.bezierCurveTo(x - 10, 4, x + 10, 4, x + 10, -1);
+      ctx.lineTo(x + 7.5, -14);
+      ctx.fillStyle = '#FFD34F';
+      ctx.fill();
+      ctx.strokeStyle = '#C97523';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      tableOval(x - 5, -6, 1.6, 4.2, '#FFF2A3');
+      tableOval(x, -14, 8, 3.2, '#913B1C');
+      tableOval(x + 4, -12, 1.6, 3.2, '#913B1C');
+      tableOval(x, -16, 5, 2.5, '#FFFBE8');
+      ctx.beginPath();
+      ctx.moveTo(x, -21);
+      ctx.quadraticCurveTo(x, -27, x + 5, -29);
+      ctx.strokeStyle = '#42713B';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      tableOval(x, -21, 4.3, 4.2, '#BB1A2A');
+      tableOval(x, -22, 3.8, 3.2, '#F23237');
+      tableOval(x - 1.5, -23, 1.3, 1.1, '#FFD3BB');
+    }
+  }
+
+  function drawFruitBasket() {
+    ctx.beginPath();
+    ctx.moveTo(-19, -13);
+    ctx.bezierCurveTo(-19, -51, 19, -51, 19, -13);
+    ctx.strokeStyle = '#874823';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#ECAA58';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    tableOval(0, -15, 23, 6, '#804425');
+
+    // Red apple with a stem and leaf.
+    tableOval(-13, -22, 7.5, 10, '#D32629');
+    tableOval(-6, -22, 7.5, 10, '#B51B25');
+    tableOval(-11, -23, 8.5, 8, '#F53F31');
+    tableOval(-15, -26, 2, 3, '#FFB997');
+    ctx.beginPath();
+    ctx.moveTo(-9, -29);
+    ctx.lineTo(-11, -36);
+    ctx.strokeStyle = '#714527';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    tableOval(-5, -34, 5, 2.6, '#599A39');
+
+    ctx.beginPath();
+    ctx.moveTo(-23, -15);
+    ctx.lineTo(-17, -2);
+    ctx.quadraticCurveTo(0, 3, 17, -2);
+    ctx.lineTo(23, -15);
+    ctx.closePath();
+    ctx.fillStyle = '#D88A3C';
+    ctx.fill();
+    ctx.strokeStyle = '#8D4B24';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.beginPath();
+    for (let x = -16; x <= 16; x += 8) {
+      ctx.moveTo(x, -14);
+      ctx.lineTo(x * 0.8, -2);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-20, -9);
+    ctx.quadraticCurveTo(0, -4, 20, -9);
+    ctx.strokeStyle = '#FFCD78';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    tableOval(0, -14, 24, 3, '#F3B55D');
+
+    // Grapes drape over the rim.
+    tableOval(11, -32, 6, 3, '#64A339');
+    for (const [x, y] of [[5, -27], [13, -26], [2, -21], [10, -21], [18, -21],
+                          [6, -15], [14, -15], [10, -9]]) {
+      tableOval(x, y, 4.8, 4.8, '#502466');
+      tableOval(x, y - 0.6, 4, 3.9, '#9050BD');
+      tableOval(x - 1, y - 2, 1.5, 1.2, '#E2ACF3');
+    }
+  }
+
+  function drawRoastChicken() {
+    tableOval(-20, -2, 7, 5, '#579635');
+    tableOval(-17, 4, 6, 4, '#88BA3E');
+    tableOval(17, 2, 7, 4, '#529339');
+    tableOval(-5, -3, 18, 13, '#803719');
+    tableOval(-5, -5, 17, 12, '#C45C1B');
+    tableOval(-7, -8, 14, 8, '#EC8B26');
+    tableOval(-12, -12, 5, 2, '#FFD581');
+    ctx.beginPath();
+    ctx.moveTo(-4, -15);
+    ctx.quadraticCurveTo(-8, -12, -8, -8);
+    ctx.moveTo(2, -14);
+    ctx.quadraticCurveTo(-2, -11, -2, -7);
+    ctx.strokeStyle = '#AA4818';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    tableOval(-19, 5, 4, 3.5, '#D8321C');
+    tableOval(-20, 4, 1.5, 1, '#FFAA6E');
+
+    // A glazed drumstick tapering into a pleated white paper frill.
+    ctx.save();
+    ctx.translate(6, 0);
+    ctx.rotate(-0.78);
+    ctx.beginPath();
+    ctx.moveTo(16, -2.5);
+    ctx.bezierCurveTo(9, -2, 8, -8, 0, -8);
+    ctx.bezierCurveTo(-12, -8, -12, 8, 0, 8);
+    ctx.bezierCurveTo(8, 8, 9, 2, 16, 2.5);
+    ctx.closePath();
+    ctx.fillStyle = '#DC721E';
+    ctx.strokeStyle = '#843515';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fill();
+    tableOval(0, -2, 6, 3.5, '#FFA932');
+    tableOval(-1, -3, 3, 1.4, '#FFE29B');
+    ctx.beginPath();
+    ctx.moveTo(14, -3);
+    ctx.lineTo(18, -3);
+    ctx.lineTo(24, -6);
+    ctx.lineTo(22, -2);
+    ctx.lineTo(25, 0);
+    ctx.lineTo(22, 2);
+    ctx.lineTo(24, 6);
+    ctx.lineTo(18, 3);
+    ctx.lineTo(14, 3);
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#857265';
+    ctx.lineWidth = 1.2;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#CAD7E0';
+    ctx.fillRect(17, -3, 1.5, 6);
+    ctx.restore();
+  }
+
+  function drawDinnerPlate(type) {
+    tableOval(0, 2, 33, 16, '#ABAEB8');
+    tableOval(0, 0, 33, 16, '#FFFEFA');
+    tableOval(0, 0, 29, 13, '#9DC5CB');
+    tableOval(0, 0, 27.5, 11.5, '#FFF8EA');
+    if (type === 'omurice') {
+      tableOval(0, -1, 24, 10, '#DB8020');
+      tableOval(0, -5, 23, 12, '#FFBE21');
+      tableOval(-2, -7, 20, 10, '#FFE35C');
+      ctx.lineWidth = 3.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#DB3523';
+      ctx.beginPath();
+      ctx.moveTo(-15, -5);
+      ctx.lineTo(-10, -11);
+      ctx.lineTo(-6, -3);
+      ctx.lineTo(0, -12);
+      ctx.lineTo(6, -3);
+      ctx.lineTo(11, -10);
+      ctx.lineTo(15, -5);
+      ctx.stroke();
+      drawTableSteam(-20);
+    } else if (type === 'friedShrimp') {
+      drawFriedShrimp();
+    } else if (type === 'pizza') {
+      drawCheesePizza();
+    } else if (type === 'karaage') {
+      drawKaraage();
+    } else if (type === 'roastChicken') {
+      drawRoastChicken();
+    } else {
+      // Hamburg steak in brown sauce with a sunny-side-up egg.
+      tableOval(0, 1, 25, 10, '#B4532B');
+      tableOval(0, -2, 22, 12, '#643325');
+      tableOval(0, -5, 22, 11, '#934A2C');
+      tableOval(-3, -6, 17, 8, '#B96939');
+      tableOval(-5, -8, 10, 7, '#FFF5D6');
+      tableOval(5, -9, 10, 8, '#FFFEF5');
+      tableOval(0, -6, 11, 6, '#FFFEF5');
+      tableOval(1, -10, 6.5, 5.5, '#F69D16');
+      tableOval(1, -11, 5.5, 4.5, '#FFC526');
+      tableOval(-1, -13, 2, 1, '#FFF6C5');
+    }
+  }
+
+  function drawTableBowl(type) {
+    const soup = type === 'cornSoup';
+    const edge = soup ? '#BF7050' : '#458C8C';
+    tableOval(0, 13, 15, 3, 'rgba(106, 63, 35, 0.17)');
+    tableOval(0, 11, 12, 3, edge);
+    ctx.fillStyle = soup ? '#FFE2B1' : '#AEDEDA';
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-23, -7);
+    ctx.bezierCurveTo(-22, 18, 22, 18, 23, -7);
+    ctx.fill();
+    ctx.stroke();
+    tableOval(0, -7, 23, 9, '#FFFDF5');
+    ctx.stroke();
+    if (soup) {
+      tableOval(0, -6, 20, 6.5, '#EE9C1E');
+      tableOval(0, -5, 19, 5.5, '#FFDB58');
+      for (const [x, y] of [[-12, -6], [-5, -9], [1, -4], [8, -8], [13, -5]]) {
+        tableOval(x, y, 2.5, 2, '#F3AB18');
+        tableOval(x, y - 0.7, 2, 1.4, '#FFF3A1');
+      }
+      tableOval(-4, -4, 1.6, 1, '#649636');
+      tableOval(3, -9, 1.4, 1, '#649636');
+      drawTableSteam(-17);
+    } else {
+      tableOval(0, -7, 20, 7, '#75A733');
+      for (const [x, y] of [[-10, -15], [7, -18], [0, -10]]) {
+        ctx.fillStyle = '#B3D965';
+        ctx.fillRect(x - 2, y, 4, 8);
+        tableOval(x, y, 8, 5, '#237442');
+        tableOval(x - 4, y - 2, 4.5, 4.5, '#439E42');
+        tableOval(x + 4, y - 2, 4.5, 4.5, '#339143');
+        tableOval(x, y - 5, 5, 4.5, '#72BE42');
+      }
+      for (const [x, y] of [[-13, -7], [12, -9]]) {
+        tableOval(x, y, 6, 5.5, '#C93323');
+        tableOval(x, y - 1, 5.5, 4.5, '#FC5135');
+        tableOval(x - 2, y - 3, 1.8, 1.1, '#FFE2B6');
+      }
+    }
+  }
+
+  function drawCreamStew() {
+    tableOval(0, 0, 18, 3, 'rgba(106, 63, 35, 0.2)');
+    ctx.beginPath();
+    for (const dir of [-1, 1]) {
+      ctx.moveTo(18 * dir, -17);
+      ctx.bezierCurveTo(29 * dir, -21, 29 * dir, -8, 18 * dir, -10);
+    }
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#862E21';
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#F5633B';
+    ctx.stroke();
+
+    // Red enamel pot with an open rim and white cream stew.
+    ctx.beginPath();
+    ctx.moveTo(-20, -20);
+    ctx.lineTo(-18, -6);
+    ctx.bezierCurveTo(-16, 2, 16, 2, 18, -6);
+    ctx.lineTo(20, -20);
+    ctx.fillStyle = '#CE3927';
+    ctx.fill();
+    ctx.strokeStyle = '#862E21';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    tableOval(-13, -9, 2, 4, '#FF9674');
+    tableOval(0, -20, 21, 9, '#862E21');
+    tableOval(0, -20, 19.5, 7.8, '#FFDEC0');
+    tableOval(0, -19, 18.5, 6.6, '#FFFEF6');
+    tableOval(-10, -21, 4, 2.5, '#FF821F');
+    tableOval(5, -17, 3.5, 2, '#FF9636');
+    tableOval(-4, -17, 4, 2.5, '#FFDE8A');
+    tableOval(-5, -18, 3, 1.3, '#FFF1BC');
+    tableOval(9, -21, 4.5, 2.5, '#348348');
+    tableOval(8, -23, 3, 2.3, '#75B63B');
+    tableOval(12, -22, 2.5, 2, '#5BA13E');
+    drawTableSteam(-29);
+  }
+
+  function drawStrawberryMilk() {
+    tableOval(0, 0, 11, 1.5, 'rgba(106, 63, 35, 0.2)');
+    ctx.beginPath();
+    ctx.moveTo(-12, -22.5);
+    ctx.lineTo(-9, -3);
+    ctx.bezierCurveTo(-8, 1, 8, 1, 9, -3);
+    ctx.lineTo(12, -22.5);
+    ctx.closePath();
+    ctx.fillStyle = '#FF9DBB';
+    ctx.strokeStyle = '#AE466A';
+    ctx.lineWidth = 1.5;
+    ctx.fill();
+    ctx.stroke();
+    tableOval(0, -22.5, 12, 3.5, '#FFF8F2');
+    ctx.stroke();
+    tableOval(0, -22, 10, 2.4, '#FFCDDE');
+    tableOval(-7, -13, 1.2, 5, '#FFE6F0');
+
+    // Bent striped straw and a strawberry on the glass.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(3, -22);
+    ctx.lineTo(6, -30.5);
+    ctx.lineTo(12, -30.5);
+    ctx.strokeStyle = '#C92C50';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([2, 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(1, -4);
+    ctx.bezierCurveTo(-8, -11, -4, -15, 1, -14);
+    ctx.bezierCurveTo(6, -15, 10, -11, 1, -4);
+    ctx.fillStyle = '#E62744';
+    ctx.fill();
+    tableOval(-0.5, -14, 3, 1.5, '#398044');
+    tableOval(3, -14.5, 2.5, 1.4, '#579832');
+    tableOval(-1, -11, 0.8, 1, '#FFECA6');
+    tableOval(3, -9, 0.8, 1, '#FFECA6');
+  }
+
+  function drawFlowerVase() {
+    tableOval(0, 0, 9, 2, 'rgba(106, 63, 35, 0.18)');
+    ctx.beginPath();
+    ctx.moveTo(-4, -21);
+    ctx.bezierCurveTo(-3, -12, -11, -13, -9, -5);
+    ctx.bezierCurveTo(-7, 2, 7, 2, 9, -5);
+    ctx.bezierCurveTo(11, -13, 3, -12, 4, -21);
+    ctx.fillStyle = '#50C7C4';
+    ctx.strokeStyle = '#236F80';
+    ctx.lineWidth = 1.6;
+    ctx.fill();
+    ctx.stroke();
+    tableOval(0, -21, 6, 2.5, '#236F80');
+    tableOval(0, -21, 4.5, 1.3, '#AEF5EE');
+    tableOval(-5, -8, 1.7, 3.7, '#D8FFFA');
+
+    ctx.beginPath();
+    ctx.moveTo(0, -21);
+    ctx.quadraticCurveTo(2, -28, -2, -36);
+    ctx.strokeStyle = '#397635';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#529836';
+    ctx.beginPath();
+    ctx.ellipse(5, -28, 6, 2.6, -0.65, 0, Math.PI * 2);
+    ctx.ellipse(-4, -26, 5, 2.2, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(-2, -37);
+    for (let i = 0; i < 8; i++) {
+      tableOval(0, -6, 3.5, 5, '#CD7911');
+      tableOval(0, -6, 2.8, 4.2, '#FFDF21');
+      ctx.rotate(Math.PI / 4);
+    }
+    tableOval(0, 0, 4.5, 4.5, '#AB5116');
+    tableOval(0, -0.5, 3.3, 3.3, '#FF9D12');
+    tableOval(-1, -1.5, 1.3, 1.2, '#FFE076');
+    ctx.restore();
+  }
+
+  function drawCakeTier(y, rx, ry) {
+    // Curved bands of sponge, strawberry filling and cream, from the base up.
+    for (const [depth, color] of [
+      [19, '#A95236'], [17.5, '#FFF1DB'], [15, '#FFBB58'], [11, '#FFF9E8'],
+      [9.5, '#EB4852'], [7.5, '#FFD076'], [4, '#FFE8DB']
+    ]) {
+      ctx.fillStyle = color;
+      ctx.fillRect(-rx, y, rx * 2, depth);
+      tableOval(0, y + depth, rx, ry, color);
+    }
+    tableOval(0, y, rx, ry, '#FFFDF6');
+  }
+
+  function drawCakeStrawberry(x, y) {
+    tableOval(x, y - 1, 5.5, 2.5, '#FFFFFF');
+    ctx.fillStyle = '#E6223D';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - 8, y - 6, x - 4, y - 10, x, y - 9);
+    ctx.bezierCurveTo(x + 4, y - 10, x + 8, y - 6, x, y);
+    ctx.fill();
+    tableOval(x - 1.7, y - 9, 2.7, 1.4, '#398346');
+    tableOval(x + 1.7, y - 9.5, 2.5, 1.5, '#69A63B');
+    tableOval(x - 1.8, y - 6, 1.1, 1.3, '#FFBDA8');
+    tableOval(x + 1.7, y - 5, 0.7, 0.9, '#FFE69C');
+    tableOval(x, y - 2.6, 0.6, 0.8, '#FFE69C');
+  }
+
+  function drawCakeCandle(i, light) {
+    ctx.fillStyle = '#B61930';
+    ctx.fillRect(-2, -12, 4, 12);
+    ctx.fillStyle = '#FA3041';
+    ctx.fillRect(-2, -12, 3, 12);
+    ctx.fillStyle = '#FF9890';
+    ctx.fillRect(-1.5, -11, 0.8, 10);
+    tableOval(0, -12, 2, 0.8, '#FF7976');
+    ctx.fillStyle = '#68382C';
+    ctx.fillRect(-0.5, -15, 1, 3);
+
+    const lean = 1.3 * Math.sin(state.time * 7 + i * 1.8);
+    const tip = -22 + Math.sin(state.time * 11 + i * 2.3);
+    tableOval(lean * 0.4, -17, 4 * light, 6 * light, `rgba(255, 193, 44, ${0.25 * light})`);
+    // The bright flame colors are the original RGB channels at 1.3x, capped at 255.
+    ctx.fillStyle = light > 1 ? '#FFB315' : '#FF8A10';
+    ctx.beginPath();
+    ctx.moveTo(lean, tip);
+    ctx.bezierCurveTo(lean - 1, -20, -2.5, -18.5, -2.4, -16);
+    ctx.bezierCurveTo(-2, -12.7, 2.4, -12.7, 2.4, -16);
+    ctx.quadraticCurveTo(2.5, -18.5, lean, tip);
+    ctx.fill();
+    tableOval(lean * 0.25, -16.3, 1.4, 2.1, light > 1 ? '#FFFFCA' : '#FFF89B');
+  }
+
+  function drawWholeCake(candles, scale, light) {
+    const top = -51;
+    if (!candles) {
+      // At rest the two tiers span x = -34..34 and y = -58..0.
+      ctx.scale(scale, scale);
+      drawCakeTier(-28, 34, 9);
+      tableOval(0, -31, 24, 7, '#E9BE9A');
+      drawCakeTier(top, 22, 7);
+      for (const [x, y] of [
+        [-27, -23], [-14, -19], [0, -18], [14, -19], [27, -23],
+        [-17, -45], [-6, -42], [6, -42], [17, -45]
+      ]) {
+        drawCakeStrawberry(x, y);
+      }
+      return;
+    }
+
+    // Each candle pops from its own footprint on the upper tier.
+    for (let i = -2; i <= 2; i++) {
+      ctx.save();
+      ctx.translate(i * 7, top - 2);
+      ctx.scale(scale, scale);
+      drawCakeCandle(i, light);
+      ctx.restore();
+    }
+  }
+
+  function drawPlateStack(seed) {
+    const layers = 2 + Math.floor(seed * 3);
+    for (let l = 0; l < layers; l++) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#B8C2CC';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -l * 3.5, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  function drawDonutPlate() {
+    tableOval(0, -10, 27, 10, '#ABAEB8');
+    tableOval(0, -12, 27, 10, '#FFFEFA');
+    tableOval(0, -12, 24, 8, '#9DC5CB');
+    tableOval(0, -12, 22.5, 6.5, '#FFF8EA');
+
+    // Two glazed rings support a third, with the crumb visible inside each hole.
+    for (const [x, y, glaze] of [
+      [-11, -16, '#713329'], [11, -16, '#FF719E'], [0, -28, '#713329']
+    ]) {
+      tableOval(x, y + 4, 11.5, 7.5, '#A75421');
+      tableOval(x, y + 2.5, 11.5, 7.5, '#F5A33E');
+      tableOval(x, y, 11.5, 7.5, glaze);
+      tableOval(x + 6, y + 5.5, 1.6, 3, glaze);
+      tableOval(x, y, 4.6, 3.2, '#FFBE68');
+      tableOval(x, y + 0.8, 3.8, 2.4, '#50251C');
+      tableOval(x - 5, y - 4, 2.6, 0.9, '#FFE1CE');
+      tableOval(x + 6, y - 3, 1.6, 0.9, '#FFDF47');
+      tableOval(x - 7, y + 2, 0.9, 1.5, '#6DE3DE');
+      tableOval(x + 1, y + 5, 1.6, 0.8, '#FFF5DD');
+    }
+  }
+
+  function drawCreamSundae() {
+    // Footed glass, strawberry sauce and a striped wafer.
+    tableOval(0, -2, 9, 2, '#578FA6');
+    tableOval(0, -2.5, 7.5, 1.2, '#DAF8FF');
+    ctx.fillStyle = '#80C6D8';
+    ctx.fillRect(-2.5, -9, 5, 7);
+    ctx.beginPath();
+    ctx.arc(0, -18, 12, 0, Math.PI);
+    ctx.closePath();
+    ctx.fillStyle = '#C9F6FF';
+    ctx.strokeStyle = '#578FA6';
+    ctx.lineWidth = 1.5;
+    ctx.fill();
+    ctx.stroke();
+    tableOval(0, -18, 13.5, 3.5, '#578FA6');
+    tableOval(0, -16, 10.5, 6.5, '#EB4966');
+    tableOval(-7, -13.5, 1.2, 2.4, '#FFFFFF');
+    ctx.save();
+    ctx.translate(7, -20);
+    ctx.rotate(0.45);
+    ctx.fillStyle = '#F9C359';
+    ctx.fillRect(-2, -12, 4, 13);
+    ctx.fillStyle = '#944829';
+    for (let y = -11; y < 0; y += 4) ctx.fillRect(-2, y, 4, 2);
+    ctx.restore();
+
+    for (const [x, y, r] of [[0, -19, 11.5], [-1.5, -22.5, 9], [0, -26, 6]]) {
+      tableOval(x, y + 1.5, r, 4, '#F4BC83');
+      tableOval(x, y, r, 3.8, '#FFFDF1');
+    }
+    tableOval(1, -30, 4, 4, '#D81C37');
+    tableOval(0, -31.5, 1.5, 1, '#FFBCAD');
+  }
+
+  function drawGoldenPaperCrown() {
+    // Use the existing reaction clock. The seated shadow already wears the landing crown.
+    const elapsed = 0.95 - state.shadowActionTimer;
+    if (state.propagationPumpIdx !== 25 || elapsed >= 0.75) return;
+    const t = Math.max(0, (elapsed - 0.3) / 0.45);
+    const arc = 4 * t * (1 - t);
+    ctx.translate((state.shadowSeatX - WHOLE_CAKE.x) * t + 44 * arc, -117 * t - 58 * arc);
+    ctx.rotate(0.28 * arc);
+    drawPaperCrownShape(0, 0, 1.05, '#FFD43B');
+  }
+
+  function drawTableStreamers(tx, ty, tw, scale) {
+    // Pop each bundle from its own table edge, with darker backs on the curls.
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.translate(dir < 0 ? tx + 7 : tx + tw - 7, ty + 18);
+      ctx.scale(dir * scale, scale);
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      for (const [x, step, front, back] of [
+        [13, 4.5, '#33D8CA', '#147B95'],
+        [6.5, 5.6, '#FF527B', '#B02458'],
+        [0, 3.5, '#FFDB39', '#DC761D']
+      ]) {
+        ctx.strokeStyle = front;
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.quadraticCurveTo(x + 2.5, -2, x + 2.5, step);
+        ctx.stroke();
+        for (let i = 1; i < 5; i++) {
+          const dx = i % 2 ? 2.5 : -2.5;
+          const mid = (i + 0.5) * step;
+          ctx.strokeStyle = i % 2 ? back : front;
+          ctx.beginPath();
+          ctx.moveTo(x + dx, i * step);
+          ctx.bezierCurveTo(x + dx, mid, x - dx, mid, x - dx, (i + 1) * step);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawBananaPeel() {
+    ctx.strokeStyle = '#F2C94C';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 2, 7, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  }
+
+  function drawFruitParfait() {
+    // A wide glass coupe on a 60 px platter.
+    tableOval(0, -8, 30, 8, '#8EABB9');
+    tableOval(0, -10, 30, 8, '#FFFEFA');
+    tableOval(0, -10, 26, 6, '#8FD9D6');
+    tableOval(0, -10, 24, 5, '#F5FFFC');
+    tableOval(0, -7, 13, 3, '#619BAD');
+    tableOval(0, -8, 12, 2.5, '#C8F6FF');
+    ctx.fillStyle = '#80C6D8';
+    ctx.fillRect(-4, -14, 8, 6);
+
+    // Strawberry sauce, vanilla cream and fruit in the flared bowl.
+    for (const [r, y, color] of [
+      [24, -11, '#45859F'], [22.5, -12.5, '#CBF6FF'], [20, -14, '#ED4661'],
+      [19, -17, '#FFF3DC'], [18, -20, '#FF9F28']
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(-r, -25);
+      ctx.bezierCurveTo(-r + 4, y + 4, r - 4, y + 4, r, -25);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    tableOval(0, -25, 24, 5, '#A5E4EE');
+    tableOval(0, -25, 22, 4, '#FFFCED');
+    tableOval(-15, -20, 1.5, 2.5, '#FFFFFF');
+    tableOval(0, -30, 9, 8, '#F6AB6A');
+    tableOval(0, -31, 9, 8, '#FFF8DB');
+    tableOval(-13, -30, 7, 7, '#50872D');
+    tableOval(-13, -30, 6, 6, '#AEDE42');
+    tableOval(-13, -30, 2, 2.5, '#FFFFCF');
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      tableOval(-13 + 3.7 * Math.cos(a), -30 + 3.7 * Math.sin(a), 0.7, 0.8, '#424B22');
+    }
+    for (const [x, y] of [[11, -32], [16, -28]]) {
+      tableOval(x, y, 5, 4, '#F48511');
+      tableOval(x, y - 1, 4.5, 3.5, '#FFC429');
+      tableOval(x - 1, y - 2, 2, 0.8, '#FFF69D');
+    }
+    drawCakeStrawberry(-4, -23);
+    drawCakeStrawberry(5, -30);
+    tableOval(6, -25, 4, 4, '#554394');
+    tableOval(5, -26.5, 1.5, 1, '#BCA7EB');
+  }
+
+  function drawStarCookies() {
+    tableOval(0, -10, 30, 10, '#93A9BB');
+    tableOval(0, -12, 30, 10, '#FFFEFA');
+    tableOval(0, -12, 27, 8, '#EF8292');
+    tableOval(0, -12, 25, 6.5, '#FFF4E1');
+
+    // Toasted edges beneath three iced, five-pointed biscuits.
+    for (const [x, y, tilt, icing] of [
+      [0, -24, 0.1, '#FFFDF1'], [-13, -15, -0.28, '#F96788'], [12, -14, 0.32, '#794031']
+    ]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+      ctx.lineJoin = 'round';
+      for (const [dy, r, color] of [[2, 10, '#A15422'], [0, 10, '#FFC45C'], [0, 6.5, icing]]) {
+        ctx.beginPath();
+        ctx.moveTo(0, dy - r);
+        for (let i = 1; i < 10; i++) {
+          const a = i * Math.PI / 5;
+          const radius = i % 2 ? r * 0.54 : r;
+          ctx.lineTo(radius * Math.sin(a), dy - radius * Math.cos(a));
+        }
+        ctx.closePath();
+        ctx.fillStyle = ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+      }
+      tableOval(-1.5, -1.5, 1.2, 1, '#FFE187');
+      tableOval(2, 0.5, 1, 1, '#FFAD7D');
+      ctx.restore();
+    }
+  }
+
+  function drawJuiceGlasses(scale) {
+    // Pop each glass at its seat, leaving the five candle flames in view.
+    for (const [x, juice, surface] of [
+      [state.sisSeatX + 18, '#F34D65', '#FF9C99'],
+      [state.dadSeatX + 18, '#F78A11', '#FFD347'],
+      [state.shadowSeatX + 35, '#79BF32', '#D7F560'],
+      [state.momSeatX + 18, '#9052B8', '#D69BF5']
+    ]) {
+      ctx.save();
+      ctx.translate(x, 506);
+      ctx.scale(scale, scale);
+      ctx.beginPath();
+      ctx.moveTo(-11.5, -24);
+      ctx.lineTo(-9, -3);
+      ctx.bezierCurveTo(-8, 0, 8, 0, 9, -3);
+      ctx.lineTo(11.5, -24);
+      ctx.fillStyle = '#D6F7FF';
+      ctx.strokeStyle = '#4B869E';
+      ctx.lineWidth = 1.5;
+      ctx.fill();
+      ctx.stroke();
+      tableOval(0, -24, 11.5, 3.5, '#F5FFFF');
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-9.5, -20);
+      ctx.lineTo(-7.5, -5);
+      ctx.bezierCurveTo(-6, -2, 6, -2, 7.5, -5);
+      ctx.lineTo(9.5, -20);
+      ctx.fillStyle = juice;
+      ctx.fill();
+      tableOval(0, -20, 9.5, 2.8, surface);
+      tableOval(-6, -13, 1.3, 5, '#FFF5D7');
+      tableOval(3, -9, 1.5, 1.5, surface);
+      tableOval(1, -13, 1, 1, surface);
+
+      // A slice of lemon on the rim.
+      tableOval(7.5, -26, 5.5, 5.5, '#F6A01A');
+      tableOval(7.5, -26, 4.5, 4.5, '#FFFAD0');
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        ctx.beginPath();
+        ctx.moveTo(7.5, -26);
+        ctx.arc(7.5, -26, 3.8, a, a + 0.83);
+        ctx.fillStyle = '#FFD32A';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawTableAndAccumulatedItems() {
+    // 1 Dining Table inside window (y: 500..560)
+    const tx = WIN_X + 18;
+    const tw = WIN_W - 36;
+    const ty = 500;
+    const th = 60;
+    // All 30 slots are full on pump 29. Wait for the final window reaction.
+    const finale = state.propagationPumpIdx > 30 ||
+      (state.propagationPumpIdx === 30 && state.propagationTimer < 0);
+
+    // Warm wooden tabletop & bright runner cloth
+    ctx.fillStyle = '#BA7A45';
+    ctx.beginPath();
+    ctx.moveTo(tx + 16, ty);
+    ctx.lineTo(tx + tw - 16, ty);
+    ctx.lineTo(tx + tw, ty + th);
+    ctx.lineTo(tx, ty + th);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#FFF7EA';
+    ctx.beginPath();
+    ctx.moveTo(tx + 34, ty + 5);
+    ctx.lineTo(tx + tw - 34, ty + 5);
+    ctx.lineTo(tx + tw - 20, ty + th - 6);
+    ctx.lineTo(tx + 20, ty + th - 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Base centerpiece dish from initial dinner prep
+    ctx.fillStyle = '#E8DFD1';
+    ctx.beginPath();
+    ctx.ellipse(WIN_X + WIN_W * 0.5, 524, 24, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#D96B38';
+    ctx.beginPath();
+    ctx.ellipse(WIN_X + WIN_W * 0.5, 522, 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Accumulated dinnerware & comical props (up to 30 items, never disappear)
+    for (let i = 0; i < state.tableItems.length; i++) {
+      const it = state.tableItems[i];
+      const serveAt = it.type === 'hamburg' ? 7 : it.serveAt;
+      const scale = 1 + Math.sin(it.popAnim * Math.PI) * 0.35;
+
+      // The side pops first. A reserved dish reuses that pop when served.
+      if (it.side) {
+        const sideScale = serveAt && state.propagationPumpIdx >= serveAt ? 1 : scale;
+        if (it.crown) {
+          drawPaperCrownShape(it.crown.x, it.crown.y, 0.72 * sideScale, it.crown.color);
+        }
+        ctx.save();
+        ctx.translate(it.side.x, it.side.y);
+        ctx.scale(sideScale, sideScale);
+        it.side.draw();
+        ctx.restore();
+        if (serveAt && state.propagationPumpIdx < serveAt) continue;
+      }
+
+      // Keep reserved dishes at the start of their pop until the window reacts.
+      if (serveAt && (state.propagationPumpIdx < serveAt ||
+          (state.propagationPumpIdx === serveAt && state.propagationTimer >= 0))) {
+        it.popAnim = 1;
+        continue;
+      }
+
+      if (it.type === 'streamers') {
+        drawTableStreamers(tx, ty, tw, scale);
+        continue;
+      }
+      if (it.type === 'juiceGlasses') {
+        drawJuiceGlasses(scale);
+        continue;
+      }
+
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      if (it.type === 'wholeCake') {
+        drawWholeCake(it.candles, scale, finale ? 1.3 : 1);
+        ctx.restore();
+        continue;
+      }
+      ctx.scale(scale, scale);
+
+      if (it.type === 'mug' || it.type === 'tumbler') {
+        drawTableCup(it);
+      } else if (it.type === 'omurice' || it.type === 'hamburg') {
+        drawDinnerPlate(it.type);
+      } else if (it.type === 'friedShrimp' || it.type === 'pizza' || it.type === 'karaage') {
+        // Anchor the pop at the front rim so the plates clear the window sill.
+        ctx.translate(0, -16);
+        drawDinnerPlate(it.type);
+      } else if (it.type === 'puddings') {
+        drawCherryPuddings();
+      } else if (it.type === 'cornSoup' || it.type === 'salad') {
+        drawTableBowl(it.type);
+      } else if (it.type === 'creamStew') {
+        drawCreamStew();
+      } else if (it.type === 'flowerVase') {
+        drawFlowerVase();
+      } else if (it.type === 'donuts') {
+        drawDonutPlate();
+      } else if (it.type === 'sundae') {
+        drawCreamSundae();
+      } else if (it.type === 'fruitParfait') {
+        drawFruitParfait();
+      } else if (it.type === 'starCookies') {
+        drawStarCookies();
+      } else if (it.type === 'plateStack') {
+        drawPlateStack(it.seed);
+      } else if (it.type === 'cake') {
+        // Plate with sliced strawberry cake
+        ctx.fillStyle = '#FFF0F3';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 13, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFFDF7';
+        ctx.beginPath();
+        ctx.moveTo(-8, 1);
+        ctx.lineTo(8, 1);
+        ctx.lineTo(8, -7);
+        ctx.lineTo(-4, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#F28B82';
+        ctx.fillRect(-6, -3, 13, 2);
+        ctx.fillStyle = '#E03131';
+        ctx.beginPath();
+        ctx.arc(2, -10, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (it.type === 'peel') {
+        if (it.kind === 'apple') {
+          ctx.strokeStyle = '#E03E36';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(-7, 0);
+          ctx.bezierCurveTo(-4, -5, 4, 4, 7, -2);
+          ctx.stroke();
+        } else if (it.kind === 'banana') {
+          drawBananaPeel();
+        } else {
+          ctx.fillStyle = '#FF8C24';
+          ctx.beginPath();
+          ctx.arc(-3, 0, 4.5, 0, Math.PI);
+          ctx.arc(3, 1, 4, 0, Math.PI);
+          ctx.fill();
+        }
+      } else if (it.type === 'paperHat') {
+        // Folded origami paper hat distributed by shadow (no text)
+        ctx.fillStyle = it.color;
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-11, 3);
+        ctx.lineTo(0, -10);
+        ctx.lineTo(11, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (it.type === 'paperCrown') {
+        drawPaperCrownShape(0, 0, 0.72, it.color);
+      }
+
+      ctx.restore();
+    }
+
+    if (finale) {
+      // Match the sloping edges of the tabletop and leave the family untouched.
+      ctx.fillStyle = 'rgba(255, 192, 51, 0.15)';
+      ctx.beginPath();
+      ctx.moveTo(tx + 16, ty);
+      ctx.lineTo(tx + tw - 16, ty);
+      ctx.lineTo(tx + tw, ty + th);
+      ctx.lineTo(tx, ty + th);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawCurtainSilhouettes(reveal) {
+    ctx.save();
+    ctx.globalAlpha = 0.78 * reveal;
+    ctx.shadowColor = 'rgba(108, 54, 28, 0.45)';
+    ctx.shadowBlur = 7;
+    for (const [x, y, scale, kind] of [
+      [state.sisSeatX, 486, 0.90, 'sis'], [state.dadSeatX, 484, 1.04, 'dad'],
+      [state.shadowSeatX, 482, 1, 'shadow'], [state.momSeatX, 485, 0.98, 'mom']
+    ]) {
+      ctx.save();
+      ctx.translate(x, y - Math.sin(state.time * 2.5 + x) * 1.2);
+      ctx.rotate(clamp((state.shadowSeatX - x) / 140, -1, 1) * 0.108);
+      ctx.scale(scale, scale);
+      const shade = ctx.createLinearGradient(0, -40, 0, 60);
+      shade.addColorStop(0, '#67382E');
+      shade.addColorStop(0.52, '#874933');
+      shade.addColorStop(1, 'rgba(150, 76, 32, 0)');
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.moveTo(-29, 60);
+      ctx.quadraticCurveTo(-30, -13, -16, -15);
+      ctx.lineTo(-6, -20);
+      ctx.lineTo(6, -20);
+      ctx.lineTo(16, -15);
+      ctx.quadraticCurveTo(30, -13, 29, 60);
+      ctx.closePath();
+      const r = kind === 'shadow' ? 17 : 19;
+      ctx.moveTo(r, -36);
+      ctx.ellipse(0, -36, r, r + 1, 0, 0, Math.PI * 2);
+      if (kind === 'shadow') {
+        ctx.moveTo(-12, -48);
+        ctx.lineTo(-14, -61);
+        ctx.lineTo(-6, -55);
+        ctx.lineTo(0, -65);
+        ctx.lineTo(6, -55);
+        ctx.lineTo(14, -61);
+        ctx.lineTo(12, -48);
+        ctx.closePath();
+      } else if (kind === 'sis') {
+        for (const side of [-1, 1]) {
+          ctx.moveTo(side * 19 + 7, -33);
+          ctx.arc(side * 19, -33, 7, 0, Math.PI * 2);
+        }
+      } else if (kind === 'mom') {
+        ctx.moveTo(27, -38);
+        ctx.arc(19, -38, 8, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawCurtains() {
+    const elapsed = state.time - state.curtainAt;
+    const travel = smoothStep(elapsed / CURTAIN_SECONDS);
+    const width = WIN_W * (state.pumpCount - 31 + travel) / 10;
+    if (width <= 0) return;
+
+    // Opaque fabric masks the entire room, including the pictures and dishes.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(WIN_X, WIN_Y, width, WIN_H);
+    ctx.rect(WIN_X + WIN_W - width, WIN_Y, width, WIN_H);
+    ctx.clip();
+    const cx = WIN_X + WIN_W / 2;
+    const glow = ctx.createRadialGradient(cx, 425, 36, cx, 425, 290);
+    glow.addColorStop(0, '#FFFBE1');
+    glow.addColorStop(0.65, '#FFEDC1');
+    glow.addColorStop(1, '#F4CE99');
+    ctx.fillStyle = glow;
+    ctx.fillRect(WIN_X, WIN_Y, WIN_W, WIN_H);
+    if (state.pumpCount === 35 && travel === 1) {
+      drawCurtainSilhouettes(smoothStep((elapsed - CURTAIN_SECONDS) / 0.36));
+    }
+
+    // The same five folds stretch out on each side, over the backlit figures.
+    for (const side of [1, -1]) {
+      ctx.save();
+      ctx.translate(side === 1 ? WIN_X : WIN_X + WIN_W, WIN_Y);
+      ctx.scale(side, 1);
+      const folds = ctx.createLinearGradient(0, 0, width, 0);
+      for (let i = 0; i < 5; i++) {
+        folds.addColorStop(i / 5, 'rgba(152, 82, 32, 0.18)');
+        folds.addColorStop((i + 0.32) / 5, 'rgba(255, 255, 237, 0.26)');
+        folds.addColorStop((i + 0.72) / 5, 'rgba(255, 233, 181, 0.04)');
+      }
+      folds.addColorStop(1, 'rgba(152, 82, 32, 0.18)');
+      ctx.fillStyle = folds;
+      ctx.fillRect(0, 0, width, WIN_H);
+      ctx.fillStyle = 'rgba(165, 97, 44, 0.15)';
+      ctx.fillRect(width - 3, 0, 3, WIN_H);
+      ctx.fillRect(0, 12, width, 2);
+      ctx.fillRect(0, WIN_H - 11, width, 1.5);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawLivingRoomWindow(sky) {
+    const step = state.timeStepSmooth;
+    const climaxWarmth = clamp((step - 24) / 4, 0, 1); // Richer golden glow past pump 25
+
+    // Warm window light spill onto exterior wall & ground at dusk/night
+    const nightContrast = 1 - sky.ambient;
+    if (nightContrast > 0.15) {
+      ctx.save();
+      const spill = ctx.createRadialGradient(
+        WIN_X + WIN_W * 0.5, WIN_Y + WIN_H * 0.65, 90,
+        WIN_X + WIN_W * 0.5, WIN_Y + WIN_H * 0.75, 340
+      );
+      spill.addColorStop(0, `rgba(255, 196, 98, ${(0.22 + climaxWarmth * 0.14) * nightContrast})`);
+      spill.addColorStop(1, 'rgba(255, 180, 80, 0)');
+      ctx.fillStyle = spill;
+      ctx.fillRect(HOUSE_X - 60, WIN_Y - 40, HOUSE_W + 60, 520);
+      ctx.restore();
+    }
+
+    // Outer window casing (drawn outside the 440x320 clear glass opening)
+    ctx.fillStyle = lerpColor('#3A3638', '#F7F3EB', clamp(sky.ambient + 0.35, 0, 1));
+    ctx.fillRect(WIN_X - 10, WIN_Y - 10, WIN_W + 20, WIN_H + 22);
+
+    // Clip strictly to the unobstructed 440px x 320px window glass area
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(WIN_X, WIN_Y, WIN_W, WIN_H);
+    ctx.clip();
+
+    // Living room back wall (gets warmer & richer yellow/amber as night deepens, especially past pump 25)
+    const wallTop = lerpColor('#FFF5DF', '#FFE29E', clamp(step / 20, 0, 1));
+    const wallRich = lerpColor(wallTop, '#FFCC66', climaxWarmth * 0.65);
+    const wallBot = lerpColor('#F5DFBA', '#F2B252', clamp(step / 22, 0, 1) * 0.7 + climaxWarmth * 0.3);
+
+    const roomGrad = ctx.createLinearGradient(0, WIN_Y, 0, WIN_Y + WIN_H);
+    roomGrad.addColorStop(0, wallRich);
+    roomGrad.addColorStop(1, wallBot);
+    ctx.fillStyle = roomGrad;
+    ctx.fillRect(WIN_X, WIN_Y, WIN_W, WIN_H);
+
+    // Subtle warm ceiling light halo
+    const lampGlow = ctx.createRadialGradient(
+      WIN_X + WIN_W * 0.5, WIN_Y + 10, 20,
+      WIN_X + WIN_W * 0.5, WIN_Y + 140, 280
+    );
+    lampGlow.addColorStop(0, `rgba(255, 250, 220, ${0.45 + climaxWarmth * 0.3})`);
+    lampGlow.addColorStop(1, 'rgba(255, 210, 120, 0)');
+    ctx.fillStyle = lampGlow;
+    ctx.fillRect(WIN_X, WIN_Y, WIN_W, WIN_H);
+
+    // Wainscoting lower wall trim
+    ctx.fillStyle = lerpColor('#E3C89D', '#D99E52', climaxWarmth * 0.5 + 0.2);
+    ctx.fillRect(WIN_X, WIN_Y + 215, WIN_W, 105);
+
+    // 1. Large Family Photo (140px x 100px, vivid orange thick frame)
+    // Align the 300 ms cue with the existing 400 ms flip, then use game time after thaw.
+    const photoMs = state.photoApexAt === null ? -1
+      : (state.freezeElapsed + (state.time - state.photoApexAt)) * 1000 - 100;
+    drawLargeFamilyPhoto(photoMs);
+
+    // 2. Accumulated Wall Snapshots (50px x 40px, up to 6 scenes)
+    drawWallSnapshots();
+
+    // 3. 4 Chairs facing forward so everyone's upper body & expression are clearly visible
+    const chairY = 482;
+    drawChairBack(state.shadowSeatX, chairY);
+    drawChairBack(state.sisSeatX, chairY);
+    drawChairBack(state.dadSeatX, chairY);
+    drawChairBack(state.momSeatX, chairY);
+
+    // 4. Family of 3 (Dad, Mom, Sister) leaning warmly toward the shadow + Shadow silhouette
+    const react = state.pumpCount >= 34 ? 0 : state.familyReactTimer;
+    const shadowTalkingActive = state.shadowSeated && step >= 8;
+
+    const getLean = (memberX) => {
+      if (!state.shadowSeated) return 0;
+      const diff = state.shadowSeatX - memberX;
+      const strength = state.pumpCount >= 21 ? 1.35 : (state.pumpCount >= 11 ? 0.85 : 0.45);
+      return clamp(diff / 140, -1, 1) * strength;
+    };
+
+    // One synchronized 360 ms bounce, anchored at the tabletop.
+    ctx.save();
+    if (photoMs >= 490 && photoMs < 850) {
+      const bounce = Math.sin(Math.PI * (photoMs - 490) / 360);
+      ctx.translate(0, 500);
+      ctx.scale(1, 1 + 0.06 * bounce);
+      ctx.translate(0, -500);
+    }
+    drawSeatedFamilyMember(
+      state.sisSeatX, 486, 'sis',
+      getLean(state.sisSeatX),
+      shadowTalkingActive && state.talkTarget === 0,
+      react, climaxWarmth
+    );
+    drawSeatedFamilyMember(
+      state.dadSeatX, 484, 'dad',
+      getLean(state.dadSeatX),
+      shadowTalkingActive && state.talkTarget === 1,
+      react, climaxWarmth
+    );
+    drawSeatedFamilyMember(
+      state.momSeatX, 485, 'mom',
+      getLean(state.momSeatX),
+      shadowTalkingActive && state.talkTarget === 2,
+      react, climaxWarmth
+    );
+
+    if (state.pumpCount >= 34) drawFarewellShadow();
+    else drawSeatedShadow();
+    ctx.restore();
+
+    // 5. Dining Table & up to 30 accumulated dishes/props
+    drawTableAndAccumulatedItems();
+    if (state.pumpCount > 30) drawCurtains();
+
+    ctx.restore();
+
+    // Outer window sill
+    ctx.strokeStyle = lerpColor('#2B282A', '#D6CEC2', clamp(sky.ambient + 0.3, 0, 1));
+    ctx.lineWidth = 2;
+    ctx.strokeRect(WIN_X, WIN_Y, WIN_W, WIN_H);
+
+    ctx.fillStyle = lerpColor('#2C282B', '#DFD7CB', clamp(sky.ambient + 0.3, 0, 1));
+    ctx.fillRect(WIN_X - 16, WIN_Y + WIN_H + 6, WIN_W + 32, 10);
+  }
+
+  function drawWindowLight() {
+    const light = state.windowLight;
+    if (!light) return;
+    const landed = light.hit !== null;
+    const fade = landed ? (state.time - light.hit) / 0.24 : 0;
+    if (fade >= 1) {
+      state.windowLight = null;
+      return;
+    }
+
+    // Use the window's remaining delay. The game clock holds still during the photo swap.
+    const elapsed = state.time - light.start;
+    let t = 0;
+    if (landed) t = 1;
+    // A timer of exactly zero still waits one frame for the window reaction.
+    else if (elapsed > 0) t = Math.min(0.98, elapsed / (elapsed + state.propagationTimer));
+    const xAt = u => lerp(light.x, WIN_X + WIN_W * 0.5, u);
+    const yAt = u => lerp(light.y, WIN_Y + WIN_H * 0.5, u) - 480 * u * (1 - u);
+    const x = xAt(t);
+    const y = yAt(t);
+
+    ctx.save();
+    if (landed) {
+      ctx.globalAlpha *= 1 - fade;
+      ctx.strokeStyle = '#FFF5AC';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 7 + 19 * fade, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (t > 0) {
+      const from = Math.max(0, t - 0.14);
+      const tail = ctx.createLinearGradient(xAt(from), yAt(from), x, y);
+      tail.addColorStop(0, 'rgba(255, 212, 59, 0)');
+      tail.addColorStop(1, '#FFF5AC');
+      ctx.strokeStyle = tail;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(xAt(from), yAt(from));
+      for (let i = 1; i <= 4; i++) {
+        const u = lerp(from, t, i / 4);
+        ctx.lineTo(xAt(u), yAt(u));
+      }
+      ctx.stroke();
+    }
+
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 18);
+    glow.addColorStop(0, '#FFFFFF');
+    glow.addColorStop(0.16, '#FFF9CA');
+    glow.addColorStop(0.28, '#FFD43B');
+    glow.addColorStop(0.32, 'rgba(41, 168, 223, 0.65)');
+    glow.addColorStop(1, 'rgba(41, 168, 223, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 18, y - 18, 36, 36);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // Main Render & Animation Loop
+  // =========================================================================
+  function render() {
+    ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    const sky = getSkyPalette(state.timeStepSmooth);
+
+    drawSkyAndCelestials(sky);
+    const sinking = state.resetSun && state.resetSun.rewindAt !== null;
+    if (sinking) drawResetSun();
+    drawParkBackground(sky);
+    drawSandScuffsAndLeaves(sky);
+    drawAlleyAndHouseExterior(sky);
+    drawSwingAndPlayer(sky);
+    drawParkNightOverlayAndLampCone();
+    drawGroundAndDraggedShadow();
+    drawLivingRoomWindow(sky);
+    drawWindowLight();
+    if (state.resetSun && !sinking) drawResetSun();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
