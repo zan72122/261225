@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcfbf8">
+<title>Soundbox · Game Sound Effects</title>
+<style>
+:root {
+  --paper:#fcfbf8; --ink:#22222c; --muted:#676571; --rule:#e4e2dc;
+  --accent:#ed632c; --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  font-family:"Helvetica Neue",Arial,sans-serif; color:var(--ink); background:var(--paper);
+  -webkit-font-smoothing:antialiased; scroll-padding-top:90px
+}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+button,a,input{font:inherit;color:inherit}
+button,a,input[type=range]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,a{cursor:pointer}
+button{background:none;padding:0;border:0}
+button,a,.tools,label,.controls,header,.brand,.vol,.row h2{display:flex;align-items:center}
+button,a{justify-content:center}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #327cce;outline-offset:3px}
+svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px;flex-shrink:0}
+[hidden]{display:none!important}
+.wrap{margin-inline:auto;width:min(1160px,91%)}
+header{position:sticky;top:0;background:var(--paper);z-index:2;justify-content:space-between;min-height:82px}
+.brand{font-size:26px;letter-spacing:-1.3px;font-weight:800;gap:10px}
+.brand svg{width:39px;height:39px;stroke:none}
+.tools{gap:22px}
+.vol{gap:6px}
+#mute{width:32px;height:36px}
+#volume{margin:0;width:94px;cursor:pointer;appearance:none;height:5px;border-radius:4px;
+  background:linear-gradient(to right,var(--ink) var(--value,70%),#dbd9d4 var(--value,70%))}
+#volume::-webkit-slider-thumb{appearance:none;background:var(--ink);width:13px;height:13px;border-radius:100%}
+#volume::-moz-range-thumb{background:var(--ink);width:13px;height:13px;border:0;border-radius:100%}
+.tools>button{gap:9px;font-size:14px;font-weight:600;padding:10px 14px;border-radius:10px;border:1px solid #dad8d3}
+.tools>button svg{width:18px;height:18px}
+.tools>button:hover,.controls button:hover,.end:hover{background:#efede7}
+#favorites[aria-pressed=true]{background:#fff0ec;border-color:#e2a59a}
+#favorites span{min-width:19px;background:#eceae5;border-radius:5px;font-size:12px;padding:3px 5px}
+#stop{max-width:230px}
+#stop span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stop svg{width:14px;fill:var(--accent);stroke:none}
+.hero{position:relative;isolation:isolate;overflow:hidden;min-height:214px;border-radius:18px;
+  background:#c4f0ef;display:flex;align-items:center;padding:24px 4% 52px;color:#1e2533}
+#landscape{position:absolute;inset:0;width:100%;height:100%;z-index:-1;image-rendering:pixelated}
+.pack,.specs{display:flex;align-items:center}
+.pack{gap:10px;font:700 12px var(--mono);letter-spacing:1.7px;color:#304659}
+.pack svg{width:25px;height:16px;stroke:none;fill:currentColor}
+h1{font-size:clamp(36px,4.5vw,58px);letter-spacing:-.055em;line-height:1.13;margin:12px 0 18px;font-weight:800}
+.specs{font:600 14px var(--mono);gap:12px;color:#324457;letter-spacing:-.035em}
+.specs span+span:before{content:"";display:inline-block;vertical-align:middle;width:4px;height:4px;border-radius:50%;background:#607988;margin-right:12px}
+.controls{gap:10px;justify-content:space-between;margin:27px 0 21px}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+nav button{border:1px solid #dedcd7;border-radius:30px;padding:10px 17px;font-size:14px;font-weight:500;white-space:nowrap}
+nav button[aria-pressed=true],nav button[aria-pressed=true]:hover{background:var(--ink);color:white;border-color:var(--ink)}
+label{gap:10px;border:1px solid #dad8d3;background:white;border-radius:10px;padding:0 12px;height:41px;width:257px;color:var(--muted)}
+label:focus-within{outline:2px solid #477fad}
+#query{width:100%;border:0;outline:0;background:none;min-width:0;color:var(--ink);padding:0;font-size:14px}
+#query::placeholder{color:#7a7982}
+label svg{width:18px}
+kbd{border:1px solid var(--rule);border-radius:5px;color:#77747c;padding:2px 6px;font:13px var(--mono)}
+#results{border-top:1px solid var(--rule)}
+.row{display:grid;align-items:center;gap:19px;grid-template-columns:39px 50px minmax(0,1fr) 19% 66px 34px 34px;
+   border-bottom:1px solid var(--rule);padding:18px 9px 18px 6px;min-height:89px}
+.row h2{gap:8px;font-size:17px;letter-spacing:-.35px;margin:0 0 5px;line-height:1.24}
+.row p{font-size:14px;color:var(--muted);line-height:1.4}
+.play{background:var(--ink);color:white;width:38px;height:38px;border-radius:100%;transition:transform .14s}
+.play svg{fill:currentColor;stroke:currentColor;width:17px;height:17px}
+.play:hover,.row.active .play{background:var(--accent);transform:scale(1.06)}
+.art{display:block;width:50px;height:50px;border-radius:11px;image-rendering:pixelated}
+.duration{font:14px var(--mono);color:#575562;text-align:right}
+.wave{position:relative;height:46px;width:100%;color:#a29fae;cursor:crosshair}
+.wave svg{display:block;stroke:none;fill:currentColor;width:100%;height:39px}
+.wave:hover,.row.active .wave{color:#817d8d}
+.wave .played{color:var(--accent);position:absolute;left:0;clip-path:inset(0 100% 0 0)}
+.end{height:36px;width:36px;color:#605f6b;border-radius:50%}
+.end[aria-pressed=true] svg,#favorites[aria-pressed=true] svg{stroke:#d94842;fill:#ef635a}
+.loop{gap:4px;color:#235e67;background:#e3f3ef;font:600 11px var(--mono);padding:3px 7px;border-radius:5px}
+.loop svg{width:14px;height:14px}
+.loop[aria-pressed=false]{background:#eeede9;color:var(--muted)}
+#empty{text-align:center;padding:64px 0;color:var(--muted)}
+#empty button{margin:12px auto;text-decoration:underline;font-weight:600;color:var(--ink)}
+#alert{background:#ffe8df;padding:12px;border-radius:8px;margin:12px 0}
+footer{display:flex;align-items:center;justify-content:space-between;padding:23px 0 45px;font:13px var(--mono);color:var(--muted)}
+footer button{gap:7px}
+footer svg{width:16px}
+@media(max-width:1100px){
+  nav button{padding:10px 12px}nav{gap:6px}label{width:212px}
+  .row{gap:14px;grid-template-columns:38px 48px minmax(0,1fr) 17% 59px 32px 32px;padding-inline:3px}
+  .row p{font-size:13px}.hero{min-height:194px;padding-block:22px 47px}.specs{font-size:13px}
+}
+@media(max-width:955px){
+  .controls{flex-direction:column-reverse;align-items:stretch;margin:18px 0;gap:14px}
+  nav{flex-wrap:nowrap;overflow:auto;scrollbar-width:none;padding:4px 0}nav::-webkit-scrollbar{display:none}
+  nav button:focus-visible{outline-offset:-3px}label{width:100%}
+  .specs{gap:8px}.specs span+span:before{margin-right:8px}
+  .hero{min-height:175px;padding-block:20px 45px}.art{width:44px;height:44px}
+  .row{grid-template-columns:36px 44px minmax(0,1fr) 16% 54px 32px 32px;gap:11px}
+  .row h2{font-size:16px}.duration{font-size:13px}.play{width:34px;height:34px}
+  .row{padding:15px 0}.tools{gap:13px}#stop{max-width:168px}
+}
+@media(max-width:760px){
+  header{min-height:68px}.brand{font-size:23px;gap:7px}.brand svg{width:32px;height:32px}
+  .hero{min-height:190px;align-items:flex-start;padding:23px 4%}
+  h1{font-size:clamp(27px,5.5vw,41px);margin:9px 0 11px}.pack{font-size:10px}.specs{font-size:12px}
+  .vol{gap:1px}#volume{width:57px}
+  .tools>button{padding:9px;gap:6px}.tools #stop{width:34px;height:34px}#stop span{display:none}
+  .row{grid-template-columns:36px 43px minmax(0,1fr) 56px 30px 30px;gap:10px}
+  .wave{display:none}.end{width:30px}
+}
+@media(max-width:570px){
+  .hero{min-height:224px;padding:18px 5%;border-radius:13px}
+  h1{font-size:clamp(25px,7.8vw,38px)}.specs{font-size:clamp(10px,2.6vw,13px);gap:7px}
+  .specs span+span:before{margin-right:7px;width:3px;height:3px}
+  .tools{gap:6px}.tools>button{font-size:0;gap:0}.tools #favorites span{margin-left:6px}
+  #volume{display:none}.brand{font-size:21px}#query{font-size:16px}kbd{display:none}
+  .row{grid-template-columns:33px 38px minmax(0,1fr) 29px 29px;gap:4px 10px;min-height:99px}
+  .art{width:38px;height:38px;border-radius:9px}
+  .info{display:contents}.row h2{grid-column:3;grid-row:1;margin:0;align-self:end;font-size:15px;gap:6px}
+  .duration{grid-column:3;grid-row:2;text-align:left;align-self:start;font-size:12px}
+  .row p{grid-column:2/-1;grid-row:3;margin-top:3px;line-height:1.42}
+  .row .play,.row .art,.row .end{grid-row:1/3}
+  .end svg{width:19px}.controls{margin:14px 0 10px;gap:9px}
+  .loop{font-size:10px;padding:3px 5px}
+  @media(max-width:360px){.row{column-gap:6px}.brand{font-size:18px}.tools>button{padding:7px}}
+}
+@media(prefers-reduced-motion:reduce){.play{transition:none}}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="heart" viewBox="0 0 24 24"><path d="M20.9 5.8C18.5 3.1 14.6 3.35 12 6.4 9.4 3.35 5.5 3.1 3.1 5.8.5 8.9 2 12.6 4.5 15l7.5 6.3 7.5-6.3c2.5-2.4 4-6.1 1.4-9.2Z"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></symbol>
+<symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM17 10l5 5m-5 0 5-5"/></symbol>
+<symbol id="triangle" viewBox="0 0 24 24"><path d="M6 4.3Q6 2.6 7.6 3.5l13 7.7q1.4.8 0 1.6l-13 7.7Q6 21.4 6 19.7Z"/></symbol>
+<symbol id="square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+<symbol id="repeat" viewBox="0 0 24 24"><path d="M16 2l4 4-4 4m4-4H7q-4 0-4 5m5 11-4-4 4-4m-4 4h13q4 0 4-5"/></symbol>
+</svg>
+<header class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 36 36" shape-rendering="crispEdges" aria-hidden="true">
+      <path fill="#252431" d="M6 1h24v3h3v3h2v22h-3v3h-3v3H7v-3H4v-3H1V7h2V4h3Z"/>
+      <path fill="#ff853c" d="M7 4h22v3h3v20h-3v3H7v-3H4V7h3Z"/>
+      <path fill="#ffbc68" d="M7 4h22v3H7zM4 7h3v6H4z"/>
+      <path fill="#282335" d="M8 14h3v7H8zm6-6h3v18h-3zm6 3h3v12h-3zm6 4h3v5h-3z"/>
+    </svg>Soundbox
+  </div>
+  <div class="tools">
+    <button id="stop" title="Stop playback (Esc)" aria-label="Stop playback" hidden><svg><use href="#square"/></svg><span></span></button>
+    <div class="vol">
+      <button id="mute" aria-label="Mute" title="Mute"><svg><use href="#speaker"/></svg></button>
+      <input type="range" id="volume" min="0" max="100" value="70" aria-label="Playback volume">
+    </div>
+    <button id="favorites" aria-label="Show favorites" aria-pressed="false" title="Show favorites"><svg><use href="#heart"/></svg>Favorites<span>0</span></button>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <canvas id="landscape" aria-hidden="true"></canvas>
+    <div>
+      <div class="pack">
+        <svg viewBox="0 0 23 14" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill-rule="evenodd" d="M3 0h17v2h2v4h1v7h-1v1h-4v-2h-2v-2H7v2H5v2H1v-1H0V6h1V2h2zm2 3v2H3v2h2v2h2V7h2V5H7V3zm10 3h-2v2h2zm4-3h-2v2h2z"/>
+        </svg>
+        COLLECTION 01
+      </div>
+      <h1>Game Sound Effects</h1>
+      <div class="specs"><span id="total">48 sounds</span><span>44.1 kHz</span><span>16-bit WAV</span><span>Mono</span></div>
+    </div>
+  </section>
+  <div class="controls">
+    <nav aria-label="Filter sounds"></nav>
+    <label>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+      <input type="search" id="query" placeholder="Search sounds" aria-label="Search sounds" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+    </label>
+  </div>
+  <div id="alert" role="alert" hidden></div>
+  <section id="results" aria-label="Sound effects"></section>
+  <div id="empty" hidden><p></p><button>Show all sounds</button></div>
+  <footer><span id="count" role="status"></span>
+    <button id="top">Back to top <svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
+  </footer>
+</main>
+<audio id="player" preload="none"></audio>
+<script id="library" type="application/json">
+[
+{"id":"bell_small","name":"Small bell","group":"Tonal","duration":1.65,"recipe":"A bright clapper excites paired, slightly detuned brass modes.","use":"Shop counter","loop":false,"wave":[100,86,84,87,83,80,69,67,65,65,60,61,55,57,57,57,51,51,47,42,39,37,34,30,30,28,27,27,27,25,26,25,23,22,21,19,18,16,16,15,14,14,13,13,12,12,12,11,11,10,10,9,9,8,8,7,7,7,7,7,6,6,6,6,5,5,5,5,4,4,3,1]},
+{"id":"bell_large","name":"Large bell","group":"Tonal","duration":4.8,"recipe":"Split bronze partials ring over a low hum in a long diffuse space.","use":"Town clock","loop":false,"wave":[97,96,100,85,96,97,86,82,74,69,67,60,62,62,64,61,57,51,47,45,45,42,40,39,34,32,30,31,31,29,27,24,23,24,23,20,19,18,17,17,16,15,14,14,14,13,11,11,11,11,10,10,8,8,8,8,8,7,7,6,6,6,6,5,5,5,5,5,4,4,4,3]},
+{"id":"chime","name":"Glass chime","group":"Tonal","duration":2.15,"recipe":"A soft striker sets off two beating glass modes and a thin upper ring.","use":"New discovery","loop":false,"wave":[100,93,84,55,63,64,78,79,63,54,48,36,33,31,27,29,29,29,29,29,29,28,26,24,22,19,16,13,10,9,10,11,12,12,12,12,12,11,10,9,8,7,5,4,3,4,5,5,5,5,5,5,5,4,4,4,3,2,2,1,2,2,2,2,2,2,2,2,2,2,1,1]},
+{"id":"lamp_light_sparkle","name":"Lamp light","group":"Magic","duration":1.25,"recipe":"A switch snaps, filtered air blooms and fine glass sparks drift away.","use":"Light a lantern","loop":false,"wave":[89,30,33,35,56,62,77,100,86,94,83,84,76,66,67,77,65,52,45,38,42,35,47,42,44,41,41,41,35,27,22,26,25,24,28,32,34,38,27,25,21,20,18,17,12,10,10,10,7,7,6,6,5,5,4,3,3,3,2,2,2,2,2,2,1,1,1,1,1,1,0,0]},
+{"id":"door_open","name":"Door open","group":"Foley","duration":1.43,"recipe":"Two latch clicks release a panel with a wavering stick-slip hinge squeak.","use":"Enter a room","loop":false,"wave":[86,57,37,27,94,100,91,93,62,48,41,37,40,36,45,52,49,66,56,64,90,77,81,91,84,93,96,90,94,83,59,78,87,73,89,62,75,64,74,52,61,46,61,47,35,40,25,49,55,44,41,34,26,26,23,20,17,17,13,11,9,8,6,5,5,4,3,3,2,2,1,0]},
+{"id":"door_close","name":"Door close","group":"Foley","duration":0.98,"recipe":"A short hinge sound leads into a low panel impact and a spring latch.","use":"Shut a cabin door","loop":false,"wave":[6,6,8,17,18,22,25,25,30,24,33,30,42,38,39,39,39,46,30,41,41,41,44,35,45,32,31,36,90,100,90,74,77,70,49,53,52,48,52,46,42,42,33,28,27,24,21,15,14,12,10,8,11,8,5,5,5,4,4,3,3,3,2,2,1,1,1,1,1,1,0,0]},
+{"id":"footsteps_snow","name":"Footsteps on snow","group":"Foley","duration":1.15,"recipe":"Two muffled heel impacts compress noisy layers of fine ice grains.","use":"Walk through powder","loop":false,"wave":[67,77,69,85,100,84,74,69,57,58,59,60,52,53,45,37,36,32,21,15,9,6,4,2,1,1,0,0,0,0,0,0,0,0,0,58,69,72,74,81,77,69,69,53,50,58,56,52,52,53,43,35,25,21,14,13,7,4,2,1,1,1,0,0,0,0,0,0,0,0,0,0]},
+{"id":"footsteps_wood","name":"Footsteps on wood","group":"Foley","duration":1.08,"recipe":"Paired heel and toe taps excite hollow planks with a slight flexing creak.","use":"Cross a floor","loop":false,"wave":[100,78,64,62,54,50,78,65,62,51,52,41,39,40,34,26,24,21,18,15,13,11,9,7,6,5,4,3,2,2,2,1,1,92,81,71,55,47,73,77,60,60,61,47,43,35,41,31,31,25,23,20,16,12,9,9,8,7,5,5,3,3,2,2,2,1,1,1,1,0,0,0]},
+{"id":"water_drop","name":"Water drop","group":"Nature","duration":0.58,"recipe":"A pinprick of noise gives way to an upward bending cavity resonance.","use":"Cave drip","loop":false,"wave":[53,90,100,94,88,87,89,93,76,77,87,60,68,58,56,53,62,52,60,39,50,41,40,37,42,34,36,35,28,29,33,33,23,21,21,20,19,22,12,13,15,13,15,13,10,10,8,11,10,10,7,5,7,8,7,7,6,5,4,5,3,3,3,3,3,2,2,2,1,1,0,0]},
+{"id":"splash","name":"Water splash","group":"Nature","duration":1.22,"recipe":"A low water slap breaks into a noisy spray with scattered pitched droplets.","use":"Land in a pond","loop":false,"wave":[83,100,90,89,71,81,86,74,86,72,62,61,49,54,49,39,45,43,50,45,52,43,40,37,49,40,37,32,31,26,18,20,20,20,33,30,20,23,33,33,22,26,25,18,19,18,20,18,17,19,11,8,6,6,5,4,5,4,3,3,3,3,3,2,3,2,2,2,2,1,1,0]},
+{"id":"wind_gust","name":"Wind gust","group":"Nature","duration":3.85,"recipe":"Three turbulent noise bands swell around a drifting hollow whistle.","use":"Exposed ridge","loop":false,"wave":[13,14,17,19,25,24,31,29,35,44,50,56,50,57,64,70,53,78,80,80,83,76,83,91,93,89,94,100,83,90,85,99,85,82,65,78,67,71,78,66,61,77,69,45,67,66,73,43,53,57,53,49,43,32,40,35,33,27,26,20,18,18,14,13,14,12,8,7,6,5,3,2]},
+{"id":"leaf_rustle","name":"Leaf rustle","group":"Nature","duration":1.62,"recipe":"Overlapping flurries of dry grains flutter above a soft canopy hiss.","use":"Brush past a hedge","loop":false,"wave":[14,15,15,23,29,40,37,49,70,84,52,84,44,62,89,70,100,68,57,66,47,65,55,56,60,45,73,52,51,41,45,69,57,41,75,47,33,33,41,46,50,29,32,32,31,38,47,35,49,35,33,39,39,44,42,47,38,34,36,28,26,16,19,15,14,11,9,8,4,3,1,0]},
+{"id":"page_turn","name":"Page turn","group":"Foley","duration":0.81,"recipe":"A fingertip scrape lifts a fluttering sheet that settles with a paper slap.","use":"Flip a journal page","loop":false,"wave":[16,23,29,58,71,69,74,67,52,52,38,38,39,33,36,52,45,54,60,75,59,66,71,75,67,78,72,36,77,100,86,67,69,67,77,74,57,77,66,85,58,46,46,46,46,53,87,77,77,64,50,43,37,26,23,19,18,14,10,9,9,7,5,5,4,4,2,2,1,1,0,0]},
+{"id":"pop","name":"Pop","group":"Interface","duration":0.17498866213151928,"recipe":"A steep pitch fall and a tiny air burst make a compact rubbery pop.","use":"Reveal a tooltip","loop":false,"wave":[96,100,91,88,80,77,70,67,62,60,56,52,49,45,43,41,38,36,34,32,30,28,27,26,23,22,21,20,19,17,16,15,15,14,12,12,11,11,10,9,9,8,8,7,7,6,6,6,5,5,5,4,4,4,4,4,3,3,3,3,3,2,2,2,2,2,1,1,1,1,0,0]},
+{"id":"coin_sparkle","name":"Coin sparkle","group":"Magic","duration":0.89,"recipe":"Two bright metal impacts give way to a spray of high, short reflections.","use":"Collect currency","loop":false,"wave":[100,88,76,71,70,65,55,84,81,79,72,67,62,59,50,49,45,43,42,36,36,36,31,29,28,28,26,24,23,20,19,16,16,14,12,12,11,10,9,8,8,7,7,6,6,6,5,5,4,4,4,4,3,3,3,3,3,2,2,2,2,2,2,2,1,1,1,1,1,1,0,0]},
+{"id":"success_fanfare","name":"Success fanfare","group":"Interface","duration":0.84,"recipe":"A single rolled major chord uses three overlapping, softly ringing tones.","use":"Complete an objective","loop":false,"wave":[68,68,65,61,58,90,90,84,81,90,100,98,91,88,82,80,74,72,67,65,61,59,55,53,50,48,45,43,41,38,37,35,34,32,30,29,28,26,25,23,23,21,21,19,19,17,16,16,15,14,13,13,12,12,11,11,10,10,9,9,8,8,7,7,7,6,6,5,4,3,1,1]},
+{"id":"failure_soft_thud","name":"Soft failure thud","group":"Interface","duration":0.53,"recipe":"A padded low impact bends down into a muted, smaller rebound.","use":"Unavailable action","loop":false,"wave":[100,83,81,82,68,68,64,57,53,54,52,45,42,37,38,33,31,38,35,38,21,23,20,9,15,17,19,20,18,19,18,16,14,12,11,8,6,7,7,7,7,7,7,7,6,6,5,4,4,4,3,3,3,3,3,3,3,3,2,2,2,2,2,2,1,1,1,1,1,0,0,0]},
+{"id":"magic_twinkle","name":"Magic twinkle","group":"Magic","duration":1.68,"recipe":"Random glass flecks flutter over a rising shimmer and a diffuse tail.","use":"Cast a spell","loop":false,"wave":[52,50,52,50,53,55,50,48,49,62,63,66,66,62,74,81,70,76,75,76,85,81,77,79,87,92,81,86,88,100,88,82,88,84,90,98,86,79,92,85,72,67,77,58,54,50,53,48,44,42,42,43,40,36,32,29,26,23,21,20,17,15,15,12,10,10,10,9,7,7,5,2]},
+{"id":"bubble","name":"Bubble","group":"Nature","duration":0.41,"recipe":"A rounded rising resonance pinches off with a small second blip.","use":"Underwater movement","loop":false,"wave":[100,99,96,92,86,78,73,70,63,59,57,52,47,46,42,39,39,36,33,29,29,26,57,68,61,52,50,43,39,34,30,28,26,23,21,20,17,16,14,13,12,11,10,9,8,7,7,6,6,5,5,4,4,4,3,3,3,3,2,2,2,2,2,2,1,1,1,1,1,0,0,0]},
+{"id":"wooden_knock","name":"Wooden knock","group":"Foley","duration":0.45,"recipe":"A knuckle strike excites four quickly damped, hollow wood modes.","use":"Knock at a door","loop":false,"wave":[100,76,76,77,84,66,73,69,42,44,47,51,47,45,42,41,40,38,31,29,30,23,22,17,19,13,14,14,14,13,12,13,12,11,10,11,10,10,10,9,8,8,7,6,5,6,6,5,5,4,4,4,4,3,3,3,3,3,2,2,2,2,2,2,2,1,1,1,1,0,0,0]},
+{"id":"stone_tap","name":"Stone tap","group":"Foley","duration":0.43,"recipe":"A gritty contact click excites short, irregular mineral resonances.","use":"Place a tile","loop":false,"wave":[100,82,77,60,58,65,52,49,45,40,38,39,34,33,29,33,31,29,28,25,26,25,24,22,20,19,17,16,14,12,11,10,9,9,9,7,7,6,6,5,5,5,4,4,4,4,3,3,3,3,3,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,0,0,0,0]},
+{"id":"cloth_swish","name":"Cloth swish","group":"Foley","duration":0.65,"recipe":"A soft low sweep crosses a shorter, fluttering band of fabric friction.","use":"Dodge or change gear","loop":false,"wave":[8,12,13,17,20,20,26,39,32,40,41,55,55,70,76,82,79,72,78,84,93,99,90,80,95,99,97,100,70,80,77,79,73,67,59,77,64,53,56,50,51,53,50,40,47,40,46,34,35,39,28,30,30,23,20,18,15,14,13,11,9,8,6,6,5,3,2,2,1,1,0,0]},
+{"id":"snow_crunch","name":"Snow crunch","group":"Foley","duration":0.72,"recipe":"Overlapping brittle grains collapse over a low, compacted noise layer.","use":"Pack a snowball","loop":false,"wave":[23,27,31,44,47,71,78,59,45,100,89,73,71,76,52,49,36,56,55,38,49,60,54,57,70,51,45,48,40,38,52,52,41,31,36,41,52,28,35,50,40,28,23,32,43,51,31,24,26,22,21,19,16,14,11,10,7,7,5,4,3,3,2,1,1,1,1,1,0,0,0,0]},
+{"id":"ice_crackle","name":"Ice crackle","group":"Foley","duration":1.35,"recipe":"A deep tension snap branches into uneven, thin ringing fractures.","use":"Cracking lake ice","loop":false,"wave":[90,85,71,61,53,83,74,51,44,61,44,100,74,71,66,48,44,39,37,33,35,81,46,35,29,58,59,44,31,35,39,30,38,47,36,27,36,29,42,35,58,37,32,25,24,23,36,34,24,49,37,26,27,39,23,20,18,17,14,13,13,12,9,7,6,6,5,4,3,2,1,1]},
+{"id":"train_whistle_toy","name":"Toy train whistle","group":"Foley","duration":1.38,"recipe":"Two slightly unsteady pipes share a puff of air and a drooping release.","use":"Depart a toy station","loop":false,"wave":[38,57,69,66,80,87,90,97,98,89,100,85,84,94,82,83,86,88,90,92,92,89,89,90,89,96,96,95,91,84,82,87,87,86,75,58,56,80,92,96,92,84,84,85,86,90,84,82,85,92,88,77,65,57,43,43,34,28,31,20,20,20,19,14,13,11,13,9,7,4,4,2]},
+{"id":"bird_chirp","name":"Bird chirp","group":"Nature","duration":0.86,"recipe":"Two fast, curved frequency sweeps carry a faint harmonic and a throat trill.","use":"Garden wildlife","loop":false,"wave":[11,23,44,50,66,79,82,92,89,96,97,98,92,95,100,73,69,71,59,52,42,45,31,33,28,27,20,20,32,34,46,50,59,65,59,75,72,82,79,93,83,80,82,86,76,59,61,61,53,47,35,36,22,24,21,22,22,17,13,9,13,12,9,8,6,5,4,4,2,2,1,0]},
+{"id":"cat_meow","name":"Gentle meow","group":"Nature","duration":1.23,"recipe":"A sliding harmonic voice moves from a nasal hum through two vowel formants.","use":"Friendly cat","loop":false,"wave":[17,26,33,39,40,40,44,49,55,60,62,76,80,87,93,100,100,99,96,99,100,96,93,98,95,93,99,88,91,92,88,90,86,83,85,82,84,81,85,77,82,83,77,73,75,68,68,72,67,58,55,49,43,42,37,31,31,26,23,18,16,11,7,5,4,4,2,2,1,1,0,0]},
+{"id":"drum_tap","name":"Drum tap","group":"Tonal","duration":0.58,"recipe":"A soft stick hits a tensioned membrane with a slight downward pitch bend.","use":"Single drum hit","loop":false,"wave":[84,100,82,77,66,66,49,52,59,59,59,55,53,56,47,47,36,34,32,25,27,25,21,18,17,17,18,17,16,15,15,13,13,12,12,11,11,11,10,9,9,8,8,8,7,7,6,6,6,6,5,5,5,5,4,4,4,4,3,3,3,3,3,3,2,2,2,1,1,1,0,0]},
+{"id":"shaker","name":"Shaker","group":"Tonal","duration":0.36498866213151926,"recipe":"Hundreds of tiny seed impacts sweep across a short shell resonance.","use":"Single shaker stroke","loop":false,"wave":[14,16,21,32,26,40,45,52,50,63,62,61,81,68,100,65,90,91,89,94,88,84,99,69,73,64,63,61,66,61,65,65,60,58,71,46,65,68,50,46,57,50,41,36,32,30,28,29,22,19,14,14,10,8,6,6,4,4,3,3,2,2,1,1,1,1,0,0,0,0,0,0]},
+{"id":"marimba_c4","name":"Marimba C4","group":"Tonal","duration":1.15,"recipe":"A felt attack excites a 261.63 Hz bar with short fourth and tenth partials.","use":"Trigger an isolated C4 hit","loop":false,"wave":[100,92,87,73,64,61,59,54,51,48,43,41,40,38,36,34,33,31,30,28,27,25,24,23,22,21,20,19,18,17,16,15,15,14,13,13,12,11,11,10,10,9,9,8,8,8,7,7,7,6,6,6,5,5,5,5,4,4,4,4,4,3,3,3,3,3,3,3,2,2,1,0]},
+{"id":"marimba_d4","name":"Marimba D4","group":"Tonal","duration":1.15,"recipe":"A felt attack excites a 293.66 Hz bar with short fourth and tenth partials.","use":"Trigger an isolated D4 hit","loop":false,"wave":[100,92,78,70,68,67,65,62,60,58,55,52,49,47,45,42,41,38,36,35,33,31,29,28,27,25,24,23,21,20,19,18,17,17,16,15,14,13,13,12,12,11,10,10,9,9,8,8,8,7,7,6,6,6,6,5,5,5,4,4,4,4,4,3,3,3,3,3,2,2,1,0]},
+{"id":"marimba_e4","name":"Marimba E4","group":"Tonal","duration":1.15,"recipe":"A felt attack excites a 329.63 Hz bar with short fourth and tenth partials.","use":"Trigger an isolated E4 hit","loop":false,"wave":[100,99,95,89,79,77,75,73,69,65,61,57,55,52,49,46,44,41,39,37,35,33,31,30,28,27,25,24,23,21,20,19,18,17,16,15,15,14,13,12,12,11,11,10,10,9,9,8,8,7,7,6,6,6,5,5,5,5,4,4,4,4,4,3,3,3,3,3,2,2,1,1]},
+{"id":"marimba_g4","name":"Marimba G4","group":"Tonal","duration":1.15,"recipe":"A felt attack excites a 392.00 Hz bar with short fourth and tenth partials.","use":"Trigger an isolated G4 hit","loop":false,"wave":[100,92,77,70,65,59,56,49,45,42,40,38,36,34,32,30,28,27,25,24,23,21,20,19,18,17,16,15,14,13,13,12,11,11,10,9,9,8,8,8,7,7,6,6,6,5,5,5,4,4,4,4,4,3,3,3,3,3,3,2,2,2,2,2,2,2,2,1,1,1,1,0]},
+{"id":"marimba_a4","name":"Marimba A4","group":"Tonal","duration":1.15,"recipe":"A felt attack excites a 440.00 Hz bar with short fourth and tenth partials.","use":"Trigger an isolated A4 hit","loop":false,"wave":[100,92,86,81,72,69,66,64,59,55,52,48,45,43,40,38,35,33,31,29,28,26,25,23,22,21,19,18,17,16,15,14,13,13,12,11,11,10,9,9,8,8,7,7,7,6,6,5,5,5,5,4,4,4,4,3,3,3,3,3,2,2,2,2,2,2,2,2,1,1,1,0]},
+{"id":"ui_click","name":"UI click","group":"Interface","duration":0.09501133786848072,"recipe":"A dry plastic tick pairs with a tiny lower switch return.","use":"Press a button","loop":false,"wave":[100,94,80,81,67,61,46,55,37,41,36,29,26,45,60,64,47,41,41,35,35,27,27,29,21,21,19,19,16,16,16,12,11,11,10,10,9,8,8,7,6,6,5,5,5,4,4,4,3,3,3,3,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,1,0,0,0,0]},
+{"id":"ui_confirm","name":"UI confirm","group":"Interface","duration":0.3280045351473923,"recipe":"A rounded pulse glides up to a stable bright tone above a soft tap.","use":"Accept a choice","loop":false,"wave":[71,100,88,83,76,74,71,65,61,58,55,52,50,47,45,43,41,39,37,35,33,32,30,29,27,26,25,24,22,21,20,19,18,17,17,16,15,14,14,13,12,12,11,11,10,10,9,9,8,8,7,7,7,6,6,6,6,5,5,5,5,4,4,4,4,3,3,2,2,1,1,0]},
+{"id":"ui_hover","name":"UI hover","group":"Interface","duration":0.11501133786848072,"recipe":"A soft, narrow pulse with a lightly damped overtone.","use":"Move focus","loop":false,"wave":[61,91,94,100,97,95,89,87,82,77,74,68,62,60,56,52,50,47,44,40,38,36,34,32,30,29,26,24,23,22,21,19,18,17,16,15,14,13,12,12,11,10,10,9,9,8,8,7,7,6,6,6,5,5,5,4,4,4,4,4,3,3,3,3,2,2,2,1,1,1,1,0]},
+{"id":"curtain_swish","name":"Curtain swish","group":"Foley","duration":1.57,"recipe":"A broad cloth sweep rides under a slowing scatter of sliding curtain rings.","use":"Reveal a stage","loop":false,"wave":[19,26,32,42,49,56,52,65,70,77,83,67,79,81,100,67,80,81,82,75,74,72,70,79,62,72,82,61,54,62,75,78,56,66,66,69,59,58,71,72,63,59,47,59,57,50,45,43,47,55,42,47,43,36,34,46,36,34,28,23,26,23,23,17,16,15,15,15,11,6,3,1]},
+{"id":"star_pickup","name":"Star pickup","group":"Magic","duration":0.9750113378684807,"recipe":"A bright upward sweep bursts into a halo of fine metal specks.","use":"Collect a star","loop":false,"wave":[94,96,98,100,91,93,95,97,95,92,79,76,84,95,76,79,84,73,72,74,78,72,71,64,55,63,65,61,65,55,57,55,50,53,55,50,55,40,36,35,36,32,29,28,27,24,25,21,18,17,16,15,15,14,12,11,11,10,9,7,7,7,6,6,5,5,4,3,3,2,1,0]},
+{"id":"heart_pop","name":"Heart pop","group":"Magic","duration":0.5719954648526077,"recipe":"Two cushioned pulses bloom into a small, breathy upward squeak.","use":"Restore health","loop":false,"wave":[92,94,90,79,70,61,55,49,44,39,35,31,29,27,82,98,100,94,90,83,92,74,74,79,73,69,70,67,59,54,64,46,43,44,40,35,31,28,24,23,21,19,19,15,15,14,13,12,11,11,10,9,9,8,7,7,6,6,6,5,5,5,4,4,4,3,3,2,2,1,1,0]},
+{"id":"step_snow_left","name":"Snow step · left","group":"Foley","duration":0.5560090702947846,"recipe":"A padded heel compresses granular snow with a distinct left foot impact.","use":"Sync a left foot contact","loop":false,"wave":[78,81,85,90,82,92,85,89,85,92,86,100,94,98,82,62,73,64,62,80,59,64,67,72,81,60,69,66,56,54,53,55,44,42,37,35,32,21,17,17,14,11,8,8,5,4,3,3,2,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+{"id":"step_snow_right","name":"Snow step · right","group":"Foley","duration":0.5560090702947846,"recipe":"A padded heel compresses granular snow with a distinct right foot impact.","use":"Sync a right foot contact","loop":false,"wave":[75,70,69,79,84,78,76,74,81,100,88,87,85,79,50,62,65,68,65,62,55,56,54,69,61,62,58,56,49,51,42,51,48,30,30,25,23,23,19,12,13,10,9,7,5,4,3,3,2,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+{"id":"step_wood_left","name":"Wood step · left","group":"Foley","duration":0.5560090702947846,"recipe":"A heel and toe excite a resonant plank with a distinct left foot impact.","use":"Sync a left foot contact","loop":false,"wave":[100,87,77,63,55,63,49,48,49,42,48,86,61,60,66,49,50,39,46,43,36,35,35,32,30,27,25,23,21,21,19,15,14,13,12,11,12,12,8,7,7,7,8,6,6,5,4,4,4,4,4,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,0,0,0,0,0,0]},
+{"id":"step_wood_right","name":"Wood step · right","group":"Foley","duration":0.5560090702947846,"recipe":"A heel and toe excite a resonant plank with a distinct right foot impact.","use":"Sync a right foot contact","loop":false,"wave":[100,86,79,60,59,53,48,57,42,47,74,62,61,70,62,55,53,58,45,46,42,48,45,37,38,31,33,24,29,26,24,22,18,18,13,15,12,13,13,12,9,6,8,7,7,6,5,4,3,4,3,3,2,2,2,2,2,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0]},
+{"id":"thunder_far","name":"Distant thunder","group":"Ambience","duration":6.75,"recipe":"A muffled crack spreads into staggered, low rolling pressure waves.","use":"Distant storm","loop":false,"wave":[60,76,83,90,81,79,100,96,93,82,76,75,71,63,50,85,82,73,60,57,69,69,59,63,55,61,57,62,68,49,50,42,46,47,55,43,48,53,38,46,39,38,33,32,30,32,31,34,32,34,32,36,25,25,23,21,22,17,17,19,16,13,13,12,12,10,11,9,7,9,7,8]},
+{"id":"rain_loop","name":"Rain","group":"Ambience","duration":10.0,"recipe":"A layered rain wash carries fine patter and individually scattered leaf hits.","use":"Loop under an outdoor scene","loop":true,"wave":[60,58,60,72,61,69,82,65,83,60,52,68,71,50,62,82,63,100,66,54,68,70,73,79,76,59,58,69,66,74,88,73,70,66,76,55,51,58,75,61,69,69,68,67,81,65,68,62,68,88,52,71,83,58,80,62,80,71,71,71,60,59,70,63,60,60,63,57,73,65,65,58]},
+{"id":"stream_loop","name":"Stream","group":"Ambience","duration":10.0,"recipe":"Surging water noise carries many short, rising resonances of small bubbles.","use":"Loop beside running water","loop":true,"wave":[76,74,73,80,74,81,78,79,78,83,79,79,82,91,77,75,74,71,80,86,81,83,92,80,85,83,79,72,75,81,80,81,79,79,78,74,74,83,87,86,87,79,88,100,83,74,74,82,80,75,77,73,74,71,73,81,80,86,84,82,73,78,79,69,75,74,78,80,73,82,89,78]},
+{"id":"silence_roomtone","name":"Quiet room tone","group":"Ambience","duration":5.0,"recipe":"Soft ventilation noise masks a faint fan hum and thin air hiss.","use":"Fill quiet dialogue gaps","loop":false,"wave":[87,88,78,79,80,76,81,100,90,81,80,76,81,100,87,86,81,88,78,81,89,85,89,82,85,83,98,75,84,77,86,76,83,88,78,96,86,90,83,82,91,84,94,95,89,94,86,97,96,84,81,87,78,83,87,88,85,77,90,87,86,91,86,85,98,89,89,84,94,82,86,73]}
+]
+</script>
+<script>
+"use strict";
+// Pixel scenery is drawn on an integer grid, anchored at the waterline.
+function landscape(){
+  const canvas=document.querySelector('#landscape');
+  const width=canvas.clientWidth, height=canvas.clientHeight;
+  const h=width<525 ? 128 : width<690 ? 104 : 88;
+  const w=Math.round(h*width/height);
+  canvas.width=w; canvas.height=h;
+  const c=canvas.getContext('2d');
+  let seed=377;
+  function rand(n){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return Math.floor(seed/4294967296*n)}
+  function box(x,y,a,b,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(a),Math.round(b))}
+  function line(x,y,l,col){box(x,y,l,1,col)}
+  const shore=h-21, cat=Math.round(w*(w<285?.73:.805));
+  const sky=['#a3e1f5','#afe7f5','#baedf5','#c5f1f3','#d2f5ef','#e2f8ea','#f6f9dc'];
+  sky.forEach((col,i)=>box(0,Math.floor(i*shore/7),w,Math.ceil(shore/7)+1,col));
+  function cloud(x,y,s){
+    const v='#fffce1',b='#e5fbef';
+    for(const [dx,dy,a,l] of [[-4,0,49,2],[1,-3,40,3],[8,-6,14,3],[13,-9,12,5],[16,-11,6,2],[22,-6,8,4],[31,-5,6,3]]){
+      box(x+dx*s,y+dy*s,a*s,l*s,v)
+    }
+    box(x+3*s,y,30*s,2*s,b);box(x+7*s,y-2*s,10*s,3*s,b);
+    box(x+24*s,y-3*s,6*s,3*s,b);box(x+48*s,y,5*s,s,v)
+  }
+  cloud(w*.46,8,1); cloud(w*.77,14,1); cloud(w*.953,27,2);
+  cloud(w*.48,shore-22,1);cloud(w*.006,shore+4,1);
+  if(h>100)cloud(w*.25,shore-31,1);
+  const sun=Math.round(w*.657);
+  for(let y=-12;y<=12;y++){
+    const dx=Math.floor(Math.sqrt(155-y*y));
+    line(sun-dx,shore-44+y,2*dx+1,y<=4?'#fff8c5':'#ffecad')
+  }
+  cloud(sun-35,shore-35,1);
+  line(sun+4,shore-37,21,'#fffee6');
+  function pine(x,y,size,base,light){
+    box(x-1,y-size,2,size,base);
+    for(let j=0;j<size*.91;j++){
+      const tier=j/size, b=Math.floor((j*.283+1)*(1-(j%Math.max(4,Math.round(size/5)))/size*1.88));
+      const left=x-b+(rand(3)===1?1:0);
+      line(left,y-size+j,b*2+1,base);
+      if(light && rand(5))line(left,y-size+j,1+rand(Math.ceil(b*.85)),light)
+    }
+  }
+  // Silhouettes of distant peaks and trees reflected in the lake.
+  for(let x=0;x<w;x++){
+    const v=x/w, jitter=rand(3)*.4;
+    const high=Math.max(0,34-Math.abs(x-w*.744)*.72,40-Math.abs(x-w*.915)*.8,
+        23-Math.abs(x-w*.572)*.68,17-Math.abs(x-w*.524)*.83,13-Math.abs(x-w*.993)*.7);
+    const top=shore-Math.max(1,high+Math.sin(x*.33)*1.35+jitter);
+    const lit=Math.cos(x*.088)>.2;
+    box(x,top,1,shore-top+2,lit?'#8ac4d5':'#81bacc');
+    if(high>25+4*Math.sin(x*.46)+jitter)box(x,top,1,high-24-2*Math.sin(x*.46),lit?'#d7f5ee':'#b3e5e8');
+    const low=shore-Math.max(0,13-Math.abs(x-w*.48)*.29,20-Math.abs(x-w*.813)*.36,15-Math.abs(x-w*.95)*.32)-jitter;
+    box(x,low,1,shore-low+2,'#6cb3be')
+  }
+  for(let x=0;x<w;x+=2+rand(4)){
+    const depth= Math.max(1,12- Math.abs(x-w*.46)*.18,17-Math.abs(x-w*.85)*.27,22-Math.abs(x-w)*.26);
+    pine(x,shore+2, Math.floor(depth*.77)+rand(5),'#50989f')
+  }
+  box(0,shore,w,23,'#5cc1cc');box(0,shore,w,3,'#83d6d4');
+  for(let i=0;i<w*.99;i++){
+    const x=rand(w),y=shore+rand(22);
+    line(x,y,2+rand(11),['#92e4de','#67cbd1','#4cabbf','#7fd5d6'][rand(4)])
+  }
+  for(let i=0;i<42;i++)line(sun+rand(25)-16,shore+rand(22),rand(9)+1,['#fff6bb','#baf0dc'][rand(2)]);
+  // Evergreen banks close the scene at the right and lower left.
+  for(let x=w+2;x>w*.882;x-=5+rand(8)){
+    pine(x,shore+4,Math.max(14,Math.floor(61-(w-x)*.93+rand(12))),'#287379','#378c83')
+  }
+  pine(w-9,shore+6,70,'#214459','#285f68');
+  pine(w-27,shore+6,53,'#275268','#357567');
+  pine(w-3,shore+8,39,'#19384a','#275567');
+  const cliff=cat-52;
+  function lawn(x,y){
+    box(x,y,1,h-y,'#424065');box(x,y,1,5,'#3e8660');
+    box(x,y,1,rand(3)+2,'#81bb56');box(x,y,1,1,'#c1d95a');
+    if(rand(3)==0)box(x,y-1-rand(3),1,3,rand(2)?'#69ac50':'#91c94f');
+    if(rand(2))box(x,y+4+rand(4),1,rand(3)+1,'#2b5a63');
+    if(rand(2))box(x,y+8+rand(3),1,rand(5)+1,'#6a5269');
+  }
+  for(let x=0;x<w;x++){
+    if(x>cliff)lawn(x,h-12+Math.max(0,Math.round((cliff+20-x)*.43))-Math.max(0,Math.round((x-cat-20)*.1))+rand(2))
+    if(x<w*.26)lawn(x,h-7+Math.round(x*.09)+rand(2))
+  }
+  function flower(x,y,col){
+    box(x,y,1,5,'#30795c');line(x-1,y+3,3,'#477f4a');box(x,y-1,1,3,col);line(x-1,y,3,col);line(x,y,1,'#ffab38')
+  }
+  for(let i=0;i<15;i++){
+    const x=cat+31+rand(Math.max(w-cat-31,1));
+    flower(x,h-14-Math.round((x-cat-20)*.1)-rand(5),['#fff5d6','#ffaf42','#ff9270'][rand(3)])
+  }
+  for(let i=0;i<7;i++)flower(rand(Math.floor(w*.11)),h-8+rand(4),'#fff8c9');
+  // Little portable speaker.
+  const dark='#282440',violet='#514969',glint='#90859f';
+  c.save(); c.translate(cat-39,h-23);
+  box(4,-4,10,5,dark);box(6,-2,6,2,'#88d4cf');box(0,0,18,12,dark);
+  box(1,1,16,9,violet);line(1,1,16,glint);
+  for(const x of [2,10]){
+    box(x,4,6,4,dark);box(x+1,3,4,6,dark);box(x+2,5,2,2,'#aba0b2')
+  }
+  line(7,2,4,'#ffc448');box(14,-1,2,1,'#f86632');c.restore();
+  // The cat, tail, headphones and facial details.
+  c.save(); c.translate(cat-17,h-56);
+  const o='#f89339',s='#d76532',l='#ffc15c',k='#302338',f='#fff3ca';
+  function shape(color,rects){for(const r of rects)box(...r,color)}
+  line(-4,45,45,'#377557');box(0,44,38,2,'#336454');
+  shape(k,[[24,36,21,7],[37,33,9,8],[39,26,8,12],[40,24,6,4],[41,23,4,1]]);
+  shape(o,[[31,38,12,3],[38,36,6,4],[41,26,4,11],[42,25,2,1]]);
+  shape(s,[[35,38,2,3],[40,33,5,2],[41,30,4,1]]);box(41,26,4,3,f);
+  shape(k,[[9,26,19,19],[8,34,23,11],[27,30,3,5],[29,33,3,12],[31,37,2,7],[6,42,25,3]]);
+  shape(o,[[11,27,16,16],[10,34,19,9],[26,33,4,10],[29,37,2,5]]);
+  shape(s,[[23,29,5,4],[26,34,4,2],[28,38,3,2],[19,36,2,7],[12,36,2,7]]);
+  shape(f,[[11,30,6,5],[10,33,5,7],[10,39,3,4],[8,43,5,1],[16,41,3,3],[23,42,5,2]]);
+  shape(k,[[13,42,2,3],[20,42,2,2],[22,41,4,1]]);
+  // Two pointed ears above a round head.
+  box(11,5,13,5,"#54405a");shape(k,[[3,13,27,15],[5,6,7,10],[5,4,3,3],[9,8,5,6],[8,9,16,5],
+    [21,7,8,10],[24,5,5,5],[27,4,3,11],[1,17,31,8],[5,27,23,3],[8,29,16,2]]);
+  shape(o,[[5,14,23,13],[3,17,27,7],[7,8,3,7],[9,10,3,5],[11,11,13,7],
+    [23,9,4,6],[26,7,2,10],[6,26,20,2],[8,28,16,1]]);
+  shape(l,[[5,15,9,3],[4,17,9,4],[7,12,7,4],[6,8,2,7],[12,11,9,2]]);
+  shape('#ee8466',[[7,10,1,4],[8,12,2,2],[25,11,2,4],[26,9,1,2]]);
+  shape(s,[[14,11,2,4],[17,11,2,5],[20,11,2,3],[24,17,4,2],[23,21,6,2],[4,16,2,2]]);
+  shape(f,[[5,24,19,3],[8,23,12,6],[10,21,6,2],[4,24,3,2],[19,26,5,2]]);
+  shape(k,[[6,20,4,1],[6,19,1,1],[16,20,5,1],[20,19,1,1],[12,22,2,2],
+    [10,24,2,1],[14,24,2,1],[0,23,5,1],[2,26,4,1],[21,24,5,1],[21,26,4,1]]);
+  shape('#f47655',[[5,22,3,1],[18,22,3,1]]);
+  // Headband sits behind the ears.
+  shape(dark,[[7,4,4,3],[10,2,5,3],[14,1,9,3],[22,2,4,3],[25,3,3,3],[29,6,2,6],
+    [30,11,3,6],[28,14,6,14],[26,16,10,10],[0,16,3,9]]);
+  shape(violet,[[12,3,12,2],[15,2,7,1],[28,17,6,8],[29,15,4,12]]);
+  shape(glint,[[13,3,4,1],[28,18,1,5],[29,16,3,2],[30,12,2,2]]);
+  box(30,19,4,5,dark);box(31,20,2,3,'#ffad4b');
+  c.restore();
+  function sparkle(x,y,sz){
+    box(x-sz,y,sz*2+1,1,'#fffbe1');box(x,y-sz,1,sz*2+1,'#fffbe1');
+    box(x-1,y-1,3,3,'#fffbe1')
+  }
+  sparkle(cat-28,h-44,3);sparkle(cat+27,h-60,2);
+  function note(x,y){
+    box(x,y,2,9,dark);box(x,y,6,2,dark);box(x+4,y+1,3,2,dark);box(x-4,y+7,5,4,dark);box(x-5,y+8,7,2,dark)
+  }
+  note(cat-19,h-68);note(cat+27,h-47);
+}
+new ResizeObserver(landscape).observe(document.querySelector('.hero'));
+</script>
+<script>
+// The swatches and 14-pixel sprites are part of the file.
+const colors={
+ gold:['#fff0bf','#fff59a','#ffc337','#e98327'],purple:['#e8e0fc','#f9edff','#bca0fa','#8760d6'],
+ aqua:['#d5f4ee','#ebfff8','#76daca','#309b96'],blue:['#deedff','#ddf9ff','#6ec8ff','#527cdd'],
+ rose:['#ffe0e5','#ffe9d4','#ff8690','#df4461'],wood:['#f7e6cd','#ffe0a0','#e89b56','#ae5a36'],
+ green:['#e6f2ce','#e4ff89','#9acd59','#55a363'],orange:['#ffdfc3','#fff1bd','#ff9b46','#dc5e2e']
+};
+const sprites={
+ bell:'.....kkkk/.....kmmk/....kkkkkk/...kllmmmsk/..klwmmmmssk/..klwmmmmssk/..klmmmmmssk/..klmmmmsssk/.kllmmmmmsssk/kllllllllllllk/kmmmmmmmmmmssk/.kkkkkkkkkkkk/.....kssk/......kk',
+ chime:'......kk/.....kllk/......kk/...kkkkkkkk/.kkllmmmmsskk/kllllllllllllk/.kkkkkkkkkkkk/..k.k.kk.k.k/..k.k.kk.k.k/..k.k.kk.k.k/....k.kk.k/......kk/......kk/......kk',
+ gleam:'.......k/..w...klk/......klk/.....klmmk/....klmmmsk/..kkllmmmmskk/.klllmmmsssssk/..kkmmmmmsskk/....kmmmsk/.....kmmsk..w/..w...kmk/......ksk/.......k',
+ lamp:'.....kkkk/....kmmssk/...kkkkkkkk/...kmkwwkmk/...kkwllwkk/...kwlmmmwk/k..kwmllmwk..k/..kkwllllwkk/...kwmllmwk/...kkwwwwkk/...kmmssssk/..kmmssssssk/..kkkkkkkkkk',
+ door:'..kkkkkkkkkkk/..klllllllsmk/..kmmmmmmskmk/..kmlmmmmskmk/..kmlmmmmskmk/..kmlmmmmskmk/..kmmmmmmskmk/..kmmmkkmskmk/..kmmkggkskmk/..kmmmkkmskmk/..kmlmmmmskmk/..kmmmmmmskmk/..kssssssskmk/.kkkkkkkkkkkkk',
+ boot:'...kkkkkk/..kllllllk/..kmmmmmsk/..kmmmmmsk/..kmlmlmsk/..kmmmmmsk/..kmlmlmmskk/..kmmmmmmlssk/..kmmmmmmsmsk/..ksssssssssk/..kkkkkkkkkkk/..ksskkkssssk/..kkkk..kkkk',
+ drop:'......kk/.....kllk/.....klmk/....klmmmk/...klwmmmmk/..klwmmmmmsk/..klwmmmmmsk/.klwmmmmmmssk/.klmmmmmmmssk/.kmmmmmmmsssk/..kmmmmmsssk/..kssmmssssk/...kksssskk/.....kkkk',
+ leaf:'..........kk/.......kkklk/.....kklllmk/....kllmmwmk/...klmmmwmmk/..klmmmkmmsk/..klmmkmmsk/..kmmkmmssk/..kskmmssk/..kkmsskk/..kkkkk/.kk/k',
+ coin:'.....kkkk/...kkllllkk/..klmmmmmsmk/.klmkkkkmmsk/.kwmkllskmsk/.klmkllskmsk/.klmkllskmsk/.klmkllskmsk/.klmkllskmsk/.kmmkkkkmssk/..kmmmmmssk/...kkssskk/.....kkk',
+ heart:'..kkkk..kkkk/.kllllkkllmsk/klwwmlmlmmmmsk/klwmmmmmmmmmsk/klmmmmmmmmmssk/kmmmmmmmmmmssk/.kmmmmmmmmssk/..kmmmmmmssk/...kmmmmssk/....kmmssk/.....kssk/......kk',
+ page:'..kkkkkkkk/..kllllllkk/..kwwwwwwklk/..kwsssswkkk/..kwwwwwwwwk/..kwsssssswk/..kwwwwwwwwk/..kwsssssswk/..kwwwwwwwwk/..kwsswwwwwk/..kwwwwwwwwk/..kmmmmmmmmk/..kkkkkkkkkk',
+ star:'......kk/.....kllk/.....klmk/....kllmmk/kkkkllmmmmkkkk/kllwlmmmmmmssk/.klmmmmmmmmmk/..kkmmmmmmkk/...kmmmmmssk/..klmmmmmmssk/..kmmmkkmmssk/..kmkk..kksk/..kk......kk',
+ click:'..kk/..klk/..kllk/..klmmk/..klmmmk/..klmmmmk/..klmmmmmk/..klmmmmmmk/..klmmkkkkkk/..klkmmsk/..kk.kmsk/..k..kmmsk/......kssk/.......kk',
+ bolt:'.......kkkk/......kllmk/.....klmmk/....klmmk/...klmmmk/..klmmmmmkkk/.kmmmmmmmssk/..kkkkmmssk/.....kmssk/....kmssk/....kssk/...kssk/...kk',
+ drum:'...kkkkkkkk/.kklllllllmkk/kllwwwwwwllmmk/kmlllllllmmsmk/kmmkkkkkkmmsmk/kkkmmmmmmkkkkk/kmkkmmmmkkmmsk/kmkklmmkkmmmsk/kmmlkkkkmmmssk/kmmlkkkkmmmssk/.kkmmmmmmmssk/..kkkkkkkkkk',
+ bar:'...kk/..kllk/..kmkk/..kk..kk/.....kllk..kk/.kk..kmmk.kllk/kllk.kmmk.kmmk/kmmk.kmmk.kmmk/kmmk.kmsk.kmsk/kmsk.kmsk.kmsk/kmsk.kssk.kkkk/kssk.kkkk/kkkk',
+ cloud:'.....kkkk/....kllllk/..kkllmmmskk/.klllmllmmmsk/klwllmlmmmmmkk/kllmmmmmmmmmmsk/kmmmmmmmmmmsssk/.ksssssssssskk/..kkkkkkkkkk/....k..k..k/...k..k..k/..k..k..k',
+ cat:'..kk......kk/..kmk....kmk/..kmmkkkkmmk/..kmmmsmsmmk/.klmmmmmmmmmk/.klmmmmmmmmmk/.klmkmmmmkmmsk/.kmmkmmmmkmmsk/kkmlwwkkwwlmkk/.kmlwwwkwwlsk/..kmwwwwwwsk/...kkkkkkkk',
+ bird:'.......kkkk/......kllmmk/.....kllwkmmk/.....klmmmmkkk/.....klmmmmkgk/k...kmmmlllk/kmkkmmmmlllk/kmsmmssmlllk/.kssssmwllk/..kmmmwwwk/...kkkkkk/....k..k',
+ tree:'......kk/.....klmk/....klmmmk/...klmmmmsk/..klmmmmmssk/....kmmmsk/...kmmmmmmsk/..klmmmmmmssk/.klmmmmmmmmssk/kmmmmmmmmmmssk/..kkkkkkkkkk/.....kssk/.....kkkk',
+ wave:'.....kk/....kllk/....kmmk..kk/.kk.kmmk.klmk/klmkklmk.kmmk/kmmkkmmkkkmmkk/kmmkkmmkkkmmkk/kmmkkmmk.kmmk/.kk.kmmk.kssk/....kmsk..kk/....kssk/.....kk'
+};
+function badge(canvas,id){
+  const [design,swatch]=({
+    bell_small:['bell','gold'],bell_large:['bell','orange'],chime:['chime','purple'],
+    lamp_light_sparkle:['lamp','gold'],door_open:['door','wood'],door_close:['door','orange'],
+    footsteps_snow:['boot','blue'],footsteps_wood:['boot','wood'],page_turn:['page','wood'],
+    coin_sparkle:['coin','gold'],heart_pop:['heart','rose'],star_pickup:['star','gold'],
+    magic_twinkle:['gleam','purple'],leaf_rustle:['leaf','green'],bird_chirp:['bird','green'],
+    cat_meow:['cat','orange'],wind_gust:['cloud','aqua'],rain_loop:['cloud','blue'],thunder_far:['bolt','purple'],
+    ui_click:['click','orange'],ui_hover:['click','aqua'],ui_confirm:['gleam','green'],pop:['gleam','rose'],
+    success_fanfare:['star','green'],failure_soft_thud:['wave','rose'],ice_crackle:['bolt','blue'],
+    snow_crunch:['gleam','blue'],drum_tap:['drum','rose'],shaker:['bar','gold'],
+    water_drop:['drop','blue'],bubble:['drop','aqua'],splash:['drop','blue'],stream_loop:['drop','aqua'],
+    stone_tap:['wave','purple'],wooden_knock:['wave','wood'],curtain_swish:['wave','rose'],
+    train_whistle_toy:['cloud','orange'],cloth_swish:['wave','aqua']
+  })[id] || (id.startsWith('marimba')?['bar','wood']:id.startsWith('step')?
+     ['boot',id.includes('snow')?'blue':'wood']:['wave','green']);
+  const [bg,l,m,s]=colors[swatch],inks={k:'#35273a',l,m,s,w:'#fffdf2',g:'#ffcc49'};
+  const data=sprites[design].split('/'),ctx=canvas.getContext('2d');
+  const margin=Math.floor((22-Math.max(...data.map(r=>r.length)))/2);
+  canvas.style.backgroundColor=bg;
+  data.forEach((row,y)=>[...row].forEach((v,x)=>{
+    if(inks[v]){
+      ctx.fillStyle=inks[v];
+      ctx.fillRect(margin+x,Math.floor((22-data.length)/2)+y,1,1)
+    }
+  }));
+}
+</script>
+<script>
+const $=s=>document.querySelector(s);
+const library=JSON.parse($('#library').textContent);
+const audio=$('#player'), results=$('#results'), query=$('#query'), favorites=$('#favorites');
+const rows=new Map(), saved=new Set();
+let group='All sounds', current=null, frame=0, volume=.7, attempt=0;
+try {
+  const ids=JSON.parse(localStorage.getItem('soundbox.saved')||'[]');
+  for(const entry of library)if(ids.includes(entry.id))saved.add(entry.id);
+} catch {} // Storage is optional on file URLs.
+function icon(name){return '<svg aria-hidden="true"><use href="#'+name+'"/></svg>'}
+function press(button,on){button.setAttribute('aria-pressed',String(on))}
+function drawWave(values){
+  const path=values.map((v,i)=>{
+    const h=Math.max(3,v*.4);
+    return 'M'+(i*3)+' '+(20-h/2)+'h2v'+h+'h-2Z'
+  }).join('');
+  return '<svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 216 40"><path d="'+path+'"/></svg>'+
+    '<svg aria-hidden="true" class="played" preserveAspectRatio="none" viewBox="0 0 216 40"><path d="'+path+'"/></svg>'
+}
+function progress(){
+  if(!current)return;
+  const fraction=Math.min(1,audio.currentTime/current.item.duration);
+  current.filled.style.clipPath='inset(0 '+100*(1-fraction)+'% 0 0)';
+  frame=requestAnimationFrame(progress)
+}
+function stopSound(){
+  ++attempt;
+  cancelAnimationFrame(frame);
+  audio.pause();
+  if(current){
+    current.element.classList.remove('active');
+    current.play.innerHTML=icon('triangle');
+    current.play.setAttribute('aria-label','Play '+current.item.name);
+    current.filled.style.clipPath='';
+    current=null
+  }
+  $('#stop').hidden=true
+}
+function startSound(row,offset=0){
+  stopSound();
+  const ticket=attempt;
+  const {item,element,play}=row;
+  current=row;
+  $('#alert').hidden=true;
+  element.classList.add('active');
+  play.innerHTML=icon('square');
+  play.setAttribute('aria-label','Stop '+item.name);
+  $('#stop span').textContent=item.name;
+  $('#stop').hidden=false;
+  audio.loop=row.repeat;
+  audio.src='sfx/'+item.id+'.wav';
+  if(offset>0)audio.currentTime=offset;
+  audio.play().catch(()=>{
+    if(attempt!==ticket)return;
+    stopSound();
+    $('#alert').hidden=false;
+    $('#alert').textContent='Playback failed for '+item.name+'. Check the file at sfx/'+item.id+'.wav.'
+  });
+  progress()
+}
+function toggleSaved(row){
+  const id=row.item.id;
+  if(saved.has(id))saved.delete(id);else saved.add(id);
+  try {localStorage.setItem('soundbox.saved',JSON.stringify([...saved]))} catch {}
+  filterRows()
+}
+function makeRow(item){
+  const el=document.createElement('article');
+  el.className='row';
+  const loopControl=item.loop?'<button class="loop" aria-pressed="true" title="Toggle looping">'+icon('repeat')+'Loop</button>':'';
+  el.innerHTML=
+    '<button class="play">'+icon('triangle')+'</button>'+
+    '<canvas class="art" width="22" height="22" aria-hidden="true"></canvas>'+
+    '<div class="info"><h2><span></span>'+loopControl+'</h2><p></p></div>'+
+    '<button class="wave" title="Play from this position">'+drawWave(item.wave)+'</button>'+
+    '<span class="duration">'+item.duration.toFixed(3).replace(/(\.\d\d)0$/,'$1')+'s</span>'+
+    '<button class="end save">'+icon('heart')+'</button>'+
+    '<a class="end" href="sfx/'+item.id+'.wav" download="'+item.id+'.wav" title="Download WAV">'+icon('download')+'</a>';
+  const find=sel=>el.querySelector(sel);
+  find('h2 span').textContent=item.name;
+  find('p').textContent=item.recipe;
+  find('a').setAttribute('aria-label','Download '+item.name+' WAV');
+  badge(find('canvas'),item.id);
+  const row={item,element:el,save:find('.save'),play:find('.play'),filled:find('.played'),repeat:item.loop};
+  row.play.setAttribute('aria-label','Play '+item.name);
+  row.play.onclick=()=>current===row?stopSound():startSound(row);
+  row.save.onclick=()=>toggleSaved(row);
+  const wave=find('.wave');
+  wave.setAttribute('aria-label','Play or seek in '+item.name);
+  wave.onclick=e=>{
+    const rect=wave.getBoundingClientRect();
+    const fraction=e.detail?Math.min(.995,Math.max(0,(e.clientX-rect.left)/rect.width)):0;
+    const offset=fraction*item.duration;
+    if(current===row)audio.currentTime=offset;
+    else startSound(row,offset)
+  };
+  if(item.loop){
+    const toggle=find('.loop');
+    toggle.setAttribute('aria-label','Loop '+item.name);
+    toggle.onclick=()=>{
+      row.repeat=!row.repeat;
+      press(toggle,row.repeat);
+      if(current===row)audio.loop=row.repeat
+    }
+  }
+  rows.set(item.id,row);
+  results.append(el)
+}
+function filterRows(){
+  const words=query.value.toLowerCase().trim().split(/\s+/);
+  const onlySaved=favorites.getAttribute('aria-pressed')==='true';
+  $('#favorites span').textContent=saved.size;
+  favorites.title=onlySaved?'Show all sounds':'Show favorites';
+  favorites.setAttribute('aria-label',favorites.title);
+  for(const b of document.querySelectorAll('nav button'))press(b,b.textContent===group);
+  let count=0;
+  for(const row of rows.values()){
+    const {id,name,recipe,use,group:category,loop}=row.item;
+    const text=[id,name,recipe,use,category,loop?'loop':''].join(' ').toLowerCase();
+    const keep=(!onlySaved||saved.has(id))&&(group==='All sounds'||group===category)&&words.every(word=>text.includes(word));
+    row.element.hidden=!keep;
+    if(!keep&&row===current)stopSound();
+    if(keep)count++;
+    press(row.save,saved.has(id));
+    row.save.title=saved.has(id)?'Remove from favorites':'Add to favorites';
+    row.save.setAttribute('aria-label',row.save.title+' · '+name)
+  }
+  $('#empty').hidden=count>0;
+  $('#empty p').textContent=onlySaved&&!saved.size?'Use the heart on a sound to save it here.':'No sounds match these filters.';
+  $('#count').textContent=count+' of '+library.length+' sounds'
+}
+function goTop(){
+  window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+function updateVolume(){
+  const val=Number($('#volume').value);
+  audio.volume=val/100;
+  audio.muted=val===0;
+  if(val)volume=val/100;
+  $('#volume').style.setProperty('--value',val+'%');
+  $('#mute').innerHTML=icon(val?'speaker':'quiet');
+  $('#mute').title=val?'Mute':'Unmute';
+  $('#mute').setAttribute('aria-label',$('#mute').title)
+}
+$('#volume').oninput=updateVolume;
+$('#mute').onclick=()=>{
+  $('#volume').value=audio.muted?String(Math.round(volume*100)):'0';
+  updateVolume()
+};
+$('#stop').onclick=stopSound;
+audio.onended=()=>{if(audio.ended)stopSound()};
+$('#top').onclick=goTop;
+favorites.onclick=()=>{
+  press(favorites,favorites.getAttribute('aria-pressed')!=='true');
+  filterRows();goTop()
+};
+$('#empty button').onclick=()=>{
+  query.value='';group='All sounds';press(favorites,false);filterRows();goTop()
+};
+query.oninput=filterRows;
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.key==='Escape')stopSound();
+  if(e.key==='/'&&document.activeElement!==query){
+    e.preventDefault();query.focus();query.select()
+  }
+});
+$('#total').textContent=library.length+' sounds';
+for(const category of ['All sounds','Foley','Nature','Magic','Tonal','Interface','Ambience']){
+  const b=document.createElement('button');
+  b.textContent=category;
+  b.onclick=()=>{group=category;filterRows()};
+  $('nav').append(b)
+}
+library.forEach(makeRow);
+updateVolume();
+filterRows();
+</script>
+</body>
+</html>
