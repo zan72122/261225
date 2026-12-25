@@ -1,0 +1,1186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Frostvale · Astra</title>
+<link rel="icon" href="data:,">
+<style>
+  * {box-sizing:border-box}
+  html,body {width:100%; height:100%; margin:0; overflow:hidden; overscroll-behavior:none}
+  body {font:14px/1.4 system-ui,-apple-system,sans-serif; color:var(--paper); background:var(--ink);
+    -webkit-tap-highlight-color:transparent; user-select:none}
+  #world, .veil {position:fixed; inset:0; width:100%; height:100%}
+  #world {display:block; cursor:grab; touch-action:none; outline:0}
+  #world:active {cursor:grabbing}
+  .veil {pointer-events:none; background:
+    linear-gradient(to top,var(--shade80),var(--shade30) 15%,transparent 34%),
+    linear-gradient(to bottom,var(--shade45),transparent 19%),
+    radial-gradient(ellipse at center,transparent 52%,var(--shade20))}
+  main {--mx:clamp(24px,3.65vw,74px); --my:clamp(26px,4.6vh,64px);
+    position:fixed; inset:max(var(--my),env(safe-area-inset-top)) max(var(--mx),env(safe-area-inset-right)) max(var(--my),env(safe-area-inset-bottom)) max(var(--mx),env(safe-area-inset-left));
+    display:flex; flex-direction:column; justify-content:space-between; pointer-events:none}
+  header,footer,.brand,.tools,.hint,.eyebrow,button,summary {display:flex; align-items:center}
+  header,footer {justify-content:space-between; gap:16px}
+  header {position:relative; z-index:1}
+  footer {align-items:flex-end}
+  .brand {gap:13px; font-size:16px; letter-spacing:.27em; font-weight:640}
+  .brand svg {width:46px; height:37px}
+  svg {fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.65; width:20px; height:20px; flex:none}
+  .solid {fill:currentColor; stroke:none}
+  .gold {color:var(--champagne)}
+  .tools {gap:10px; pointer-events:auto}
+  button,summary,.sheet {backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border:1px solid var(--edge); background:var(--glass); color:var(--paper);
+    box-shadow:0 4px 20px var(--shade10)}
+  button,summary {cursor:pointer; font:inherit; line-height:1; justify-content:center; height:44px;
+    min-width:44px; padding:0; border-radius:40px; transition:background .18s,border-color .18s}
+  button:hover,summary:hover,details[open] summary {background:var(--shade65); border-color:var(--edgeHi)}
+  :focus-visible {outline:2px solid var(--champagne); outline-offset:4px}
+  summary {gap:10px; padding:0 16px; font-size:13px; font-weight:510; letter-spacing:.01em; list-style:none}
+  summary::-webkit-details-marker {display:none}
+  summary .arrow {width:14px; height:14px; margin-left:2px}
+  details[open] .arrow {transform:rotate(180deg)}
+  .sheet {position:absolute; top:calc(100% + 12px); right:0; width:min(312px,100%);
+    border-radius:19px; padding:22px; background:var(--shade85);
+    max-height:calc(100dvh - 130px); overflow:auto; font-size:13px; line-height:1.6}
+  .sheet h2 {font-size:17px; font-weight:540; margin:0 0 14px}
+  .sheet dl {margin:0; display:grid; grid-template-columns:1fr auto; row-gap:6px}
+  .sheet dd {font-variant-numeric:tabular-nums; margin:0; text-align:right}
+  .sheet dt,.sheet p {color:var(--mistText)}
+  .sheet p {margin:15px 0 0; padding-top:14px; border-top:1px solid var(--edge)}
+  .bar {background:var(--edge); margin:16px 0 8px; border-radius:5px; height:4px; overflow:hidden}
+  #gain {background:var(--champagne); height:100%}
+  .eyebrow {gap:12px; font-size:11px; line-height:1; letter-spacing:.24em; font-weight:620;
+    color:var(--champagne); text-transform:uppercase}
+  .eyebrow:before {content:""; width:35px; height:1px; background:currentColor}
+  .caption {text-shadow:0 2px 14px var(--shade30)}
+  h1 {margin:8px 0 18px -.035em; font-family:Georgia,"Times New Roman",serif; font-weight:400;
+    font-size:clamp(58px,6.1vw,108px); line-height:1.03; letter-spacing:-.045em}
+  .hint {gap:10px; font-size:13px; font-weight:450; color:var(--mistText)}
+  .hint svg {width:18px; height:18px}
+  .hint i {width:3px; height:3px; background:currentColor; opacity:.72; border-radius:50%; margin:0 6px}
+  .touch,.expand-exit,#orbit .play,#orbit[aria-pressed=false] .pause {display:none}
+  #orbit[aria-pressed=false] .play,:fullscreen .expand-exit {display:block}
+  :fullscreen .expand {display:none}
+  #orbit {gap:10px; padding:0 19px; font-weight:550; font-size:13px; color:var(--ink);
+    border-color:transparent; background:var(--paper)}
+  #orbit svg {width:16px;height:16px}
+  #orbit:hover {background:var(--champagne)}
+  #message {margin:auto; position:fixed; inset:0; width:fit-content; height:fit-content; max-width:85%; text-align:center;
+    padding:14px 24px; border-radius:16px; background:var(--shade80); pointer-events:none}
+  @media (pointer:coarse) {.touch {display:inline} .mouse {display:none}}
+  @media (max-width:620px) {
+    main {--mx:20px; --my:25px}
+    .brand {gap:9px; font-size:13px}
+    .brand svg {width:36px}
+    summary,button {height:40px; min-width:40px}
+    summary {padding:0 13px; gap:7px; font-size:12px}
+    .tools {gap:8px}
+    h1 {font-size:clamp(42px,12vw,62px); margin-bottom:0}
+    .eyebrow {font-size:9px; gap:9px}
+    .eyebrow:before {width:22px}
+    footer {padding-bottom:36px; gap:5px}
+    .hint {position:absolute; bottom:0; left:0; font-size:12px; gap:7px}
+    #orbit {padding:0; width:40px}
+    #orbit span {display:none}
+    .veil {background:linear-gradient(to top,var(--shade80),transparent 29%),linear-gradient(to bottom,var(--shade45),transparent 21%)}
+  }
+  @media (max-height:500px) {
+    main {--my:16px; --mx:22px}
+    h1 {font-size:39px; margin:6px 0 0}
+    .hint {display:none} footer {padding-bottom:0}
+    .eyebrow {font-size:9px}
+    .tools button,summary {height:38px; min-width:38px}
+    .sheet {max-height:calc(100dvh - 90px)}
+  }
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="Snowy mountain huts at dusk. Orbit with the arrow keys, zoom with plus and minus, and press Home to return to the opening view."></canvas>
+<div class="veil"></div>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 48 36" aria-hidden="true">
+        <path d="M2 30 16 9l7 10M9 30 17 18l5 7 9-14 15 19H2M26 30l5-8 5 8" stroke-width="2.2"/>
+        <path class="gold solid" d="m26 0 1.5 5.4L33 7l-5.5 1.6L26 14l-1.6-5.4L19 7l5.4-1.6Z"/>
+      </svg>ASTRA
+    </div>
+    <div class="tools">
+      <details id="data">
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+          Scene data
+          <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+        </summary>
+        <section class="sheet">
+          <h2>Voxel greedy meshing</h2>
+          <dl><dt>Naive exposed faces</dt><dd id="faces">…</dd>
+            <dt>Merged quads</dt><dd id="quads">…</dd>
+            <dt>Triangles</dt><dd id="triangles">…</dd></dl>
+          <div class="bar"><div id="gain"></div></div>
+          <strong class="gold" id="saving"></strong>
+          <p>Each quad combines adjacent faces on the same plane with matching material and direction. Counts cover the village and ridges.</p>
+        </section>
+      </details>
+      <button id="screen" title="Enter fullscreen" aria-label="Enter fullscreen">
+        <svg class="expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg>
+        <svg class="expand-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></svg>
+      </button>
+    </div>
+  </header>
+  <footer>
+    <div class="caption">
+      <div class="eyebrow">Alpine dusk</div>
+      <h1>Frostvale</h1>
+      <div class="hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20M6 8l-4 4 4 4m12-8 4 4-4 4M9 4h6M9 20h6"/></svg>
+        Drag to orbit<i></i>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20" rx="6.5"/><path d="M12 6v4"/></svg>
+        <span class="touch">Pinch to zoom</span><span class="mouse">Scroll to zoom</span>
+      </div>
+    </div>
+    <div class="tools">
+      <button id="home" aria-label="Reset view" title="Reset view (Home)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.2 8.2 0 1 1 1.5 7M4 4v6h6"/></svg>
+      </button>
+      <button id="orbit" aria-pressed="true" title="Pause auto orbit" aria-label="Auto orbit">
+        <svg viewBox="0 0 16 16" class="solid pause" aria-hidden="true"><rect x="3" y="2" width="3.3" height="12" rx=".8"/><rect x="9.7" y="2" width="3.3" height="12" rx=".8"/></svg>
+        <svg viewBox="0 0 16 16" class="solid play" aria-hidden="true"><path d="M3 1.8Q3 .9 4 1.35L14 7.5q.8.5 0 1L4 14.65q-1 .5-1-.45Z"/></svg>
+        <span>Auto orbit</span>
+      </button>
+    </div>
+  </footer>
+</main>
+<div id="message" role="status">Building Frostvale…</div>
+<script type="module">
+import * as THREE from 'three';
+
+// Lightness, chroma, hue in degrees. All scene and interface colours start here.
+const PALETTE_OKLCH = {
+  // Illumination and the occlusion tint
+  key:[0.94,0.045,82], fill:[0.78,0.055,235], contact:[0.28,0.035,272],
+  bounce:[0.53,0.080,285], firelight:[0.76,0.173,52], halo:[0.78,0.167,57],
+  // The sky, from the zenith to the sunlit horizon
+  night:[0.305,0.095,273], iris:[0.491,0.115,281], lilac:[0.65,0.109,303],
+  rose:[0.774,0.114,355], peach:[0.845,0.108,39], apricot:[0.875,0.125,66],
+  sun:[0.978,0.080,97], cirrus:[0.839,0.097,18], cloudShade:[0.605,0.117,325],
+  starlight:[0.957,0.030,81], haze:[0.658,0.083,279], alpenglow:[0.787,0.092,10],
+  // Snow, trails, ice and stone
+  powder:[0.927,0.034,266], windSlab:[0.860,0.058,265], drift:[0.959,0.018,257],
+  crust:[0.789,0.065,269], track:[0.711,0.057,276], ice:[0.629,0.104,247],
+  iceLight:[0.851,0.076,219], frost:[0.902,0.050,230], slate:[0.371,0.045,271],
+  granite:[0.51,0.031,285], stone:[0.585,0.033,267], flint:[0.436,0.032,290],
+  // Timber, painted trim, window glass, lanterns and ironwork
+  logs:[0.492,0.106,41], cedar:[0.549,0.117,49], heartwood:[0.428,0.089,39],
+  endGrain:[0.68,0.102,61], beam:[0.334,0.065,35], shingle:[0.392,0.078,21],
+  rail:[0.48,0.079,48], red:[0.509,0.166,26], ribbon:[0.621,0.198,30],
+  door:[0.397,0.076,192], iron:[0.293,0.040,268], brass:[0.759,0.134,78],
+  amber:[0.785,0.168,64], honey:[0.881,0.136,85], flame:[0.946,0.087,93],
+  // Trees, mountain strata, snow caps and chimney smoke
+  pine:[0.325,0.065,197], needles:[0.410,0.074,181], spruce:[0.268,0.047,230],
+  pineSnow:[0.845,0.046,255], farPine:[0.335,0.058,243],
+  crag:[0.472,0.067,274], ridge:[0.568,0.074,280], summit:[0.807,0.065,295],
+  rime:[0.92,0.046,331], smoke:[0.793,0.036,319], steam:[0.897,0.043,34],
+  // Interface
+  paper:[0.972,0.014,83], champagne:[0.892,0.093,79], mistText:[0.924,0.020,258],
+  ink:[0.204,0.036,267], glass:[0.255,0.046,267]
+};
+const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
+function oklchToThreeColor([L,C,h]){
+  const a=C*Math.cos(h*Math.PI/180), b=C*Math.sin(h*Math.PI/180);
+  const l=(L+0.3963377774*a+0.2158037573*b)**3;
+  const m=(L-0.1055613458*a-0.0638541728*b)**3;
+  const s=(L-0.0894841775*a-1.2914855480*b)**3;
+  return new THREE.Color().setRGB(
+    clamp(4.0767416621*l-3.3077115913*m+0.2309699292*s),
+    clamp(-1.2684380046*l+2.6097574011*m-0.3413193965*s),
+    clamp(-0.0041960863*l-0.7034186147*m+1.7076147010*s),
+    THREE.LinearSRGBColorSpace);
+}
+const colors=Object.fromEntries(Object.entries(PALETTE_OKLCH).map(([key,value])=>[key,oklchToThreeColor(value)]));
+const byId=id=>document.getElementById(id);
+function cssColor(name,source=name,alpha=1){
+  const rgb=colors[source].clone().convertLinearToSRGB().toArray().map(v=>Math.round(v*255));
+  document.documentElement.style.setProperty('--'+name,'rgba('+rgb.join(',')+','+alpha+')');
+}
+for(const name of ['paper','champagne','mistText','ink']) cssColor(name);
+for(const opacity of [10,20,30,45,65,80,85]) cssColor('shade'+opacity,'ink',opacity/100);
+cssColor('glass','glass',.42);
+cssColor('edge','paper',.24);
+cssColor('edgeHi','paper',.56);
+window.addEventListener('error',()=>{
+  byId('message').hidden=false;
+  byId('message').textContent='The scene could not start. Check WebGL support and reload the page.';
+});
+const {abs,round,floor,ceil,sin,cos,sqrt,hypot,PI,min,max}=Math;
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=t=>t*t*(3-2*t);
+const ramp=(a,b,x)=>smooth(clamp((x-a)/(b-a)));
+let state=20261226;
+const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+const pick=items=>items[floor(random()*items.length)];
+function hash(x,z){
+  let n=Math.imul(x,1597334677)^Math.imul(z,3812015801);
+  n=Math.imul(n^(n>>>16),2246822519);
+  return ((n^(n>>>13))>>>0)/4294967296;
+}
+function noise(x,z) {
+  const i=floor(x), j=floor(z), tx=smooth(x-i), tz=smooth(z-j);
+  return mix(mix(hash(i,j),hash(i+1,j),tx),mix(hash(i,j+1),hash(i+1,j+1),tx),tz);
+}
+const canvas=byId('world');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.02;
+renderer.setClearColor(colors.night);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(39,1,.12,340);
+const mirrorCamera=camera.clone();
+const reflection=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+const key=new THREE.DirectionalLight(colors.key,2.45);
+key.position.set(-24,23,-19);
+key.castShadow=true;
+Object.assign(key.shadow.camera,{left:-26,right:26,top:26,bottom:-26,near:1,far:88});
+key.shadow.mapSize.set(2048,2048);
+key.shadow.normalBias=.035;
+key.shadow.bias=-.00017;
+scene.add(key,new THREE.HemisphereLight(colors.fill,colors.bounce,1.86));
+
+// Stable material IDs. Zero means air and never matches an exposed face.
+const names=['air',...Object.keys(colors)];
+const M=Object.fromEntries(names.map((name,id)=>[name,id]));
+const luminous={amber:1.95,honey:2.35,flame:3.8};
+const STEP=.2;
+const lights=[], glows=[], chimneys=[];
+function lamp(x,y,z,radius,strength,glowSize){
+  lights.push({x,y,z,radius:radius/STEP,strength});
+  if(glowSize) glows.push([x*STEP,y*STEP,z*STEP,glowSize]);
+}
+
+// Coordinates of a grid cell refer to its centre in XZ and its bottom in Y.
+// The heightfield stores the first empty Y. Structures are stamped into the volume.
+class Grid {
+  constructor(half,low,high,step){
+    this.half=half; this.low=low; this.high=high; this.step=step;
+    this.width=half*2+1;
+    this.size=[this.width,high-low,this.width];
+    this.strides=[1,this.width,this.width*(high-low)];
+    this.origin=[-half-.5,low,-half-.5];
+    this.voxels=new Uint8Array(this.strides[2]*this.width);
+    this.heights=new Int16Array(this.width*this.width);
+  }
+  column(x,z){return x+this.half+this.width*(z+this.half)}
+  ground(x,z){return this.heights[this.column(x,z)]}
+  index(x,y,z){return x+this.half+(y-this.low)*this.width+(z+this.half)*this.strides[2]}
+  set(x,y,z,id){
+    if(abs(x)<=this.half && abs(z)<=this.half && y>=this.low && y<this.high)
+      this.voxels[this.index(x,y,z)]=id;
+  }
+  box(x1,y1,z1,x2,y2,z2,id){
+    const a=max(-this.half,x1), b=min(this.half,x2);
+    if(a>b) return;
+    for(let z=max(-this.half,z1);z<=min(this.half,z2);z++)
+      for(let y=max(this.low,y1);y<=min(this.high-1,y2);y++){
+        const i=this.index(a,y,z);
+        this.voxels.fill(id,i,i+1+b-a);
+      }
+  }
+  land(x,z,h,top,under,base){
+    this.heights[this.column(x,z)]=h;
+    let i=this.index(x,this.low,z);
+    for(let y=this.low;y<h;y++,i+=this.width)
+      this.voxels[i]=y===h-1?top:y>=h-3?under:base;
+  }
+}
+
+// Sweep the boundaries perpendicular to each axis. A signed mask entry encodes
+// BOTH the outward normal and the material. Solid-solid boundaries are internal.
+function greedyMesh(grid,label) {
+  const {size,strides,voxels,origin,step}=grid;
+  const records=[];
+  let faces=0, area=0;
+  for(let d=0;d<3;d++){
+    const u=(d+1)%3, v=(d+2)%3, W=size[u], H=size[v];
+    const mask=new Int16Array(W*H), sd=strides[d], su=strides[u], sv=strides[v];
+    for(let p=0;p<=size[d];p++){
+      let n=0;
+      for(let j=0;j<H;j++){
+        let q=p*sd+j*sv;
+        for(let i=0;i<W;i++,q+=su){
+          const a=p===0?0:voxels[q-sd], b=p===size[d]?0:voxels[q];
+          const face=a&&b?0:a-b;
+          mask[n++]=face;
+          if(face) faces++;
+        }
+      }
+      for(let j=0;j<H;j++){
+        for(let i=0;i<W;){
+          const start=j*W+i, face=mask[start];
+          if(!face){i++;continue}
+          let w=1,h=1;
+          while(i+w<W && mask[start+w]===face) w++;
+          rows:while(j+h<H){
+            for(let k=0;k<w;k++) if(mask[start+h*W+k]!==face) break rows;
+            h++;
+          }
+          records.push(d,p,i,j,w,h,face);
+          area+=w*h;
+          for(let k=0;k<h;k++) mask.fill(0,start+k*W,start+k*W+w);
+          i+=w;
+        }
+      }
+    }
+  }
+  if(faces!==area) throw new Error('Face coverage mismatch in '+label);
+  const quads=records.length/7;
+  const pos=new Float32Array(quads*12), normals=new Int8Array(quads*12);
+  const albedo=new Float32Array(quads*12), kind=new Float32Array(quads*4);
+  const indices=quads*4>65535?new Uint32Array(quads*6):new Uint16Array(quads*6);
+  for(let q=0;q<quads;q++){
+    const r=q*7, d=records[r], u=(d+1)%3, v=(d+2)%3;
+    const p=records[r+1], i=records[r+2], j=records[r+3];
+    const w=records[r+4], h=records[r+5], f=records[r+6], id=abs(f);
+    const c=colors[names[id]], base=q*4;
+    const surface=id===M.ice?-1:(luminous[names[id]]||0);
+    for(let k=0;k<4;k++){
+      const t=(base+k)*3;
+      pos[t+d]=(origin[d]+p)*step;
+      pos[t+u]=(origin[u]+i+((k===1||k===2)?w:0))*step;
+      pos[t+v]=(origin[v]+j+(k>=2?h:0))*step;
+      normals[t+d]=f>0?127:-127;
+      c.toArray(albedo,t);
+      kind[base+k]=surface;
+    }
+    const a=f>0?1:3,b=4-a;
+    indices.set([base,base+a,base+2,base,base+2,base+b],q*6);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
+  geo.setAttribute('color',new THREE.BufferAttribute(albedo,3));
+  geo.setAttribute('kind',new THREE.BufferAttribute(kind,1));
+  geo.setIndex(new THREE.BufferAttribute(indices,1));
+  return {geo,stats:{label,faces,quads,area,triangles:indices.length/3}};
+}
+
+const acres=new Grid(127,-4,78,STEP);
+const range=new Grid(138,-3,38,1);
+const homes=[
+  // centre, foundation, wall half-width and depth, eave, facing
+  {x:18,z:-8,g:6,w:19,d:16,e:19,turn:0},
+  {x:-50,z:-16,g:9,w:14,d:12,e:14,turn:1},
+  {x:-38,z:-68,g:17,w:13,d:11,e:13,turn:0},
+  {x:46,z:-74,g:14,w:14,d:11,e:14,turn:0},
+  {x:-74,z:51,g:10,w:12,d:11,e:13,turn:1}
+];
+function pondEdge(x,z){
+  const dx=x+22, dz=z-29, a=Math.atan2(dz,dx);
+  return hypot(dx,dz*1.04)-30-1.45*sin(a*3-.2)-1.6*sin(5*a+1)-1.4*noise(x/5,z/6);
+}
+function lane(z){return 18+6*sin((z-16)*.083)+max(0,z-26)*.14}
+function pathDistance(x,z){
+  return min(hypot(x-lane(z),max(0,11-z)),hypot(x+30,max(0,z+7),max(0,-56-z)));
+}
+function villageFloor(){
+  const grid=acres;
+  for(let z=-grid.half;z<=grid.half;z++) for(let x=-grid.half;x<=grid.half;x++){
+    const r=hypot(x,z), edge=pondEdge(x,z), trail=pathDistance(x,z);
+    let h=4.7+noise(x/22,z/21)*4.5+noise(x/7,z/8)*1.65+.8*sin(x*.15+z*.089);
+    h+=ramp(47,103,r)*(3+11*noise(x/49+7,z/54));
+    h+=ramp(36,79,-z)*4;
+    h=mix(h,4.8+1.1*noise(x/15,z/17)+ramp(47,101,r)*8,1-ramp(3,9,trail));
+    const nearRoad=trail<3.1+.7*noise(x*.2,z*.2);
+    if(nearRoad) h-=.58;
+    for(const house of homes){
+      const dx=abs(x-house.x)-(house.turn?house.d:house.w);
+      const dz=abs(z-house.z)-(house.turn?house.w:house.d);
+      const outside=hypot(max(0,dx),max(0,dz));
+      h=mix(house.g,h,ramp(2,17,outside));
+    }
+    h=mix(1+noise(x/5,z/5)*1.85,h,ramp(0,10,edge));
+    h*=1-.49*ramp(108,127,max(abs(x),abs(z)));
+    let mat=nearRoad?(hash(x,z)<.12?M.track:M.crust):M.powder;
+    if(!nearRoad && noise(x/10+25,z/9)>.78) mat=M.drift;
+    if(edge<0) grid.land(x,z,0,M.ice,M.ice,M.slate);
+    else grid.land(x,z,max(1,round(h)),mat,M.windSlab,M.crust);
+  }
+}
+villageFloor();
+
+// A ring of stepped spurs. Angular profiles cut a low saddle below the sun.
+const sunAzimuth=.699, sunElevation=.092;
+function mountains(){
+  const g=range;
+  for(let z=-g.half;z<=g.half;z++) for(let x=-g.half;x<=g.half;x++){
+    if(max(abs(x),abs(z))<25) continue;
+    const r=hypot(x,z), a=Math.atan2(-x,-z);
+    const valley=(1-cos(a-sunAzimuth))*2;
+    const peak=clamp(1-abs(Math.sin((a-.40)*5.2))*.83);
+    const peak2=clamp(1-abs(Math.sin((a-.24)*6.7))*.78);
+    const rock=noise(x/6,z/6)*2+noise(x/2.7,z/3)*1.5;
+    const distance=r+8*sin(a*4)+6*sin(a*8);
+    const far=clamp(1-abs(distance-111)/41)*(8+18*peak+5*noise(x/19,z/13));
+    const mid=clamp(1-abs(distance-76)/26)*(5+14*peak2+4*noise(x/13,z/11));
+    const close=clamp(1-abs(distance-56)/17)*(3+10*noise(x/16,z/15));
+    let h=max(far,mid,close)*(0.46+.54*ramp(.001,.063,valley))+rock+1;
+    h=mix(.15,h,ramp(25,44,max(abs(x),abs(z))));
+    const height=round(h);
+    const snow=height>12+noise(x*.14,z*.14)*5 || r<58;
+    const base=r>89?M.ridge:M.crag;
+    g.land(x,z,height,snow?(height>19?M.rime:M.summit):base,snow&&height>18?M.summit:base,base);
+    if(r>32 && r<65 && hash(x+3,z)>.69 && height<12){
+      const t=2+floor(hash(z,x+4)*5);
+      g.box(x,height,z,x,height+t,z,M.farPine);
+      if(t>=4 && hash(x,z)>.65) g.box(x-1,height+1,z-1,x+1,height+t-2,z+1,M.farPine);
+    }
+  }
+}
+mountains();
+
+const rocks=[M.stone,M.granite,M.granite,M.flint];
+const woods=[M.logs,M.heartwood,M.cedar,M.logs];
+function chalet({x,z,g,w,d,e,turn},houseIndex){
+  const main=houseIndex===0;
+  // For cabins looking across the pond, rotate the whole local grid by 90 degrees.
+  function xyz(u,y,v){return [x+(turn?v:u),g+y,z+(turn?-u:v)]}
+  function box(x1,y1,z1,x2,y2,z2,id){
+    const a=xyz(x1,y1,z1), b=xyz(x2,y2,z2);
+    acres.box(min(a[0],b[0]),a[1],min(a[2],b[2]),max(a[0],b[0]),b[1],max(a[2],b[2]),id);
+  }
+  function dot(u,y,v,id){box(u,y,v,u,y,v,id)}
+  function light(u,y,v,r,s,size){lamp(...xyz(u,y,v),r,s,size)}
+  function bulb(u,y,v){
+    dot(u,y,v,M.flame);
+    const pos=xyz(u+.5,y+.45,v+.5);
+    glows.push([...pos.map(t=>t*STEP),.97]);
+  }
+  const pitch=.88;
+  const roof=u=>e+round((w-abs(u))*pitch);
+  const ridge=roof(0);
+  box(-w,-6,-d,w,2,d,M.granite);
+  for(let y=0;y<=2;y++){
+    for(let i=-w;i<=w;i+=3) for(const side of [-d,d])
+      box(i,y,side,min(w,i+2),y,side,pick(rocks));
+    for(let i=-d;i<=d;i+=3) for(const side of [-w,w])
+      box(side,y,i,side,y,min(d,i+2),pick(rocks));
+  }
+  for(let y=3;y<=ridge;y++){
+    const panel=pick(woods);
+    const width=y>e?max(0,w-ceil((y-e)/pitch)):w;
+    box(-width,y,-d,width,y,d,y===3||y===e-2?M.beam:panel);
+    if(y<=e-2) for(const i of [-1,1]) for(const j of [-1,1]){
+      if(y%2) {
+        box(i*w-1,y,j*d,i*w+1,y,j*d,M.beam);
+        dot(i*(w+1),y,j*d,M.endGrain);
+      } else {
+        box(i*w,y,j*d-1,i*w,y,j*d+1,M.beam);
+        dot(i*w,y,j*(d+1),M.endGrain);
+      }
+    }
+  }
+  for(const side of [-1,1]){
+    const v=side*(d+1);
+    box(-w,3,v,w,3,v,M.beam);
+    box(-w,e-2,v,w,e-1,v,M.beam);
+    for(const post of [-w+2,w-2]) box(post,3,v,post,e-1,v,M.beam);
+    box(0,e,v,0,ridge,v,M.beam);
+    for(const sign of [-1,1]) for(let j=0;j<w-3;j++)
+      dot(sign*(w-3-j),e+floor(j*.65),v,M.beam);
+  }
+  // Face-aligned windows. Each pane and mullion occupies real grid cells.
+  function windowAt(side,sign,centre,bottom,half,tall,shutters=true){
+    const face=side?w:d;
+    function strip(a,b,c,f,depth,id){
+      const k=sign*(face+depth);
+      if(side) box(k,b,centre+a,k,f,centre+c,id);
+      else box(centre+a,b,k,centre+c,f,k,id);
+    }
+    strip(-half-1,bottom-1,half+1,bottom+tall,1,M.beam);
+    for(let j=0;j<tall;j++) strip(-half,bottom+j,half,bottom+j,1,j<tall*.45?M.amber:M.honey);
+    strip(0,bottom,0,bottom+tall-1,1,M.beam);
+    strip(-half,bottom+floor(tall*.54),half,bottom+floor(tall*.54),1,M.beam);
+    if(shutters) for(const side of [-1,1]){
+      const p=side*(half+2);
+      strip(p,bottom,p,bottom+tall-1,1,M.red);
+      if(main) strip(p+side,bottom,p+side,bottom+tall-1,1,M.shingle);
+    }
+    strip(-half-1,bottom-1,half+1,bottom-1,2,M.rail);
+    strip(-half-1,bottom,half+1,bottom,2,M.powder);
+    strip(-half-1,bottom+tall,half+1,bottom+tall,2,M.beam);
+    const y=bottom+tall*.48, k=sign*(face+2.4);
+    const p=xyz(side?k:centre,y,side?centre:k);
+    glows.push([...p.map(t=>t*STEP),tall*.51]);
+    if(bottom<e && (main || sign===1)) light(side?k:centre,y-1,side?centre:k,main?3.7:2.9,1.05,0);
+  }
+  const sill=main?6:5, tall=main?8:6, spread=main?10:7;
+  for(const i of [-1,1]){
+    for(const sign of [-1,1]){
+      windowAt(false,sign,i*spread,sill,main?3:2,tall,main);
+      windowAt(true,sign,i*(main?8:5),sill,main?3:2,tall);
+    }
+    windowAt(false,i,0,e+2,main?3:2,main?7:5,main);
+  }
+  const doorHeight=main?14:11;
+  box(-3,3,d+1,3,doorHeight,d+1,M.beam);
+  box(-2,3,d+1,2,doorHeight-1,d+1,M.door);
+  box(-1,doorHeight-5,d+1,1,doorHeight-2,d+1,M.honey);
+  box(0,doorHeight-5,d+1,0,doorHeight-2,d+1,M.beam);
+  dot(2,6,d+2,M.brass);
+  if(main){
+    for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++){
+      if(hypot(i,j)>1.3 && hypot(i,j)<2.7) dot(i,j+8,d+2,M.needles);
+    }
+    box(-1,6,d+3,1,6,d+3,M.ribbon);
+    dot(0,7,d+3,M.red);
+  }
+  for(let k=0;k<3;k++) {
+    box(-4-k,-2,d+2*k+1,4+k,2-k,d+2*k+2,M.beam);
+    box(-4-k,2-k,d+2*k+1,4+k,2-k,d+2*k+2,M.rail);
+  }
+  box(-4,doorHeight,d+1,4,doorHeight,d+4,M.beam);
+  box(-4,doorHeight+1,d+1,4,doorHeight+1,d+4,M.powder);
+  bulb(0,doorHeight-1,d+3);
+  light(0,doorHeight-2,d+4,3.9,1.5,1.8);
+  // Snow is thickest on the ridge. Stepped bargeboards and projecting
+  // timbers let the dusk light pick out both slopes of the gable.
+  const over=d+(main?4:3), reach=w+(main?4:3);
+  for(let u=-reach;u<=reach;u++){
+    const h=roof(u);
+    box(u,h,-over,u,h+2,over,M.shingle);
+    box(u,h-1,-over,u,h,over,M.beam);
+    box(u,h+3,-over,u,h+5,over,M.powder);
+    for(const s of [-1,1]){
+      const end=s*over;
+      dot(u,h+1,end,M.cedar);
+      if(hash(u+23,x+end)>.66) dot(u,h+2,end,M.drift);
+      if(hash(u+54,z+end)>.85) box(u,h+2,end+s,u,h+4,end+s,M.drift);
+      if(main && s===1 && u%3===0) bulb(u,h-1,end+1);
+    }
+    for(let v=-over;v<=over;v++)
+      if(noise(u*.26+x,v*.29+z)>.70) dot(u,h+6,v,M.drift);
+  }
+  for(const s of [-1,1]){
+    const h=roof(reach), u=s*reach;
+    for(let v=-over;v<=over;v++){
+      if(hash(v,x+u)>.47) dot(u,h+2,v,M.drift);
+      if(hash(v+7,z+u)>.75) box(u+s,h+1-floor(hash(z+v,u)*3),v,u+s,h+3,v,M.frost);
+      if(main && v%4===0) bulb(u+s,h-1,v);
+    }
+    const post=s*(w-2);
+    box(post,e-2,-over-1,post+1,e-1,over+1,M.beam);
+  }
+  // Large, mortared stone chimney with a dark flue and a snow-capped rim.
+  const cx=main?9:-6, cz=main?-6:-3, top=ridge+(main?12:9), b=main?3:2;
+  for(let j=roof(cx)-4;j<top;j++){
+    for(let u=-b;u<=b;u+=2) for(let v=-b;v<=b;v+=2)
+      box(cx+u,j,cz+v,cx+min(b,u+1),j,cz+min(b,v+1),pick(rocks));
+  }
+  box(cx-b-1,top-1,cz-b-1,cx+b+1,top,cz+b+1,M.slate);
+  box(cx-b-1,top+1,cz-b-1,cx+b+1,top+1,cz+b+1,M.powder);
+  box(cx-b+1,top+1,cz-b+1,cx+b-1,top+1,cz+b-1,M.iron);
+  chimneys.push(xyz(cx,top+2,cz).map(t=>t*STEP));
+}
+homes.forEach(chalet);
+
+// Tiered conifers. Each tier has a broken, drooping skirt of needles under
+// a scalloped cap. The lower boughs hide most of the trunk but leave air gaps.
+const forest=[];
+function pine(x,z,height){
+  const y=acres.ground(x,z);
+  const size=height*.205*(.88+random()*.21);
+  const bark=height>=33?1:0;
+  const tierCount=clamp(round(height/7),3,8);
+  const phase=random()*6.28, dark=pick([M.pine,M.spruce,M.spruce]);
+  forest.push([x,z,size]);
+  acres.box(x-bark,y-3,z-bark,x+bark,y+height-3,z+bark,M.beam);
+  for(let t=0;t<tierCount;t++){
+    const f=t/tierCount, rad=max(1.3,size*(1-.86*f));
+    const core=round(y+height*(.33+.66*f)), reach=ceil(rad);
+    const offset=phase+t*.91;
+    for(let i=-reach;i<=reach;i++) for(let k=-reach;k<=reach;k++){
+      const a=Math.atan2(i,k);
+      const branch=sin(6*a+offset)*.14+.072*cos(3*a-offset);
+      const r=hypot(i,k), jitter=hash(x+i+t*27,z+k);
+      const ratio=r/(rad*(.886+branch)+jitter*.55);
+      if(ratio>1) continue;
+      const h=core-round(r*.76+jitter*.7);
+      const thick=max(1,round(height*.054*(1-.29*f)+jitter*.8));
+      const snow=max(1,floor(height*.048+1.5-ratio*.89+jitter*.75));
+      acres.box(x+i,h-thick,z+k,x+i,h,z+k,jitter<.32?M.needles:dark);
+      if(ratio<.87 || jitter>.33)
+        acres.box(x+i,h+1,z+k,x+i,h+snow,z+k,ratio>.74?M.pineSnow:M.powder);
+    }
+  }
+  acres.box(x,y+height-round(height*.17),z,x,y+height-2,z,dark);
+  acres.box(x,y+height-2,z,x,y+height,z,M.drift);
+}
+[
+  [-57,12,50],[-54,34,39],[-48,53,27],[-42,66,47],[-75,-5,58],
+  [-27,-34,40],[-18,-23,28],[-14,-8,23],[-22,-48,29],[-72,-38,45],
+  [13,-50,47],[28,-49,53],[41,-35,38],[48,-18,50],[57,1,59],
+  [64,24,44],[49,11,18],[71,-26,33],[40,29,15],[-6,-65,53],
+  [-7,-87,38],[-59,-67,38],[26,-91,42],[-85,28,40],[-85,78,41],
+  [-34,87,26],[74,63,30],[45,76,21],[93,4,34]
+].forEach(row=>pine(...row));
+for(let i=0;i<840;i++){
+  const x=round(random()*236-118), z=round(random()*236-118);
+  const r=hypot(x,z);
+  if(r<74 || max(abs(x),abs(z))<55 || (z>0 && abs(x*.905-z*.425)<40)) continue;
+  if(homes.some(h=>abs(h.x-x)<26 && abs(h.z-z)<26)) continue;
+  if(forest.some(([a,b,size])=>hypot(x-a,z-b)<size+5)) continue;
+  const viewCorridor=x<0 && z<0 && abs(x-z*.84)<31;
+  const limit=r>92?19:viewCorridor?25:44;
+  pine(x,z,round(12+random()*(limit-12)));
+}
+
+// Snow fences, square lanterns, split firewood and rocks along the bank.
+function fence(x,z,count,dx,dz){
+  const along=(a,y,b,len,h,width,id)=>acres.box(a,y,b,a+len-1,y+h-1,b+width-1,id);
+  for(let i=0;i<count;i++,x+=dx,z+=dz){
+    const y=acres.ground(x,z);
+    along(x,y-2,z,2,9,2,M.beam);
+    along(x,y+7,z,2,1,2,M.drift);
+    if(i===count-1) continue;
+    const h=round((y+acres.ground(x+dx,z+dz))/2);
+    for(const offset of [2,5]) along(x,h+offset,z,dx+1,1,dz+1,M.rail);
+    along(x,h+6,z,dx+1,1,dz+1,M.powder);
+  }
+}
+fence(12,24,5,0,8);
+fence(33,21,5,8,0);
+fence(-53,4,4,7,0);
+fence(-56,59,3,8,0);
+fence(7,-39,5,8,0);
+function lantern(x,z){
+  const y=acres.ground(x,z);
+  const post=(r,lo,hi,id)=>acres.box(x-r,y+lo,z-r,x+r,y+hi,z+r,id);
+  post(1,-2,1,M.slate); post(0,2,10,M.beam);
+  post(1,10,10,M.iron); post(1,11,13,M.honey);
+  for(const i of [-1,1]) for(const j of [-1,1]) acres.box(x+i,y+11,z+j,x+i,y+13,z+j,M.iron);
+  post(2,14,14,M.iron); post(1,15,15,M.drift); post(0,16,16,M.iron);
+  lamp(x,y+11.5,z,4.8,2.1,3.15);
+}
+for(const [x,z] of [[12,21],[13,58],[32,22],[-30,4],[-29,-38],[31,73],[14,-46]]) lantern(x,z);
+for(let i=0;i<5;i++) for(let j=0;j<3;j++){
+  if((i===0 || i===4) && j===2) continue;
+  const x=39, y=6+j*2, z=-13+i*2;
+  acres.box(x-1,y,z,x+3,y+1,z+1,M.heartwood);
+  acres.box(x+4,y,z,x+4,y+1,z+1,M.endGrain);
+  acres.box(x-1,y+2,z,x+4,y+2,z+1,M.powder);
+}
+for(let i=0;i<143;i++){
+  const x=round(random()*147-75),z=round(random()*120-49),y=acres.ground(x,z);
+  if(pondEdge(x,z)<1 || pathDistance(x,z)<6 || homes.some(h=>abs(h.x-x)<h.w+7 && abs(h.z-z)<h.d+7)) continue;
+  const s=1+floor(random()*2.4);
+  acres.box(x-s,y-3,z-s,x+s,y+s-2,z+s,pick(rocks));
+  acres.box(x-s,y+s-1,z-s,x+s,y+s-1,z+s,M.drift);
+  if(s>1) acres.box(x-s+1,y+s,z-s+1,x+s-1,y+s,z+s-1,M.drift);
+}
+
+// A compact contact map follows terrain height. Blurred occupancy supplies
+// short-range shade under walls, trees and banks without splitting any quads.
+function contactMap(grid){
+  const {width:n,half,heights}=grid;
+  const data=new Uint8Array(n*n*4), field=new Float32Array(n*n);
+  for(let z=-half;z<=half;z++) for(let x=-half;x<=half;x++){
+    const i=grid.column(x,z), h=heights[i];
+    let solid=0;
+    for(let k=0;k<12;k++)
+      if(grid.voxels[grid.index(x,h+k,z)]) solid+=1/(1+k*.27);
+    field[i]=min(1,solid*.35);
+    data[4*i+1]=h*5;
+    data[4*i+3]=255;
+  }
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++){
+    const p=j*n+i;
+    let shade=0, sum=0;
+    for(let z=max(0,j-4);z<=min(n-1,j+4);z++) for(let x=max(0,i-4);x<=min(n-1,i+4);x++){
+      const q=z*n+x, weight=1/(1+(x-i)**2+(z-j)**2);
+      shade+=weight*max(field[q],clamp((heights[q]-heights[p])*.29)); sum+=weight;
+    }
+    data[4*p]=round(255*clamp(shade/sum*1.7));
+  }
+  const tex=new THREE.DataTexture(data,n,n);
+  tex.magFilter=tex.minFilter=THREE.LinearFilter;
+  tex.needsUpdate=true;
+  return tex;
+}
+const contactTexture=contactMap(acres);
+const village=greedyMesh(acres,'Village'), ridges=greedyMesh(range,'Ridges');
+const faces=village.stats.faces+ridges.stats.faces, quads=village.stats.quads+ridges.stats.quads;
+const reduction=100*(1-quads/faces);
+const metrics={grids:[village.stats,ridges.stats],faces,quads,triangles:quads*2,reduction};
+for(const name of ['faces','quads','triangles']) byId(name).textContent=metrics[name].toLocaleString('en-US');
+byId('saving').textContent=reduction.toFixed(1)+'% fewer faces';
+byId('gain').style.width=reduction+'%';
+
+// Bake short-range window and lantern spill in a bilinearly filtered slice
+// atlas. Interpolating the two closest layers also smooths across Y.
+function makeLightAtlas(){
+  const n=128, layers=32, stride=n*8;
+  const grid=new Float32Array(n*n*layers);
+  for(const {x,y,z,radius:r,strength} of lights){
+    for(let j=0;j<layers;j++){
+      const dy=j*2-y;
+      if(abs(dy)>=r) continue;
+      const offset=(j%8)*n+floor(j/8)*n*stride;
+      for(let b=max(0,floor((z-r)/2)+64);b<=min(127,ceil((z+r)/2)+64);b++)
+        for(let a=max(0,floor((x-r)/2)+64);a<=min(127,ceil((x+r)/2)+64);a++){
+          const dd=((a-64)*2-x)**2+((b-64)*2-z)**2+dy*dy;
+          const falloff=max(0,1-dd/(r*r));
+          grid[offset+b*stride+a]+=strength*falloff**3;
+        }
+    }
+  }
+  const data=new Uint8Array(grid.length*4);
+  for(let i=0;i<grid.length;i++) data[i*4]=min(255,round(100*grid[i]));
+  const map=new THREE.DataTexture(data,stride,4*n);
+  map.magFilter=map.minFilter=THREE.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+const paletteUniforms=names=>Object.fromEntries(names.split(' ').map(name=>['c_'+name,{value:colors[name]}]));
+const declarations=table=>Object.keys(table).map(name=>'uniform vec3 '+name+';').join('\n');
+const terrainPalette=paletteUniforms('contact firelight iceLight frost haze alpenglow rose');
+const reflected={value:0};
+const viewport={value:new THREE.Vector2()};
+const sunlight={value:new THREE.Vector3(-sin(sunAzimuth)*cos(sunElevation),sin(sunElevation),-cos(sunAzimuth)*cos(sunElevation))};
+const maps={lighting:{value:makeLightAtlas()},occ:{value:contactTexture},mirrored:{value:reflection.texture},reflected,viewport,sunlight};
+const noiseGLSL=`
+  float random2(vec2 p){
+    vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+  }
+  float valueNoise(vec2 p){
+    vec2 t=fract(p), i=floor(p);
+    t=t*t*(3.-2.*t);
+    return mix(mix(random2(i),random2(i+vec2(1.,0.)),t.x),
+               mix(random2(i+vec2(0.,1.)),random2(i+1.),t.x),t.y);
+  }
+`;
+function worldMaterial(distant){
+  const material=new THREE.MeshLambertMaterial({vertexColors:true,color:colors.powder,emissive:colors.contact,emissiveIntensity:0});
+  material.customProgramCacheKey=()=>distant?'distant':'near';
+  material.onBeforeCompile=program=>{
+    Object.assign(program.uniforms,terrainPalette,maps);
+    program.vertexShader=`
+      attribute float kind;
+      varying float surface;
+      varying vec3 point;
+    `+program.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      surface=kind;
+      point=position;
+    `);
+    program.fragmentShader=`
+      varying float surface;
+      varying vec3 point;
+      uniform float reflected;
+      uniform vec3 sunlight;
+      uniform vec2 viewport;
+      uniform sampler2D lighting, occ, mirrored;
+      ${declarations(terrainPalette)}
+      ${noiseGLSL}
+      float lightSlice(vec2 uv,float layer){
+        vec2 tile=vec2(mod(layer,8.),floor(layer/8.));
+        return texture2D(lighting,(tile+uv)/vec2(8.,4.)).r*2.55;
+      }
+      float warmth(vec3 pos){
+        vec2 uv=clamp((pos.xz*2.5+64.5)/128.,.004,.996);
+        float h=clamp(pos.y*2.5,0.,30.99);
+        return mix(lightSlice(uv,floor(h)),lightSlice(uv,floor(h)+1.),fract(h));
+      }
+      vec3 frozenLake(vec3 base,vec3 viewDir){
+        vec2 uv=gl_FragCoord.xy/viewport;
+        uv.y=1.-uv.y;
+        // Small horizontal striations and sparse flecks in the ice.
+        vec2 grain=point.xz*vec2(1.75,9.);
+        grain.y+=point.x*4.2;
+        float vein=valueNoise(floor(grain*1.15)*.71);
+        float line=random2(floor(grain*vec2(.55,1.6)));
+        uv+=vec2(.004*(vein-.5),.012*(line-.5)+.006*(vein-.5));
+        vec3 image=texture2D(mirrored,uv).rgb;
+        float glint=smoothstep(.87,.98,vein)*.14+step(.982,line)*.20;
+        float facing=clamp(1.-abs(viewDir.y),.0,1.);
+        float crystal=step(.955,random2(floor(point.xz*4.5)));
+        vec3 lake=mix(base*.74,c_iceLight,.085+.055*vein);
+        lake=mix(lake,image,.24+.53*facing*facing);
+        return lake+c_frost*(glint+crystal*.023)+image*max(0.,image.r-image.b)*.64;
+      }
+    `+program.fragmentShader
+      .replace('#include <color_fragment>',`
+        if(reflected>.5 && point.y<.003) discard;
+        diffuseColor.rgb=vColor.rgb;
+      `)
+      .replace('#include <opaque_fragment>',`
+        vec3 delta=point-cameraPosition;
+        float dist=length(delta);
+        vec3 ray=delta/dist;
+        float west=pow(max(0.,dot(ray,sunlight)),9.);
+        vec3 haze=mix(c_haze,c_alpenglow,west*.62);
+        ${distant?`
+          float mist=smoothstep(25.,157.,dist);
+          outgoingLight=mix(outgoingLight,haze,.19+.62*mist);
+          outgoingLight+=c_rose*west*mist*.125;
+        `:`
+          vec2 ao=texture2D(occ,point.xz/51.+.5).rg;
+          float contact=ao.x*(1.-smoothstep(.08,1.5,point.y-ao.y*10.2));
+          outgoingLight=mix(outgoingLight,c_contact*.63,contact*.70);
+          outgoingLight+=reflectedLight.directDiffuse*c_rose*.36;
+          float spill=warmth(point);
+          outgoingLight+=spill*c_firelight*(.088+.84*diffuseColor.rgb);
+          if(surface>0.) outgoingLight=diffuseColor.rgb*surface;
+          if(surface<0.) outgoingLight=frozenLake(diffuseColor.rgb,ray);
+          float fog=smoothstep(13.,64.,dist);
+          outgoingLight=mix(outgoingLight,haze,fog*.50);
+        `}
+        #include <opaque_fragment>
+      `);
+  };
+  return material;
+}
+const hamlet=new THREE.Mesh(village.geo,worldMaterial(false));
+const horizon=new THREE.Mesh(ridges.geo,worldMaterial(true));
+hamlet.castShadow=hamlet.receiveShadow=true;
+scene.add(horizon,hamlet);
+
+// Dusk skydome. The sun, cloud terraces and stars are all directional, so
+// their bearings stay fixed while the viewer orbits the pond.
+const time={value:0};
+const skyPalette=paletteUniforms('night iris lilac rose peach apricot sun cirrus cloudShade starlight');
+const sky=new THREE.Mesh(new THREE.SphereGeometry(232,48,24),new THREE.ShaderMaterial({
+  side:THREE.BackSide, depthWrite:false, depthTest:false,
+  uniforms:{...skyPalette,sunlight,time},
+  vertexShader:`
+    varying vec3 direction;
+    void main(){
+      direction=position;
+      gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+    }`,
+  fragmentShader:`
+    uniform vec3 sunlight;
+    uniform float time;
+    varying vec3 direction;
+    ${declarations(skyPalette)}
+    ${noiseGLSL}
+    float stars(vec2 p){
+      float seed=random2(floor(p));
+      vec2 q=fract(p)-.5+(vec2(random2(floor(p)+8.3),random2(floor(p)-8.3))-.5)*.5;
+      q=abs(q);
+      float r=length(q);
+      float bright=step(.995,seed);
+      float core=1.-smoothstep(.012,.083+bright*.035,r);
+      float rays=(1.-smoothstep(.0,.32,max(q.x,q.y)))*(1.-smoothstep(.0,.038,min(q.x,q.y)));
+      return step(.945,seed)*(.5+.25*sin(time*1.2+seed*88.))*(core+bright*rays);
+    }
+    void main(){
+      vec3 dir=normalize(direction);
+      float h=dir.y;
+      float glow=length(dir-sunlight);
+      float west=exp(-2.8*glow);
+      vec3 sky=mix(c_peach,c_rose,smoothstep(.005,.074,h));
+      sky=mix(sky,c_lilac,smoothstep(.048,.135,h));
+      sky=mix(sky,c_iris,smoothstep(.095,.199,h));
+      sky=mix(sky,c_night,smoothstep(.14,.285,h));
+      sky=mix(sky,c_apricot,.64*west*(1.-smoothstep(.038,.174,h)));
+      // Snap the contour to little shelves to echo the silhouette of the peaks.
+      vec2 uv=vec2(atan(dir.x,-dir.z),asin(clamp(dir.y,-1.,1.)));
+      vec2 blocks=floor(uv*vec2(174.,342.))/vec2(174.,342.);
+      float bank=valueNoise(blocks*vec2(6.,98.))* .69+
+                 valueNoise(blocks*vec2(26.,203.))*.31;
+      float strip=step(.625,bank)*smoothstep(.028,.11,h)*(1.-smoothstep(.13,.22,h));
+      vec3 cloud=mix(c_cirrus,c_cloudShade,smoothstep(.078,.171,h));
+      sky=mix(sky,cloud,strip*(.28+.34*step(.71,bank)));
+      sky+=c_starlight*stars(uv*61.)*smoothstep(.088,.197,h);
+      sky+=c_apricot*.50*exp(-glow*10.);
+      sky+=c_peach*.46*exp(-glow*20.);
+      float disc=1.-smoothstep(.036,.0374,glow);
+      sky=mix(sky,c_sun*2.95,disc);
+      gl_FragColor=vec4(sky,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+}));
+sky.frustumCulled=false;
+sky.renderOrder=-100;
+scene.add(sky);
+
+// Additive light halos are camera-facing quads anchored just outside the glass.
+const glowGeometry=new THREE.InstancedBufferGeometry();
+const baseQuad=new THREE.PlaneGeometry(1,1);
+glowGeometry.index=baseQuad.index;
+glowGeometry.setAttribute('position',baseQuad.getAttribute('position'));
+glowGeometry.setAttribute('glow',new THREE.InstancedBufferAttribute(new Float32Array(glows.flat()),4));
+glowGeometry.instanceCount=glows.length;
+const halos=new THREE.Mesh(glowGeometry,new THREE.ShaderMaterial({
+  uniforms:{tint:{value:colors.halo}},
+  transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
+  vertexShader:`
+    attribute vec4 glow;
+    varying vec2 p;
+    void main(){
+      vec4 center=modelViewMatrix*vec4(glow.xyz,1.);
+      center.xy+=position.xy*glow.w;
+      p=position.xy*2.;
+      gl_Position=projectionMatrix*center;
+    }`,
+  fragmentShader:`
+    varying vec2 p;
+    uniform vec3 tint;
+    void main(){
+      float light=pow(max(0.,1.-length(p)),3.);
+      gl_FragColor=vec4(tint,.51*light);
+      #include <colorspace_fragment>
+    }`
+}));
+halos.frustumCulled=false;
+halos.renderOrder=2;
+scene.add(halos);
+
+// Softly rising, wind-blown cubes over the stone chimneys.
+const smokeGeometry=new THREE.BoxGeometry(1,1,1);
+const smokeMaterial=new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, uniforms:{ash:{value:colors.smoke},lit:{value:colors.steam},time},
+  vertexShader:`
+    attribute vec4 source;
+    attribute float offset;
+    uniform float time;
+    varying float age;
+    varying float light;
+    void main(){
+      age=fract(time*.139+offset);
+      float speed=age*age;
+      vec3 center=source.xyz+source.w*vec3(2.65*speed+.27*sin(offset*48.)*age,
+                        5.25*age,.46*sin(offset*19.)*age);
+      light=normal.y*.32+normal.z*.12+offset*.4;
+      float size=source.w*(.43+.94*age)*(.80+.26*sin(offset*517.));
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(center+position*size,1.);
+    }`,
+  fragmentShader:`
+    uniform vec3 lit,ash;
+    varying float light;
+    varying float age;
+    void main(){
+      gl_FragColor=vec4(mix(ash,lit,.4+light),(.45-.45*age)*smoothstep(.0,.06,age));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+const sources=[],delay=[];
+chimneys.forEach((p,i)=>{
+  for(let k=0;k<12;k++){
+    sources.push(...p,i===0?1:.70);
+    delay.push((k+.07*random())/12);
+  }
+});
+const vapor=new THREE.InstancedBufferGeometry();
+vapor.index=smokeGeometry.index;
+for(const name of ['position','normal']) vapor.setAttribute(name,smokeGeometry.getAttribute(name));
+vapor.setAttribute('source',new THREE.InstancedBufferAttribute(new Float32Array(sources),4));
+vapor.setAttribute('offset',new THREE.InstancedBufferAttribute(new Float32Array(delay),1));
+vapor.instanceCount=delay.length;
+const smoke=new THREE.Mesh(vapor,smokeMaterial);
+smoke.frustumCulled=false;
+scene.add(smoke);
+
+// Sparse square flakes drift through the lamplight.
+const snowGeo=new THREE.BufferGeometry(), flakes=[];
+for(let i=0;i<2700;i++) flakes.push((random()-.5)*57,random()*19,(random()-.5)*57);
+snowGeo.setAttribute('position',new THREE.Float32BufferAttribute(flakes,3));
+const snow=new THREE.Points(snowGeo,new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms:{time,viewport,tint:{value:colors.frost}},
+  vertexShader:`
+    uniform float time;
+    uniform vec2 viewport;
+    varying float alpha;
+    void main(){
+      vec3 p=position;
+      float k=fract(sin(p.z*8.01+p.x*6.2)*125.34);
+      p.y=mod(position.y-time*(.24+.44*k),19.);
+      p.x+=sin(time*.33+k*12.)*.32+sin(time*.18+p.y*.51)*.66;
+      p.z+=cos(time*.53+k*5.)*.27;
+      vec4 mv=modelViewMatrix*vec4(p,1.);
+      gl_Position=projectionMatrix*mv;
+      gl_PointSize=clamp((.019+.036*k)*viewport.y/max(1.,-mv.z),1.,5.);
+      alpha=(.30+.55*k)*smoothstep(1.,6.,-mv.z)*(1.-smoothstep(22.,48.,-mv.z));
+    }`,
+  fragmentShader:`
+    uniform vec3 tint;
+    varying float alpha;
+    void main(){
+      gl_FragColor=vec4(tint,alpha);
+      #include <colorspace_fragment>
+    }`
+}));
+snow.frustumCulled=false;
+snow.renderOrder=3;
+scene.add(snow);
+
+// Camera and input. A manual gesture takes over until Auto orbit is resumed.
+const orbitButton=byId('orbit'), options=byId('data'), screenButton=byId('screen');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const initialAngle=.44;
+let auto=true, azimuth=initialAngle, altitude=0, zoom=1;
+let targetAngle=azimuth, targetAlt=altitude, targetZoom=zoom;
+let aspect, baseField, basePitch, portrait, runTime=0;
+function setAuto(next){
+  auto=next; runTime=0;
+  orbitButton.setAttribute('aria-pressed',String(auto));
+  orbitButton.title=auto?'Pause auto orbit':'Resume auto orbit';
+}
+setAuto(!reduced.matches);
+reduced.addEventListener('change',()=>setAuto(!reduced.matches));
+orbitButton.addEventListener('click',()=>setAuto(!auto));
+function resetView(){
+  targetAngle=initialAngle+round((azimuth-initialAngle)/(PI*2))*PI*2;
+  targetAlt=0; targetZoom=1;
+  runTime=0;
+}
+byId('home').addEventListener('click',resetView);
+if(!document.fullscreenEnabled) screenButton.style.display='none';
+screenButton.addEventListener('click',async()=>{
+  try{
+    if(document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {screenButton.style.display='none'}
+});
+document.addEventListener('fullscreenchange',()=>{
+  screenButton.title=document.fullscreenElement?'Exit fullscreen':'Enter fullscreen';
+  screenButton.setAttribute('aria-label',screenButton.title);
+});
+document.addEventListener('pointerdown',e=>{if(!options.contains(e.target)) options.open=false});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape') options.open=false;
+  if(event.ctrlKey || event.altKey || event.metaKey || options.open) return;
+  switch(event.key){
+    case 'Home':resetView();break;
+    case 'ArrowRight':move(-.11,0);break;
+    case 'ArrowLeft':move(.11,0);break;
+    case 'ArrowUp':move(0,.08);break;
+    case 'ArrowDown':move(0,-.08);break;
+    case '+':case '=':dolly(.90);break;
+    case '-':dolly(1.11);break;
+    case ' ':if(event.target===canvas||event.target===document.body) setAuto(!auto); else return;break;
+    default:return;
+  }
+  event.preventDefault();
+});
+function move(a,b){
+  if(auto) setAuto(false);
+  targetAngle+=a;
+  targetAlt=clamp(targetAlt+b,.075-basePitch,1.35-basePitch);
+}
+function dolly(factor){
+  if(auto) setAuto(false);
+  targetZoom=clamp(targetZoom*factor,.44,1.45);
+}
+const pointers=new Map();
+function span(){
+  const [a,b]=pointers.values();
+  return hypot(a.x-b.x,a.y-b.y);
+}
+canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0) return;
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+});
+canvas.addEventListener('pointermove',e=>{
+  const p=pointers.get(e.pointerId);
+  if(!p) return;
+  const gap=pointers.size===2?span():0;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  p.x=e.clientX;p.y=e.clientY;
+  if(gap>0) dolly(gap/max(span(),1));
+  else if(pointers.size===1 && (dx||dy)) move(-dx*4.2/innerWidth,dy*2.3/innerHeight);
+});
+for(const event of ['pointercancel','lostpointercapture','pointerup'])
+  canvas.addEventListener(event,e=>pointers.delete(e.pointerId));
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const speed=e.deltaMode===1 ? .028 : e.deltaMode===2 ? .32 : .0012;
+  dolly(Math.exp(clamp(e.deltaY*speed,-.32,.32)));
+},{passive:false});
+
+function resize(){
+  const w=innerWidth,h=max(1,innerHeight);
+  aspect=w/h;
+  portrait=1-ramp(.44,1.40,aspect);
+  baseField=39+27*portrait;
+  basePitch=.14+portrait*.10;
+  renderer.setPixelRatio(min(devicePixelRatio,2,sqrt(3000000/(w*h))));
+  renderer.setSize(w,h,false);
+  renderer.getDrawingBufferSize(viewport.value);
+  reflection.setSize(ceil(viewport.value.x*.49),ceil(viewport.value.y*.49));
+}
+resize();
+window.addEventListener('resize',resize);
+const focus=new THREE.Vector3();
+function updateView(dt){
+  if(auto && !pointers.size){
+    runTime+=dt;
+    targetAngle+=.0105*dt*ramp(0,3,runTime);
+    // Climb above the taller stands on the back of the orbit. The nearest
+    // stretch, facing the sunset across the pond, stays low and level.
+    const lift=.39*ramp(.20,.99,2*abs(sin((targetAngle-initialAngle)*.5)));
+    targetAlt=mix(targetAlt,lift,1-Math.exp(-dt*.66));
+  }
+  const damp=1-Math.exp(-dt*(pointers.size?22:8));
+  azimuth=mix(azimuth,targetAngle,damp);
+  altitude=mix(altitude,targetAlt,damp);
+  zoom=mix(zoom,targetZoom,damp);
+  const tight=clamp((1-zoom)*1.72);
+  const pitch=clamp(basePitch+altitude,.075,1.35);
+  const dist=26*clamp(zoom**.30,.84,1.14), horizontal=dist*cos(pitch);
+  const centre=mix(.55*portrait,1,tight);
+  focus.set(3.6*centre,4.56-.66*portrait+.36*tight,-1.6*centre);
+  camera.aspect=aspect;
+  camera.fov=2*Math.atan(Math.tan(baseField*PI/360)*zoom**.7)*180/PI;
+  camera.position.set(horizontal*sin(azimuth),dist*sin(pitch),horizontal*cos(azimuth)).add(focus);
+  camera.lookAt(focus);
+  camera.updateProjectionMatrix();
+  // Reflection across y=0 flips screen Y. Drop submerged fragments and
+  // disconnect the mirror sampler while drawing into its own target.
+  mirrorCamera.copy(camera);
+  mirrorCamera.position.y*=-1;
+  mirrorCamera.lookAt(focus.x,-focus.y,focus.z);
+}
+function render(){
+  reflected.value=1;
+  maps.mirrored.value=null;
+  snow.visible=false;
+  renderer.setRenderTarget(reflection);
+  renderer.render(scene,mirrorCamera);
+  // The shadow casters are static. The same shadow map serves both views.
+  renderer.shadowMap.autoUpdate=false;
+  reflected.value=0;
+  maps.mirrored.value=reflection.texture;
+  snow.visible=true;
+  renderer.setRenderTarget(null);
+  renderer.render(scene,camera);
+}
+let previous=performance.now();
+function tick(now){
+  const dt=clamp((now-previous)*.001,0,.1);
+  previous=now;
+  if(!reduced.matches || auto) time.value+=dt;
+  updateView(dt);
+  render();
+  requestAnimationFrame(tick);
+}
+updateView(0);
+render();
+byId('message').hidden=true;
+console.info('Frostvale rendered',JSON.stringify(metrics));
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
