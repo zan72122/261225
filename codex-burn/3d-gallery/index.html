@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3Dギャラリー</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #171310; color: #f0e6da; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif; }
+  body { min-height: 100vh; padding: 20px 18px 40px; }
+  header { max-width: 1100px; margin: 0 auto 8px; }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: .04em; color: #ffd9a0; }
+  header p { font-size: 12.5px; color: #b8a893; margin-top: 4px; }
+  section { max-width: 1100px; margin: 26px auto 0; }
+  h2 { font-size: 15px; color: #e8b06a; border-bottom: 1px solid #3a2f24; padding-bottom: 6px; margin-bottom: 12px; letter-spacing: .05em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: #241c16; border: 1px solid #3a2f24; border-radius: 12px; padding: 14px 15px 12px; transition: border-color .15s, transform .15s; }
+  a.card:active, a.card:hover { border-color: #e8b06a; transform: translateY(-1px); }
+  .name { font-size: 15.5px; font-weight: 700; line-height: 1.35; }
+  .desc { font-size: 12px; color: #b8a893; margin-top: 5px; line-height: 1.5; min-height: 2.9em; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-top: 9px; background: #4a2c1e; color: #ffb08a; border: 1px solid #6e4230; }
+  .badge.none { background: #2c2c2c; color: #c9c9c9; border-color: #4a4a4a; }
+  .badge.soon { background: #233448; color: #a8c8f0; border-color: #38506e; }
+  .open { float: right; font-size: 11px; color: #e8b06a; margin-top: 11px; }
+  footer { max-width: 1100px; margin: 34px auto 0; font-size: 11.5px; color: #8a7a66; line-height: 1.7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>3Dギャラリー</h1>
+  <p>作った3Dをまとめて開ける場所。判定は敵対的レビューの結果です。</p>
+</header>
+
+<section>
+  <h2>ゲームビルド</h2>
+  <div class="grid">
+    <a class="card" href="b4-harbour/">
+      <div class="name">B4 雪明かりの港町</div>
+      <div class="desc">お姫様が滑走する港町のゲーム。灯り・扉・鐘の仕掛け入り</div>
+      <span class="badge">差し戻し S1×4</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="b1-game/">
+      <div class="name">B1 海底宮殿</div>
+      <div class="desc">海底の宮殿を舞台にしたゲームビルド</div>
+      <span class="badge none">未検証</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="b2-game/">
+      <div class="name">B2 海底とサンゴ</div>
+      <div class="desc">サンゴの海を舞台にしたゲームビルド</div>
+      <span class="badge none">未検証</span><span class="open">開く ›</span>
+    </a>
+  </div>
+</section>
+
+<section>
+  <h2>Astra 小物実験</h2>
+  <div class="grid">
+    <a class="card" href="instrument-lab-v2/">
+      <div class="name">楽器ラボ v2</div>
+      <div class="desc">実験器具と楽器の小物シーン（改訂版）</div>
+      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="guitar/">
+      <div class="name">ギター</div>
+      <div class="desc">ギター単体の3D造形実験</div>
+      <span class="badge">差し戻し S1×9</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="lamp-v2/">
+      <div class="name">ランプ v2</div>
+      <div class="desc">折りたたみランプの造形実験（改訂版）</div>
+      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="lamp-v1/">
+      <div class="name">ランプ v1</div>
+      <div class="desc">折りたたみランプの造形実験（初版）</div>
+      <span class="badge">差し戻し S0×1・S1×7</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="vacuum-v2/">
+      <div class="name">掃除機 v2</div>
+      <div class="desc">掃除機の造形実験（改訂版）</div>
+      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="vacuum-v1/">
+      <div class="name">掃除機 v1</div>
+      <div class="desc">掃除機の造形実験（初版）</div>
+      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="flour-v2/">
+      <div class="name">粉と生地 v2</div>
+      <div class="desc">小麦粉の生地が裂ける造形実験（改訂版）</div>
+      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="flour-v1/">
+      <div class="name">粉と生地 v1</div>
+      <div class="desc">小麦粉の生地が裂ける造形実験（初版）</div>
+      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="trumpet-v2/">
+      <div class="name">トランペット v2</div>
+      <div class="desc">トランペットと手の造形実験（改訂版）</div>
+      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="trumpet-v1/">
+      <div class="name">トランペット v1</div>
+      <div class="desc">トランペットと手の造形実験（初版）</div>
+      <span class="badge">差し戻し S1×8</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="glass-v2/">
+      <div class="name">ガラス器 v2</div>
+      <div class="desc">脚付きガラス器の造形実験（改訂版）</div>
+      <span class="badge">差し戻し S0×1・S1×4</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="glass-v1/">
+      <div class="name">ガラス器 v1</div>
+      <div class="desc">脚付きガラス器の造形実験（初版）</div>
+      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="nijiiro-pool/">
+      <div class="name">にじいろプール</div>
+      <div class="desc">虹色のプールのシーン実験</div>
+      <span class="badge">差し戻し S0×1・S1×9</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="brush-bench/">
+      <div class="name">ブラシベンチ</div>
+      <div class="desc">描画方式の性能測定ベンチ</div>
+      <span class="badge">差し戻し S1×1</span><span class="open">開く ›</span>
+    </a>
+  </div>
+</section>
+
+<section>
+  <h2>遠景・手法実験</h2>
+  <div class="grid">
+    <a class="card" href="https://zan72122.github.io/261225/codex-burn/autumn-valley/">
+      <div class="name">Autumn Valley</div>
+      <div class="desc">遠景の三角形数を98.8%削減する手法実験（手法検証用。見た目はローポリ）</div>
+      <span class="badge">手法検証用</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="https://zan72122.github.io/261225/codex-burn/voxel-hut-village/">
+      <div class="name">雪の山小屋集落</div>
+      <div class="desc">ボクセル貪欲メッシュ化で作る夕暮れの集落</div>
+      <span class="badge soon">制作中</span><span class="open">開く ›</span>
+    </a>
+    <a class="card" href="https://zan72122.github.io/261225/codex-burn/splat-bamboo-grove/">
+      <div class="name">霧の竹林と石灯籠</div>
+      <div class="desc">ソフト粒子スプラットで霧を描く夜明けの竹林</div>
+      <span class="badge soon">制作中</span><span class="open">開く ›</span>
+    </a>
+  </div>
+</section>
+
+<footer>
+  判定はすべて敵対的レビュー（実装者と評価者を分けた検証）の結果で、「差し戻し」は直すべき点が残っているという意味です。各作品は単体で開けます。B1・B2 は読み込みに少し時間がかかります。
+</footer>
+</body>
+</html>
