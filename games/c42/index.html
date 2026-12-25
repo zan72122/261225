@@ -1,0 +1,3339 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title></title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    touch-action: none;
+    background: #17191c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    touch-action: none;
+    cursor: crosshair;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.65);
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1200;
+  const H = 800;
+  const WALL_H = 440;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  const canvas = document.getElementById('c');
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  let viewScale = 1;
+  let viewLeft = 0;
+  let viewTop = 0;
+
+  function resizeView() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    viewScale = Math.min(vw / W, vh / H);
+    const cw = Math.round(W * viewScale);
+    const ch = Math.round(H * viewScale);
+    canvas.style.width = cw + 'px';
+    canvas.style.height = ch + 'px';
+    const rect = canvas.getBoundingClientRect();
+    viewLeft = rect.left;
+    viewTop = rect.top;
+  }
+  window.addEventListener('resize', resizeView);
+  resizeView();
+
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const randInt = (a, b) => Math.floor(rand(a, b + 1));
+
+  // =========================================================
+  // 10 Distinct Per-Plate Sauce / Dirt Color Palettes
+  // =========================================================
+  const PALETTES = [
+    { // 1枚目 (index 0): カレーの黄
+      base: '#c99708',
+      mid: '#e8b614',
+      light: '#ffe35c',
+      chunk: '#966d02',
+      chunkHi: '#ffd236',
+      accent: '#fff4a8',
+      oil: 'rgba(232, 182, 20, 0.048)',
+      swirl: 'rgba(218, 168, 16, 0.18)'
+    },
+    { // 10枚目 (index 1): いちごクリームのピンク
+      base: '#d13d82',
+      mid: '#ed5fa1',
+      light: '#ffa3cc',
+      chunk: '#9e225c',
+      chunkHi: '#ff82bc',
+      accent: '#ffd9ea',
+      oil: 'rgba(237, 95, 161, 0.045)',
+      swirl: 'rgba(222, 78, 146, 0.17)'
+    },
+    { // 9枚目 (index 2): イカスミソースの黒
+      base: '#23272e',
+      mid: '#373d47',
+      light: '#687282',
+      chunk: '#12151a',
+      chunkHi: '#525b69',
+      accent: '#9aa5b5',
+      oil: 'rgba(40, 46, 56, 0.05)',
+      swirl: 'rgba(32, 37, 46, 0.20)'
+    },
+    { // 8枚目 (index 3): ソーダグレーズの青
+      base: '#1569ad',
+      mid: '#2488d6',
+      light: '#6ec2ff',
+      chunk: '#0c477a',
+      chunkHi: '#48a6f0',
+      accent: '#bae3ff',
+      oil: 'rgba(36, 136, 214, 0.045)',
+      swirl: 'rgba(26, 118, 194, 0.17)'
+    },
+    { // 7枚目 (index 4): ナポリタンのオレンジ
+      base: '#db5c12',
+      mid: '#f57825',
+      light: '#ffb06b',
+      chunk: '#a83f05',
+      chunkHi: '#ff934a',
+      accent: '#ffe0c2',
+      oil: 'rgba(245, 120, 37, 0.045)',
+      swirl: 'rgba(232, 106, 26, 0.17)'
+    },
+    { // 6枚目 (index 5): ブルーベリーソースの紫
+      base: '#61288f',
+      mid: '#7f3db3',
+      light: '#bc82eb',
+      chunk: '#431669',
+      chunkHi: '#9e59d4',
+      accent: '#e5c7ff',
+      oil: 'rgba(127, 61, 179, 0.045)',
+      swirl: 'rgba(110, 48, 160, 0.17)'
+    },
+    { // 5枚目 (index 6): ホワイトソースの白
+      base: '#d4c8b0',
+      mid: '#ebe3d1',
+      light: '#fffdf7',
+      chunk: '#b8aa8e',
+      chunkHi: '#ffffff',
+      accent: '#ffffff',
+      oil: 'rgba(212, 200, 172, 0.055)',
+      swirl: 'rgba(250, 246, 236, 0.25)'
+    },
+    { // 4枚目 (index 7): デミグラスの茶
+      base: '#5e2f14',
+      mid: '#7b401d',
+      light: '#aa6438',
+      chunk: '#431f0a',
+      chunkHi: '#94522a',
+      accent: '#d9a477',
+      oil: 'rgba(142, 76, 34, 0.045)',
+      swirl: 'rgba(118, 62, 28, 0.17)'
+    },
+    { // 3枚目 (index 8): ほうれん草の緑
+      base: '#23732b',
+      mid: '#34943e',
+      light: '#6fd177',
+      chunk: '#154f1b',
+      chunkHi: '#4fb559',
+      accent: '#aaf0b0',
+      oil: 'rgba(52, 148, 62, 0.045)',
+      swirl: 'rgba(40, 128, 49, 0.17)'
+    },
+    { // 2枚目 (index 9): ケチャップの赤
+      base: '#bd1e19',
+      mid: '#e03028',
+      light: '#ff7066',
+      chunk: '#8c110d',
+      chunkHi: '#f54d45',
+      accent: '#ffaba3',
+      oil: 'rgba(224, 48, 40, 0.045)',
+      swirl: 'rgba(208, 38, 32, 0.18)'
+    }
+  ];
+
+  // =========================================================
+  // Procedural Web Audio Engine
+  // =========================================================
+  const Sound = (() => {
+    let ac = null;
+    let master = null;
+    let noiseBuf = null;
+    let jetGain = null;
+    let jetFilter1 = null;
+    let jetFilter2 = null;
+    let lfoGain = null;
+    let started = false;
+    let lastPeelTime = 0;
+    let lastClinkTime = 0;
+    let lastSplashTime = 0;
+
+    function createNoiseBuffer(context) {
+      const len = context.sampleRate * 2;
+      const buf = context.createBuffer(1, len, context.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + white * 0.0990460;
+        b1 = 0.96300 * b1 + white * 0.2965164;
+        b2 = 0.57000 * b2 + white * 1.0526913;
+        data[i] = clamp((b0 + b1 + b2 + white * 0.45) * 0.22, -1, 1);
+      }
+      return buf;
+    }
+
+    function init() {
+      if (!ac) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        ac = new AudioCtx();
+        master = ac.createGain();
+        master.gain.value = 0.85;
+        master.connect(ac.destination);
+        noiseBuf = createNoiseBuffer(ac);
+
+        const src = ac.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+
+        jetFilter1 = ac.createBiquadFilter();
+        jetFilter1.type = 'bandpass';
+        jetFilter1.frequency.value = 1800;
+        jetFilter1.Q.value = 0.9;
+
+        jetFilter2 = ac.createBiquadFilter();
+        jetFilter2.type = 'highshelf';
+        jetFilter2.frequency.value = 3200;
+        jetFilter2.gain.value = 5;
+
+        jetGain = ac.createGain();
+        jetGain.gain.value = 0.0001;
+
+        const lfo = ac.createOscillator();
+        lfo.frequency.value = 11;
+        lfoGain = ac.createGain();
+        lfoGain.gain.value = 0;
+        lfo.connect(lfoGain);
+        lfoGain.connect(jetFilter1.frequency);
+
+        src.connect(jetFilter1);
+        jetFilter1.connect(jetFilter2);
+        jetFilter2.connect(jetGain);
+        jetGain.connect(master);
+
+        src.start();
+        lfo.start();
+        started = true;
+      }
+      if (ac && ac.state === 'suspended') {
+        ac.resume();
+      }
+    }
+
+    function updateJet(active, stage, waterLevel) {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+      if (!active) {
+        jetGain.gain.setTargetAtTime(0.0001, now, 0.04);
+        lfoGain.gain.setTargetAtTime(0, now, 0.04);
+        return;
+      }
+      const freqs = [2450, 1650, 1250, 1050];
+      const gains = [0.16, 0.23, 0.30, 0.35];
+      const qVals = [1.4, 0.95, 0.75, 0.65];
+      const f = freqs[stage - 1] - waterLevel * 240;
+      jetFilter1.frequency.setTargetAtTime(Math.max(500, f), now, 0.05);
+      jetFilter1.Q.setTargetAtTime(qVals[stage - 1], now, 0.05);
+      jetGain.gain.setTargetAtTime(gains[stage - 1], now, 0.035);
+      lfoGain.gain.setTargetAtTime(stage === 4 ? 230 : 0, now, 0.06);
+    }
+
+    function valveOpen() {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(3600, now);
+      bp.frequency.exponentialRampToValueAtTime(1300, now + 0.09);
+      bp.Q.value = 2.0;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(master);
+      src.start(now);
+      src.stop(now + 0.1);
+    }
+
+    function peelPop() {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+      if (now - lastPeelTime < 0.048) return;
+      lastPeelTime = now;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      const f0 = rand(360, 620);
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 2.1, now + 0.042);
+      g.gain.setValueAtTime(0.045, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    }
+
+    function sinkRattle(intensity) {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+      if (now - lastClinkTime < 0.075) return;
+      lastClinkTime = now;
+      const vol = clamp(intensity * 0.11, 0.03, 0.15);
+      const freqs = [960, 1580, 2480];
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = i === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freqs[i] * rand(0.97, 1.03), now);
+        g.gain.setValueAtTime(vol / (i + 1), now);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      }
+    }
+
+    function waterPlume(strength) {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+      if (now - lastSplashTime < 0.11) return;
+      lastSplashTime = now;
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuf;
+      const lp = ac.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.setValueAtTime(920, now);
+      lp.frequency.exponentialRampToValueAtTime(340, now + 0.22);
+      lp.Q.value = 1.1;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(clamp(strength * 0.22, 0.07, 0.24), now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+      src.connect(lp);
+      lp.connect(g);
+      g.connect(master);
+      src.start(now);
+      src.stop(now + 0.24);
+    }
+
+    // 主役の一拍: 「キラーン！」＋「ベシャァッ！」完全同時発火
+    function heroBeat() {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+
+      // 1) 「キラーン！」澄んだ陶器の輝き倍音チャイム
+      const bellNotes = [1760, 2637, 3520, 4698.6, 5274];
+      for (let i = 0; i < bellNotes.length; i++) {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(bellNotes[i], now);
+        osc.frequency.exponentialRampToValueAtTime(bellNotes[i] * 1.004, now + 0.55);
+        const peak = 0.15 / (1 + i * 0.42);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(peak, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.62 - i * 0.05);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now);
+        osc.stop(now + 0.65);
+      }
+
+      // 2) 「ベシャァッ！」重く湿った粘性着弾音（ピッチ降下衝撃音＋ローパスノイズ）
+      const thud = ac.createOscillator();
+      const thudG = ac.createGain();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(148, now);
+      thud.frequency.exponentialRampToValueAtTime(38, now + 0.17);
+      thudG.gain.setValueAtTime(0.45, now);
+      thudG.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      thud.connect(thudG);
+      thudG.connect(master);
+      thud.start(now);
+      thud.stop(now + 0.2);
+
+      const slap = ac.createBufferSource();
+      slap.buffer = noiseBuf;
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1450, now);
+      lp.frequency.exponentialRampToValueAtTime(240, now + 0.28);
+      lp.Q.value = 2.8;
+      const slapG = ac.createGain();
+      slapG.gain.setValueAtTime(0.55, now);
+      slapG.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      slap.connect(lp);
+      lp.connect(slapG);
+      slapG.connect(master);
+      slap.start(now);
+      slap.stop(now + 0.32);
+
+      const wetSpray = ac.createBufferSource();
+      wetSpray.buffer = noiseBuf;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2100, now);
+      bp.frequency.exponentialRampToValueAtTime(750, now + 0.16);
+      bp.Q.value = 1.4;
+      const wg = ac.createGain();
+      wg.gain.setValueAtTime(0.28, now);
+      wg.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      wetSpray.connect(bp);
+      bp.connect(wg);
+      wg.connect(master);
+      wetSpray.start(now);
+      wetSpray.stop(now + 0.18);
+    }
+
+    function stackClink(stackIndex) {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+      const base = 1380 + stackIndex * 42;
+      const partials = [base, base * 1.98, base * 2.92];
+      for (let i = 0; i < partials.length; i++) {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(partials[i], now);
+        g.gain.setValueAtTime(0.14 / (i + 1), now);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16 - i * 0.03);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+    }
+
+    function towerSparkleNote(step) {
+      if (!started || !ac) return;
+      const now = ac.currentTime;
+      const scale = [1046.5, 1174.7, 1318.5, 1568.0, 1760.0, 2093.0, 2349.3, 2637.0, 3136.0, 3520.0];
+      const freq = scale[step % scale.length];
+      const osc = ac.createOscillator();
+      const osc2 = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc2.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.setValueAtTime(freq * 2, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.12, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.45);
+      osc.connect(g);
+      osc2.connect(g);
+      g.connect(master);
+      osc.start(now);
+      osc2.start(now);
+      osc.stop(now + 0.46);
+      osc2.stop(now + 0.46);
+    }
+
+    return {
+      init,
+      updateJet,
+      valveOpen,
+      peelPop,
+      sinkRattle,
+      waterPlume,
+      heroBeat,
+      stackClink,
+      towerSparkleNote
+    };
+  })();
+
+  // =========================================================
+  // Pre-rendered Static Kitchen Architecture & Persistent Layers
+  // =========================================================
+  function makeOffscreen(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w * DPR;
+    c.height = h * DPR;
+    const x = c.getContext('2d');
+    x.scale(DPR, DPR);
+    return { canvas: c, ctx: x };
+  }
+
+  const wallTileLayer = makeOffscreen(W, WALL_H);
+  const wallOilLayer = makeOffscreen(W, WALL_H);
+  const wallDirtLayer = makeOffscreen(W, WALL_H);
+  const counterLayer = makeOffscreen(W, H);
+
+  function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r);
+    c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+  }
+
+  // 背後のタイル壁: 横20列 × 縦8行 (60px × 55px, 計160枚)
+  function buildTileWall() {
+    const c = wallTileLayer.ctx;
+    c.fillStyle = '#d3cec2';
+    c.fillRect(0, 0, W, WALL_H);
+
+    const cols = 20;
+    const rows = 8;
+    const tw = 60;
+    const th = 55;
+
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const x = col * tw;
+        const y = r * th;
+        const v = ((col * 17 + r * 31) % 7) - 3;
+        const baseR = 250 + Math.min(4, v);
+        const baseG = 247 + Math.min(4, v);
+        const baseB = 239 + Math.min(4, v);
+
+        const g = c.createLinearGradient(x, y, x + tw, y + th);
+        g.addColorStop(0, `rgb(${baseR},${baseG},${baseB})`);
+        g.addColorStop(0.55, `rgb(${baseR - 4},${baseG - 4},${baseB - 5})`);
+        g.addColorStop(1, `rgb(${baseR - 9},${baseG - 9},${baseB - 11})`);
+
+        c.fillStyle = g;
+        c.fillRect(x + 1.5, y + 1.5, tw - 3, th - 3);
+
+        // Bevel & glossy sheen
+        c.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        c.fillRect(x + 1.5, y + 1.5, tw - 3, 2);
+        c.fillRect(x + 1.5, y + 1.5, 2, th - 3);
+
+        c.fillStyle = 'rgba(185, 178, 164, 0.42)';
+        c.fillRect(x + 1.5, y + th - 3.5, tw - 3, 2);
+        c.fillRect(x + tw - 3.5, y + 1.5, 2, th - 3);
+
+        // Soft glossy corner reflection
+        const sheen = c.createLinearGradient(x + 4, y + 4, x + tw * 0.65, y + th * 0.65);
+        sheen.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+        sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        c.fillStyle = sheen;
+        c.fillRect(x + 4, y + 4, tw * 0.55, th * 0.45);
+      }
+    }
+
+    // Subtle top & backsplash ambient shading
+    const topAO = c.createLinearGradient(0, 0, 0, 48);
+    topAO.addColorStop(0, 'rgba(120, 115, 105, 0.16)');
+    topAO.addColorStop(1, 'rgba(120, 115, 105, 0)');
+    c.fillStyle = topAO;
+    c.fillRect(0, 0, W, 48);
+
+    const botAO = c.createLinearGradient(0, WALL_H - 26, 0, WALL_H);
+    botAO.addColorStop(0, 'rgba(90, 88, 82, 0)');
+    botAO.addColorStop(1, 'rgba(90, 88, 82, 0.24)');
+    c.fillStyle = botAO;
+    c.fillRect(0, WALL_H - 26, W, 26);
+  }
+
+  // ステンレス流し台 (Y: 440〜800)、待機スペース、中央シンク槽、水切り天板
+  function buildStainlessCounter() {
+    const c = counterLayer.ctx;
+    c.clearRect(0, 0, W, H);
+
+    // Counter main deck (Y: 440 ~ 800)
+    const deckG = c.createLinearGradient(0, 440, 0, 800);
+    deckG.addColorStop(0, '#dfe5ea');
+    deckG.addColorStop(0.035, '#bcc5cd');
+    deckG.addColorStop(0.06, '#d6dde3');
+    deckG.addColorStop(0.55, '#c2cbd3');
+    deckG.addColorStop(0.94, '#b0bac3');
+    deckG.addColorStop(0.97, '#e4eaf0');
+    deckG.addColorStop(1, '#7f8992');
+    c.fillStyle = deckG;
+    c.fillRect(0, 440, W, 360);
+
+    // Brushed steel horizontal grain
+    c.save();
+    for (let y = 444; y < 796; y += 2) {
+      c.fillStyle = (y % 4 === 0) ? 'rgba(255,255,255,0.09)' : 'rgba(60,70,80,0.05)';
+      c.fillRect(0, y, W, 1);
+    }
+    c.restore();
+
+    // Backsplash lip at Y: 440~454
+    const lipG = c.createLinearGradient(0, 440, 0, 455);
+    lipG.addColorStop(0, '#f4f8fb');
+    lipG.addColorStop(0.35, '#cdd5dc');
+    lipG.addColorStop(0.85, '#98a3ad');
+    lipG.addColorStop(1, '#eef3f7');
+    c.fillStyle = lipG;
+    c.fillRect(0, 440, W, 15);
+
+    // Left Unwashed Waiting Pad (X: 40 ~ 220)
+    roundRectPath(c, 32, 488, 196, 244, 18);
+    const padG = c.createLinearGradient(32, 488, 228, 732);
+    padG.addColorStop(0, 'rgba(130, 140, 150, 0.25)');
+    padG.addColorStop(1, 'rgba(95, 105, 114, 0.35)');
+    c.fillStyle = padG;
+    c.fill();
+    c.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    // Right Clean Stack Drainboard Grooves (X: 860 ~ 1160)
+    roundRectPath(c, 854, 482, 314, 260, 20);
+    const rightG = c.createLinearGradient(854, 482, 1168, 742);
+    rightG.addColorStop(0, 'rgba(236, 242, 247, 0.45)');
+    rightG.addColorStop(1, 'rgba(155, 166, 176, 0.32)');
+    c.fillStyle = rightG;
+    c.fill();
+    c.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    for (let i = 0; i < 7; i++) {
+      const gy = 508 + i * 33;
+      const groove = c.createLinearGradient(0, gy - 5, 0, gy + 6);
+      groove.addColorStop(0, '#9aa5af');
+      groove.addColorStop(0.45, '#b8c2cb');
+      groove.addColorStop(1, '#edf2f7');
+      c.fillStyle = groove;
+      roundRectPath(c, 868, gy - 4, 282, 9, 4.5);
+      c.fill();
+    }
+
+    // Center Sink Basin Outer Rim (X: 250 ~ 830, Y: 470 ~ 750, 580x280)
+    roundRectPath(c, 244, 464, 592, 292, 34);
+    const outerRimG = c.createLinearGradient(244, 464, 244, 756);
+    outerRimG.addColorStop(0, '#95a0aa');
+    outerRimG.addColorStop(0.5, '#eef3f7');
+    outerRimG.addColorStop(1, '#ffffff');
+    c.fillStyle = outerRimG;
+    c.fill();
+
+    // Inner Basin Cavity (X: 250 ~ 830, Y: 470 ~ 750)
+    c.save();
+    roundRectPath(c, 250, 470, 580, 280, 28);
+    c.clip();
+
+    // Basin walls background
+    const wallG = c.createLinearGradient(250, 470, 250, 750);
+    wallG.addColorStop(0, '#727c86');
+    wallG.addColorStop(0.22, '#96a1ab');
+    wallG.addColorStop(0.85, '#abb5be');
+    wallG.addColorStop(1, '#6f7983');
+    c.fillStyle = wallG;
+    c.fillRect(250, 470, 580, 280);
+
+    // Side wall shading
+    const leftWallG = c.createLinearGradient(250, 0, 292, 0);
+    leftWallG.addColorStop(0, 'rgba(55, 62, 70, 0.55)');
+    leftWallG.addColorStop(1, 'rgba(55, 62, 70, 0)');
+    c.fillStyle = leftWallG;
+    c.fillRect(250, 470, 42, 280);
+
+    const rightWallG = c.createLinearGradient(788, 0, 830, 0);
+    rightWallG.addColorStop(0, 'rgba(55, 62, 70, 0)');
+    rightWallG.addColorStop(1, 'rgba(55, 62, 70, 0.55)');
+    c.fillStyle = rightWallG;
+    c.fillRect(788, 470, 42, 280);
+
+    // Sink Basin Floor (X: 284 ~ 796, Y: 526 ~ 734)
+    roundRectPath(c, 284, 526, 512, 208, 22);
+    const floorG = c.createRadialGradient(540, 600, 30, 540, 620, 310);
+    floorG.addColorStop(0, '#9aa5af');
+    floorG.addColorStop(0.55, '#adb8c2');
+    floorG.addColorStop(1, '#8c97a1');
+    c.fillStyle = floorG;
+    c.fill();
+    c.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    // Subtle drainage crease lines toward drain center (540, 574)
+    c.strokeStyle = 'rgba(110, 120, 130, 0.35)';
+    c.lineWidth = 1.2;
+    const corners = [[294, 536], [786, 536], [294, 724], [786, 724]];
+    for (const [cx, cy] of corners) {
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.lineTo(540, 574);
+      c.stroke();
+    }
+
+    // Metal Drain Strainer: diameter 76px (radius 38px) at bottom center-back (540, 574)
+    const dx = 540;
+    const dy = 574;
+    const dr = 38;
+
+    const flangeG = c.createLinearGradient(dx - dr, dy - dr, dx + dr, dy + dr);
+    flangeG.addColorStop(0, '#6a737c');
+    flangeG.addColorStop(0.5, '#d6dfe6');
+    flangeG.addColorStop(1, '#79838c');
+    c.beginPath();
+    c.arc(dx, dy, dr, 0, Math.PI * 2);
+    c.fillStyle = flangeG;
+    c.fill();
+
+    c.beginPath();
+    c.arc(dx, dy, dr - 6, 0, Math.PI * 2);
+    c.fillStyle = '#2d3338';
+    c.fill();
+
+    const basketG = c.createRadialGradient(dx - 6, dy - 6, 3, dx, dy, dr - 8);
+    basketG.addColorStop(0, '#b5c0c9');
+    basketG.addColorStop(0.75, '#7e8891');
+    basketG.addColorStop(1, '#555d65');
+    c.beginPath();
+    c.arc(dx, dy, dr - 8, 0, Math.PI * 2);
+    c.fillStyle = basketG;
+    c.fill();
+
+    // Radial strainer slots
+    c.fillStyle = '#1f2428';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      c.save();
+      c.translate(dx, dy);
+      c.rotate(a);
+      roundRectPath(c, 11, -2.3, 15, 4.6, 2);
+      c.fill();
+      c.restore();
+    }
+
+    // Center strainer knob
+    c.beginPath();
+    c.arc(dx, dy, 8, 0, Math.PI * 2);
+    c.fillStyle = '#cfd8df';
+    c.fill();
+    c.strokeStyle = '#5c646c';
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    // Top inner rim shadow inside basin
+    const topShadow = c.createLinearGradient(0, 470, 0, 505);
+    topShadow.addColorStop(0, 'rgba(30, 36, 42, 0.52)');
+    topShadow.addColorStop(1, 'rgba(30, 36, 42, 0)');
+    c.fillStyle = topShadow;
+    c.fillRect(250, 470, 580, 35);
+
+    c.restore();
+
+    // Basin crisp inner chrome lip
+    roundRectPath(c, 250, 470, 580, 280, 28);
+    c.strokeStyle = 'rgba(65, 73, 82, 0.7)';
+    c.lineWidth = 2;
+    c.stroke();
+  }
+
+  buildTileWall();
+  buildStainlessCounter();
+
+  // =========================================================
+  // Gooseneck Faucet Renderer (1基 at back deck center X:540)
+  // =========================================================
+  function drawGooseneckFaucet(c, wetRatio) {
+    c.save();
+
+    // Deck base shadow
+    c.beginPath();
+    c.ellipse(540, 460, 34, 9, 0, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(40, 48, 56, 0.32)';
+    c.fill();
+
+    // Escutcheon base ring
+    const baseG = c.createLinearGradient(512, 448, 568, 462);
+    baseG.addColorStop(0, '#8d97a1');
+    baseG.addColorStop(0.4, '#f5f9fc');
+    baseG.addColorStop(0.7, '#aeb8c2');
+    baseG.addColorStop(1, '#68727b');
+    c.fillStyle = baseG;
+    roundRectPath(c, 514, 447, 52, 14, 6);
+    c.fill();
+
+    // Side mixer lever handle
+    c.strokeStyle = '#7e8892';
+    c.lineWidth = 6;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(558, 438);
+    c.lineTo(586, 424);
+    c.stroke();
+    c.strokeStyle = '#eef4f8';
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(558, 437);
+    c.lineTo(585, 423);
+    c.stroke();
+
+    // Vertical pillar
+    const pillarG = c.createLinearGradient(527, 0, 553, 0);
+    pillarG.addColorStop(0, '#6e7780');
+    pillarG.addColorStop(0.32, '#f4f8fb');
+    pillarG.addColorStop(0.6, '#b8c3cc');
+    pillarG.addColorStop(0.88, '#5f6870');
+    pillarG.addColorStop(1, '#aeb8c0');
+    c.fillStyle = pillarG;
+    roundRectPath(c, 528, 412, 24, 42, 4);
+    c.fill();
+
+    // Gooseneck curved arch (3D layered strokes for metallic chrome pipe)
+    const drawArch = (lw, stroke) => {
+      c.beginPath();
+      c.moveTo(540, 414);
+      c.lineTo(540, 342);
+      c.bezierCurveTo(540, 276, 584, 276, 580, 344);
+      c.quadraticCurveTo(579, 362, 574, 374);
+      c.strokeStyle = stroke;
+      c.lineWidth = lw;
+      c.lineCap = 'round';
+      c.stroke();
+    };
+
+    drawArch(19, '#5e6770');
+    drawArch(15, '#b8c2cc');
+    drawArch(7.5, '#f4f9fd');
+
+    if (wetRatio > 0.15) {
+      drawArch(3.2, `rgba(255, 255, 255, ${clamp(wetRatio * 0.85, 0, 0.85)})`);
+    }
+
+    // Spout aerator nozzle cap
+    c.save();
+    c.translate(574, 375);
+    c.rotate(0.22);
+    c.fillStyle = '#6c7680';
+    roundRectPath(c, -11, -5, 22, 11, 3);
+    c.fill();
+    c.fillStyle = '#eef4f8';
+    roundRectPath(c, -8, -4, 9, 9, 2);
+    c.fill();
+    c.restore();
+
+    c.restore();
+  }
+
+  // =========================================================
+  // Porcelain Plate & Appetizing Curry Dirt Generator
+  // =========================================================
+  // 皿: 全10枚 (直径210px -> r=105, 内縁くぼみ径145px -> r=72.5)
+  // 汚れ: 粘性ソースパッチ 180個 (半径12〜24px) + 中央濃厚ルー主塊クラスタ 16〜22個
+
+  function createPlateData(index) {
+    const paletteIdx = index % PALETTES.length;
+    const pal = PALETTES[paletteIdx];
+    const patches = [];
+
+    for (let i = 0; i < 180; i++) {
+      // Concentrate smoothly across inner well and slightly onto rim
+      const u = Math.random();
+      const rad = u < 0.78 ? Math.sqrt(Math.random()) * 70 : 66 + Math.random() * 24;
+      const ang = Math.random() * Math.PI * 2;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad;
+      const rBase = rand(12, 24);
+      const hp = rand(0.18, 0.44);
+      const shadeRoll = Math.random();
+      const color = shadeRoll < 0.45 ? pal.base : (shadeRoll < 0.85 ? pal.mid : pal.light);
+      patches.push({
+        x: px,
+        y: py,
+        rx: rBase,
+        ry: rBase * rand(0.76, 1.08),
+        rot: rand(0, Math.PI * 2),
+        color,
+        hiColor: shadeRoll > 0.72 ? pal.accent : pal.light,
+        hp,
+        maxHp: hp,
+        peel: 0,
+        alive: true,
+        neighbors: []
+      });
+    }
+
+    // Precompute neighbor links within 18px distance for chain peel reaction
+    for (let i = 0; i < patches.length; i++) {
+      for (let j = i + 1; j < patches.length; j++) {
+        const dx = patches[i].x - patches[j].x;
+        const dy = patches[i].y - patches[j].y;
+        if (dx * dx + dy * dy <= 18 * 18) {
+          patches[i].neighbors.push(j);
+          patches[j].neighbors.push(i);
+        }
+      }
+    }
+
+    const numChunks = randInt(16, 22);
+    const chunks = [];
+    for (let i = 0; i < numChunks; i++) {
+      const rad = Math.sqrt(Math.random()) * 54;
+      const ang = (i / numChunks) * Math.PI * 2 + rand(-0.25, 0.25);
+      const r = rand(11, 19);
+      const hp = rand(0.68, 1.15);
+      const isAccentChunk = (paletteIdx === 1 || paletteIdx === 5) && (i % 4 === 0);
+      chunks.push({
+        x: Math.cos(ang) * rad,
+        y: Math.sin(ang) * rad,
+        r,
+        rot: rand(0, Math.PI * 2),
+        lobeA: rand(0.78, 1.15),
+        lobeB: rand(0.78, 1.15),
+        color: isAccentChunk ? pal.accent : pal.chunk,
+        midColor: isAccentChunk ? '#fff9e8' : pal.base,
+        hiColor: isAccentChunk ? '#ffffff' : pal.chunkHi,
+        hp,
+        maxHp: hp,
+        peel: 0,
+        alive: true
+      });
+    }
+
+    const totalWeight = patches.length + chunks.length * 2.0;
+
+    // Pre-render thumbnail for waiting stack so 9 stacked dirty plates look lush at zero frame cost
+    const thumb = makeOffscreen(240, 210);
+    renderPlateVisual(thumb.ctx, 120, 105, 0.78, 0, {
+      pal,
+      patches,
+      chunks,
+      pureClean: false,
+      glossBoost: 0
+    });
+
+    return {
+      index,
+      paletteIdx,
+      pal,
+      patches,
+      chunks,
+      totalWeight,
+      washedRatio: 0,
+      thumb: thumb.canvas
+    };
+  }
+
+  function renderPorcelainBase(c, pureClean, glossBoost) {
+    // Thick porcelain foot/base thickness
+    c.beginPath();
+    c.arc(0, 7, 103, 0, Math.PI * 2);
+    c.fillStyle = pureClean ? '#d8e3ec' : '#cbd3da';
+    c.fill();
+
+    // Outer 210px plate body (radius 105px)
+    const rimG = c.createLinearGradient(-95, -95, 95, 95);
+    if (pureClean) {
+      rimG.addColorStop(0, '#ffffff');
+      rimG.addColorStop(0.5, '#f9fcff');
+      rimG.addColorStop(1, '#e3edf5');
+    } else {
+      rimG.addColorStop(0, '#fcfdfd');
+      rimG.addColorStop(0.55, '#f1f5f8');
+      rimG.addColorStop(1, '#dce3e9');
+    }
+    c.beginPath();
+    c.arc(0, 0, 105, 0, Math.PI * 2);
+    c.fillStyle = rimG;
+    c.fill();
+
+    c.lineWidth = 2.2;
+    c.strokeStyle = pureClean ? '#ffffff' : 'rgba(255, 255, 255, 0.9)';
+    c.stroke();
+
+    // Inner well depression (diameter 145px -> radius 72.5px)
+    const wellG = c.createLinearGradient(-72, -72, 72, 72);
+    if (pureClean) {
+      wellG.addColorStop(0, '#edf4fa');
+      wellG.addColorStop(0.32, '#ffffff');
+      wellG.addColorStop(1, '#f7fbff');
+    } else {
+      wellG.addColorStop(0, '#dfe6ec');
+      wellG.addColorStop(0.38, '#f5f8fa');
+      wellG.addColorStop(1, '#eef3f6');
+    }
+    c.beginPath();
+    c.arc(0, 0, 72.5, 0, Math.PI * 2);
+    c.fillStyle = wellG;
+    c.fill();
+
+    c.lineWidth = 1.6;
+    c.strokeStyle = pureClean ? 'rgba(210, 226, 240, 0.7)' : 'rgba(195, 206, 216, 0.65)';
+    c.stroke();
+
+    // Mirror specular sheen when clean
+    if (pureClean || glossBoost > 0) {
+      const alpha = pureClean ? 0.78 : clamp(glossBoost * 0.5, 0, 0.5);
+      c.save();
+      c.beginPath();
+      c.arc(0, 0, 102, 0, Math.PI * 2);
+      c.clip();
+
+      const spec = c.createLinearGradient(-90, -80, 40, 50);
+      spec.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+      spec.addColorStop(0.35, `rgba(255, 255, 255, ${alpha * 0.35})`);
+      spec.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = spec;
+      c.fillRect(-105, -105, 210, 210);
+
+      // Curved porcelain rim gleam arc
+      c.beginPath();
+      c.arc(0, 0, 94, -Math.PI * 0.85, -Math.PI * 0.22);
+      c.strokeStyle = `rgba(255, 255, 255, ${Math.min(1, alpha + 0.2)})`;
+      c.lineWidth = 4.2;
+      c.lineCap = 'round';
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  function renderPlateVisual(c, cx, cy, scaleY, tiltRad, state) {
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(tiltRad);
+    c.scale(1, scaleY);
+
+    // Drop shadow
+    c.beginPath();
+    c.arc(3, 12, 105, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(25, 32, 40, 0.24)';
+    c.fill();
+
+    renderPorcelainBase(c, state.pureClean, state.glossBoost || 0);
+
+    if (!state.pureClean) {
+      // Clip dirt strictly to plate face
+      c.save();
+      c.beginPath();
+      c.arc(0, 0, 101, 0, Math.PI * 2);
+      c.clip();
+
+      // 180 viscous sauce patches
+      const patches = state.patches;
+      for (let i = 0; i < patches.length; i++) {
+        const p = patches[i];
+        if (!p.alive) continue;
+        c.save();
+        const lift = p.peel * 5.5;
+        c.translate(p.x + lift * 0.5, p.y - lift);
+        c.rotate(p.rot + p.peel * 0.28);
+        const s = 1 - p.peel * 0.18;
+        c.beginPath();
+        c.ellipse(0, 0, p.rx * s, p.ry * (1 - p.peel * 0.34), 0, 0, Math.PI * 2);
+        c.fillStyle = p.color;
+        c.fill();
+
+        if (p.peel > 0.15) {
+          // Lifted peeling edge highlight
+          c.strokeStyle = p.hiColor;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(0, 0, p.rx * s * 0.85, -0.9, 0.9);
+          c.stroke();
+        } else if (i % 3 === 0) {
+          // Warm wet sauce glaze
+          c.beginPath();
+          c.ellipse(-p.rx * 0.25, -p.ry * 0.25, p.rx * 0.36, p.ry * 0.2, -0.4, 0, Math.PI * 2);
+          c.fillStyle = 'rgba(255, 250, 232, 0.24)';
+          c.fill();
+        }
+        c.restore();
+      }
+
+      // 16~22 thick roux main chunk clusters
+      const chunks = state.chunks;
+      for (let i = 0; i < chunks.length; i++) {
+        const ch = chunks[i];
+        if (!ch.alive) continue;
+        c.save();
+        c.translate(ch.x, ch.y - ch.peel * 4);
+        c.rotate(ch.rot);
+
+        // Thick warm base shadow
+        c.beginPath();
+        c.ellipse(2, 3.5, ch.r * 1.12, ch.r * 0.95, 0, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(55, 26, 6, 0.32)';
+        c.fill();
+
+        // Multi-lobed stewed roux cluster
+        c.fillStyle = ch.color;
+        c.beginPath();
+        c.ellipse(0, 0, ch.r * ch.lobeA, ch.r * ch.lobeB, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = ch.midColor;
+        c.beginPath();
+        c.ellipse(-ch.r * 0.18, -ch.r * 0.12, ch.r * 0.72, ch.r * 0.62, 0.3, 0, Math.PI * 2);
+        c.fill();
+
+        // Glossy wet culinary highlight
+        c.fillStyle = ch.hiColor;
+        c.globalAlpha = 0.65;
+        c.beginPath();
+        c.ellipse(-ch.r * 0.28, -ch.r * 0.3, ch.r * 0.36, ch.r * 0.18, -0.45, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+
+      c.restore();
+    }
+
+    c.restore();
+  }
+
+  // =========================================================
+  // Persistent Wall Splashes (3-Stage Individual Aging + Re-wetting)
+  // =========================================================
+  const wallSplashes = [];
+
+  // Distributed target zones so 10 giant splashes cover the entire wall magnificently
+  const WALL_ZONES_X = [310, 860, 580, 260, 920, 440, 730, 350, 810, 595];
+  const WALL_ZONES_Y = [225, 205, 190, 240, 235, 185, 225, 195, 185, 210];
+
+  function stampPulverizedOnWall(x, y, r, color, lightColor) {
+    if (y < 2 || y > WALL_H - 2 || x < 2 || x > W - 2) return;
+    const c = wallDirtLayer.ctx;
+    c.save();
+    c.translate(x, y);
+    c.rotate(rand(0, Math.PI * 2));
+    c.beginPath();
+    c.ellipse(0, 0, r * rand(0.9, 1.35), r * rand(0.75, 1.1), 0, 0, Math.PI * 2);
+    c.fillStyle = color;
+    c.fill();
+    if (r > 4.5) {
+      c.beginPath();
+      c.arc(-r * 0.25, -r * 0.25, r * 0.28, 0, Math.PI * 2);
+      c.fillStyle = lightColor;
+      c.globalAlpha = 0.45;
+      c.fill();
+    }
+    c.restore();
+  }
+
+  // 背後のタイル壁(Y:70〜360, X:140〜1060)に皿直径(210px)を超える
+  // 横幅300〜430px × 縦幅250〜360px の非対称特大カレースプラッシュ1発 + 放射スジ12〜18本 + 周辺ドット45〜65個
+  function createGiantWallSplash(plate, deflectedX) {
+    const idx = plate.index;
+    const pal = plate.pal;
+
+    const width = rand(305, 428);
+    const height = rand(252, 356);
+    const rx = width * 0.5;
+    const ry = height * 0.5;
+
+    const zoneX = WALL_ZONES_X[idx % WALL_ZONES_X.length];
+    const zoneY = WALL_ZONES_Y[idx % WALL_ZONES_Y.length];
+    const rawX = lerp(zoneX, deflectedX, 0.35) + rand(-35, 35);
+    const rawY = zoneY + rand(-18, 18);
+
+    // Keep core centered comfortably so splash fills X:140~1060, Y:70~360 region cleanly on wall
+    const cx = clamp(rawX, Math.max(140 + rx * 0.62, rx + 25), Math.min(1060 - rx * 0.62, W - rx - 25));
+    const cy = clamp(rawY, Math.max(70 + ry * 0.68, ry + 18), Math.min(360 - ry * 0.62, WALL_H - ry - 18));
+
+    // Build asymmetrical Fourier contour (64 vertices)
+    const pts = [];
+    const N = 64;
+    const p1 = rand(0, Math.PI * 2);
+    const p2 = rand(0, Math.PI * 2);
+    const p3 = rand(0, Math.PI * 2);
+    const p4 = rand(0, Math.PI * 2);
+    const a1 = rand(0.11, 0.19);
+    const a2 = rand(0.08, 0.16);
+    const a3 = rand(0.06, 0.13);
+    const a4 = rand(0.04, 0.09);
+
+    for (let i = 0; i < N; i++) {
+      const th = (i / N) * Math.PI * 2;
+      const mod = 1
+        + a1 * Math.sin(2 * th + p1)
+        + a2 * Math.cos(3 * th + p2)
+        + a3 * Math.sin(5 * th + p3)
+        + a4 * Math.cos(7 * th + p4);
+      pts.push({
+        th,
+        x: cx + Math.cos(th) * rx * mod,
+        y: cy + Math.sin(th) * ry * mod,
+        rMod: mod
+      });
+    }
+
+    const dc = wallDirtLayer.ctx;
+    dc.save();
+
+    // Helper to trace smooth closed spline through pts
+    const traceContour = (ctxTarget, scaleOff, offX, offY) => {
+      ctxTarget.beginPath();
+      for (let i = 0; i < N; i++) {
+        const pCurr = pts[i];
+        const pNext = pts[(i + 1) % N];
+        const x1 = cx + (pCurr.x - cx) * scaleOff + offX;
+        const y1 = cy + (pCurr.y - cy) * scaleOff + offY;
+        const x2 = cx + (pNext.x - cx) * scaleOff + offX;
+        const y2 = cy + (pNext.y - cy) * scaleOff + offY;
+        const mx = (x1 + x2) * 0.5;
+        const my = (y1 + y2) * 0.5;
+        if (i === 0) ctxTarget.moveTo(mx, my);
+        else ctxTarget.quadraticCurveTo(x1, y1, mx, my);
+      }
+      ctxTarget.closePath();
+    };
+
+    // 1) Thick lower rim shadow / buildup
+    traceContour(dc, 1.015, 0, 4.5);
+    dc.fillStyle = pal.chunk;
+    dc.globalAlpha = 0.72;
+    dc.fill();
+
+    // 2) Main splash body
+    dc.globalAlpha = 0.96;
+    traceContour(dc, 1.0, 0, 0);
+    const bodyG = dc.createRadialGradient(cx - rx * 0.18, cy - ry * 0.2, 18, cx, cy, Math.max(rx, ry));
+    bodyG.addColorStop(0, pal.light);
+    bodyG.addColorStop(0.48, pal.mid);
+    bodyG.addColorStop(0.88, pal.base);
+    bodyG.addColorStop(1, pal.chunk);
+    dc.fillStyle = bodyG;
+    dc.fill();
+
+    // Asymmetric secondary sub-lobes around perimeter so silhouette is extra bold & organic
+    for (let i = 0; i < 9; i++) {
+      const pick = pts[Math.floor((i / 9) * N + rand(0, 4)) % N];
+      const lr = rand(24, 52);
+      dc.beginPath();
+      dc.ellipse(pick.x, pick.y, lr, lr * rand(0.7, 1.15), pick.th, 0, Math.PI * 2);
+      dc.fillStyle = i % 2 === 0 ? pal.base : pal.mid;
+      dc.fill();
+    }
+
+    // Appetizing inner sauce marbling / cream-cheese swirls
+    dc.globalAlpha = 0.42;
+    for (let i = 0; i < 6; i++) {
+      const sa = rand(0, Math.PI * 2);
+      const sr = rand(18, rx * 0.55);
+      dc.beginPath();
+      dc.ellipse(
+        cx + Math.cos(sa) * sr,
+        cy + Math.sin(sa) * sr * 0.75,
+        rand(26, 58),
+        rand(12, 26),
+        sa + 0.6,
+        0,
+        Math.PI * 2
+      );
+      dc.fillStyle = i % 2 === 0 ? pal.accent : pal.light;
+      dc.fill();
+    }
+
+    // 3) 12〜18本の放射状に伸びる飛沫スジ
+    dc.globalAlpha = 0.95;
+    const numStreaks = randInt(12, 18);
+    for (let i = 0; i < numStreaks; i++) {
+      const th = (i / numStreaks) * Math.PI * 2 + rand(-0.14, 0.14);
+      const idxPt = Math.floor(((th < 0 ? th + Math.PI * 2 : th) / (Math.PI * 2)) * N) % N;
+      const startPt = pts[idxPt];
+      const len = rand(38, 118);
+      const ex = clamp(startPt.x + Math.cos(th) * len, 10, W - 10);
+      const ey = clamp(startPt.y + Math.sin(th) * len * 0.88, 10, WALL_H - 6);
+      const baseW = rand(7, 15);
+      const nx = -Math.sin(th);
+      const ny = Math.cos(th);
+
+      dc.beginPath();
+      dc.moveTo(startPt.x + nx * baseW, startPt.y + ny * baseW);
+      dc.quadraticCurveTo(
+        (startPt.x + ex) * 0.5 + nx * baseW * 0.3,
+        (startPt.y + ey) * 0.5 + ny * baseW * 0.3,
+        ex,
+        ey
+      );
+      dc.quadraticCurveTo(
+        (startPt.x + ex) * 0.5 - nx * baseW * 0.3,
+        (startPt.y + ey) * 0.5 - ny * baseW * 0.3,
+        startPt.x - nx * baseW,
+        startPt.y - ny * baseW
+      );
+      dc.closePath();
+      dc.fillStyle = i % 3 === 0 ? pal.mid : pal.base;
+      dc.fill();
+
+      // Teardrop bead at tip of radial streak
+      const tipR = rand(4.5, 9.5);
+      dc.beginPath();
+      dc.ellipse(ex, ey, tipR * 1.25, tipR * 0.85, th, 0, Math.PI * 2);
+      dc.fillStyle = pal.base;
+      dc.fill();
+    }
+
+    // 4) 45〜65個の周辺飛散ドット
+    const numDots = randInt(45, 65);
+    for (let i = 0; i < numDots; i++) {
+      const th = Math.random() * Math.PI * 2;
+      const distX = rx * rand(0.95, 1.58);
+      const distY = ry * rand(0.95, 1.55);
+      const dx = clamp(cx + Math.cos(th) * distX, 8, W - 8);
+      const dy = clamp(cy + Math.sin(th) * distY, 8, WALL_H - 6);
+      const dr = rand(3, 12.5);
+      dc.save();
+      dc.translate(dx, dy);
+      dc.rotate(th);
+      dc.beginPath();
+      dc.ellipse(0, 0, dr * rand(1.0, 1.45), dr * rand(0.72, 1.0), 0, 0, Math.PI * 2);
+      dc.fillStyle = i % 3 === 0 ? pal.mid : pal.base;
+      dc.fill();
+      if (dr > 6) {
+        dc.beginPath();
+        dc.arc(-dr * 0.25, -dr * 0.2, dr * 0.28, 0, Math.PI * 2);
+        dc.fillStyle = pal.light;
+        dc.globalAlpha = 0.55;
+        dc.fill();
+      }
+      dc.restore();
+    }
+
+    dc.restore();
+
+    // Prepare 4〜9 gravity drips along lower contour (0.5〜4.0s stage)
+    const numDrips = randInt(4, 9);
+    const drips = [];
+    for (let i = 0; i < numDrips; i++) {
+      // Lower edge angles: between 0.18*PI and 0.82*PI
+      const frac = (i + 0.5) / numDrips;
+      const th = lerp(Math.PI * 0.16, Math.PI * 0.84, frac) + rand(-0.07, 0.07);
+      const idxPt = Math.floor((th / (Math.PI * 2)) * N) % N;
+      const p = pts[idxPt];
+      drips.push({
+        x: p.x,
+        y: Math.min(WALL_H - 6, p.y - 4),
+        startY: Math.min(WALL_H - 6, p.y - 4),
+        speed: rand(18, 36), // 毎秒 18px〜36px
+        width: rand(4.5, 9.5),
+        color: i % 2 === 0 ? pal.base : pal.chunk,
+        hiColor: pal.light,
+        groutHold: 0
+      });
+    }
+
+    wallSplashes.push({
+      cx,
+      cy,
+      rx,
+      ry,
+      pts,
+      pal,
+      age: 0,
+      oilProgress: 0,
+      wetGloss: 1.0,
+      drips
+    });
+
+    return { cx, cy };
+  }
+
+  function updateWallSplashes(dt) {
+    const dc = wallDirtLayer.ctx;
+    const oc = wallOilLayer.ctx;
+
+    for (let s = 0; s < wallSplashes.length; s++) {
+      const sp = wallSplashes[s];
+      sp.age += dt;
+
+      // Decay temporary re-wet sparkle gently down to persistent base gloss
+      if (sp.age > 0.5) {
+        sp.wetGloss = Math.max(0.28, sp.wetGloss - dt * 0.45);
+      } else {
+        sp.wetGloss = 1.0;
+      }
+
+      // 第2段階 (着弾後 0.5〜4.0秒: 重力ドリップ伸長 18〜36px/s, 目地に引っかかる)
+      if (sp.age >= 0.5 && sp.age <= 4.3) {
+        const taper = sp.age > 3.6 ? clamp((4.3 - sp.age) / 0.7, 0, 1) : 1;
+        for (let i = 0; i < sp.drips.length; i++) {
+          const d = sp.drips[i];
+          if (d.y >= WALL_H - 3) continue;
+
+          // Check horizontal tile grout line every 55px
+          const distToGrout = d.y % 55;
+          let stepSpeed = d.speed * taper;
+          if (distToGrout < 3.0 && d.groutHold < 0.22) {
+            d.groutHold += dt;
+            stepSpeed *= 0.16;
+            // Spread tiny bead horizontally into grout groove
+            dc.fillStyle = d.color;
+            dc.globalAlpha = 0.5;
+            dc.fillRect(d.x - d.width * 1.15, Math.round(d.y / 55) * 55 - 1, d.width * 2.3, 2.2);
+            dc.globalAlpha = 1;
+          } else if (distToGrout >= 3.5) {
+            d.groutHold = 0;
+          }
+
+          const prevY = d.y;
+          d.y = Math.min(WALL_H - 2, d.y + stepSpeed * dt);
+          const curW = Math.max(2.6, d.width * (1 - (d.y - d.startY) / 260));
+
+          dc.save();
+          dc.strokeStyle = d.color;
+          dc.lineWidth = curW;
+          dc.lineCap = 'round';
+          beginLine(dc, d.x, prevY, d.x, d.y);
+
+          // Wet highlight along left side of drip
+          dc.strokeStyle = 'rgba(255, 252, 235, 0.35)';
+          dc.lineWidth = Math.max(1, curW * 0.28);
+          beginLine(dc, d.x - curW * 0.22, prevY, d.x - curW * 0.22, d.y);
+          dc.restore();
+        }
+      }
+
+      // 第3段階 (着弾後 4.0秒以降: 輪郭周囲 3〜6px に半透明の油分・スパイス色の滲みが広がり定着)
+      if (sp.age >= 4.0 && sp.oilProgress < 10) {
+        sp.oilProgress += 1;
+        const bleedPx = 3 + (sp.oilProgress / 10) * 3.2; // 3px -> 6.2px
+        oc.save();
+        oc.beginPath();
+        const pts = sp.pts;
+        const N = pts.length;
+        for (let i = 0; i < N; i++) {
+          const pCurr = pts[i];
+          const pNext = pts[(i + 1) % N];
+          const x1 = pCurr.x + Math.cos(pCurr.th) * bleedPx;
+          const y1 = pCurr.y + Math.sin(pCurr.th) * bleedPx;
+          const x2 = pNext.x + Math.cos(pNext.th) * bleedPx;
+          const y2 = pNext.y + Math.sin(pNext.th) * bleedPx;
+          const mx = (x1 + x2) * 0.5;
+          const my = (y1 + y2) * 0.5;
+          if (i === 0) oc.moveTo(mx, my);
+          else oc.quadraticCurveTo(x1, y1, mx, my);
+        }
+        oc.closePath();
+        oc.strokeStyle = sp.pal.oil;
+        oc.lineWidth = 4.5;
+        oc.stroke();
+        oc.restore();
+      }
+    }
+  }
+
+  function beginLine(c, x1, y1, x2, y2) {
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.lineTo(x2, y2);
+    c.stroke();
+  }
+
+  function renderWallSplashHighlights(c) {
+    for (let s = 0; s < wallSplashes.length; s++) {
+      const sp = wallSplashes[s];
+      // Stage 1 (0.0~0.5s): 3D raised edge & intense wet highlight
+      // Stage 3+: twinkles wet gloss whenever water spray hits nearby
+      const freshBoost = sp.age < 0.5 ? (1 - sp.age / 0.5) : 0;
+      const gloss = clamp(sp.wetGloss * 0.55 + freshBoost * 0.65, 0.16, 0.95);
+
+      c.save();
+      if (freshBoost > 0) {
+        c.strokeStyle = `rgba(255, 252, 235, ${freshBoost * 0.72})`;
+        c.lineWidth = 2.5 + freshBoost * 2.5;
+        c.beginPath();
+        const pts = sp.pts;
+        for (let i = 2; i < 24; i++) {
+          const p = pts[(i + 36) % pts.length];
+          if (i === 2) c.moveTo(p.x, p.y);
+          else c.lineTo(p.x, p.y);
+        }
+        c.stroke();
+      }
+
+      // Specular wet sheen arcs across splash surface
+      c.strokeStyle = `rgba(255, 255, 248, ${gloss * 0.62})`;
+      c.lineWidth = 3.5;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.arc(sp.cx - sp.rx * 0.12, sp.cy - sp.ry * 0.12, sp.rx * 0.52, -Math.PI * 0.78, -Math.PI * 0.25);
+      c.stroke();
+
+      c.beginPath();
+      c.arc(sp.cx + sp.rx * 0.18, sp.cy + sp.ry * 0.16, sp.rx * 0.32, Math.PI * 0.15, Math.PI * 0.62);
+      c.lineWidth = 2.4;
+      c.stroke();
+
+      // Glossy drip tip beads
+      if (sp.age >= 0.5) {
+        c.fillStyle = `rgba(255, 255, 250, ${gloss * 0.78})`;
+        for (let i = 0; i < sp.drips.length; i++) {
+          const d = sp.drips[i];
+          if (d.y > d.startY + 4) {
+            c.beginPath();
+            c.arc(d.x - 1, d.y - 1.5, 1.8, 0, Math.PI * 2);
+            c.fill();
+          }
+        }
+      }
+      c.restore();
+    }
+  }
+
+  // =========================================================
+  // Object Pool for High-Volume Particles (Max ~1400, 60fps)
+  // =========================================================
+  // types: 0 = pulverized sauce/curry, 1 = white water splash/foam, 2 = platinum sparkle, 3 = sink water plume droplet, 4 = large clean-stack sparkle
+  const MAX_PARTICLES = 1400;
+  const particlePool = new Array(MAX_PARTICLES);
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    particlePool[i] = {
+      active: false,
+      type: 0,
+      x: 0, y: 0,
+      vx: 0, vy: 0,
+      r: 3,
+      gravity: 600,
+      age: 0,
+      life: 1,
+      color: '#fff',
+      hiColor: '#fff',
+      stickWall: false,
+      targetWallY: 250
+    };
+  }
+  let poolCursor = 0;
+
+  function spawnParticle(type, x, y, vx, vy, r, life, color, hiColor, gravity, stickWall, targetWallY) {
+    for (let n = 0; n < MAX_PARTICLES; n++) {
+      const idx = (poolCursor + n) % MAX_PARTICLES;
+      const p = particlePool[idx];
+      if (!p.active) {
+        poolCursor = (idx + 1) % MAX_PARTICLES;
+        p.active = true;
+        p.type = type;
+        p.x = x;
+        p.y = y;
+        p.vx = vx;
+        p.vy = vy;
+        p.r = r;
+        p.age = 0;
+        p.life = life;
+        p.color = color;
+        p.hiColor = hiColor || '#ffffff';
+        p.gravity = gravity;
+        p.stickWall = !!stickWall;
+        p.targetWallY = targetWallY || 240;
+        return p;
+      }
+    }
+    // Overwrite oldest at cursor if saturated
+    const p = particlePool[poolCursor];
+    poolCursor = (poolCursor + 1) % MAX_PARTICLES;
+    p.active = true;
+    p.type = type;
+    p.x = x;
+    p.y = y;
+    p.vx = vx;
+    p.vy = vy;
+    p.r = r;
+    p.age = 0;
+    p.life = life;
+    p.color = color;
+    p.hiColor = hiColor || '#ffffff';
+    p.gravity = gravity;
+    p.stickWall = !!stickWall;
+    p.targetWallY = targetWallY || 240;
+    return p;
+  }
+
+  // =========================================================
+  // Accumulating Wetness Layer: Water Beads (Max 350) & Wall Streaks & Mist
+  // =========================================================
+  const MAX_WATER_BEADS = 350;
+  const waterBeads = [];
+  const wallWaterStreaks = [];
+  const mistParticles = [];
+  const mistRings = [];
+  const sinkRipples = [];
+  const sinkSwirls = [];
+
+  for (let i = 0; i < 50; i++) {
+    mistParticles.push({
+      x: rand(0, W),
+      y: rand(80, H - 40),
+      vx: rand(-18, 18),
+      vy: rand(-14, -4),
+      r: rand(42, 95),
+      phase: rand(0, Math.PI * 2)
+    });
+  }
+
+  function addWaterBead(x, y, r) {
+    // Protect right clean-plate stack zone (X: 865~1155, Y: 445~720)
+    if (x > 865 && x < 1155 && y > 435 && y < 735) return;
+    // Also skip inside open sink water cavity
+    if (x > 256 && x < 824 && y > 476 && y < 744) return;
+    if (x < 6 || x > W - 6 || y < 6 || y > H - 10) return;
+
+    if (waterBeads.length >= MAX_WATER_BEADS) {
+      const replaceIdx = randInt(0, MAX_WATER_BEADS - 1);
+      const old = waterBeads[replaceIdx];
+      // Convert saturated wall bead into a sliding vertical water streak
+      if (old.y < WALL_H - 25 && wallWaterStreaks.length < 48) {
+        wallWaterStreaks.push({
+          x: old.x,
+          yTop: old.y,
+          yBot: old.y + 4,
+          speed: rand(55, 125),
+          width: rand(2.2, 4.8),
+          alpha: rand(0.35, 0.65)
+        });
+      }
+      waterBeads[replaceIdx] = { x, y, r: clamp(r, 2, 7), twinkle: 1.0 };
+    } else {
+      waterBeads.push({ x, y, r: clamp(r, 2, 7), twinkle: 1.0 });
+    }
+
+    // Re-wet nearby wall curry splashes so their surface gloss gleams again
+    if (y < WALL_H) {
+      for (let i = 0; i < wallSplashes.length; i++) {
+        const sp = wallSplashes[i];
+        const dx = x - sp.cx;
+        const dy = y - sp.cy;
+        if (dx * dx + dy * dy < (sp.rx + 40) * (sp.rx + 40)) {
+          sp.wetGloss = 1.0;
+        }
+      }
+    }
+  }
+
+  // 1D Wave Heightfield for Sink Retained Water (48 nodes across X: 254 ~ 826)
+  const WAVE_NODES = 48;
+  const waveH = new Float32Array(WAVE_NODES);
+  const waveV = new Float32Array(WAVE_NODES);
+
+  function exciteSinkWave(xPos, force) {
+    const t = clamp((xPos - 254) / (826 - 254), 0, 1);
+    const centerIdx = Math.round(t * (WAVE_NODES - 1));
+    for (let i = -3; i <= 3; i++) {
+      const idx = centerIdx + i;
+      if (idx >= 0 && idx < WAVE_NODES) {
+        waveV[idx] += force * Math.exp(-(i * i) * 0.35);
+      }
+    }
+  }
+
+  // =========================================================
+  // Game / Kitchen Scene State (10 Plates, No Timers, No Text)
+  // =========================================================
+  const allPlates = [];
+  for (let i = 0; i < 10; i++) {
+    allPlates.push(createPlateData(i));
+  }
+
+  const waitingQueue = allPlates.slice(1); // Initial 9 dirty plates on left
+  let activePlate = allPlates[0];          // Initial 1 dirty plate in sink
+
+  const sinkPlatePhys = {
+    baseX: 540,
+    baseY: 618,
+    offX: 0,
+    offY: 0,
+    liftZ: 0,     // 0 ~ 65px vertical float height
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    tilt: 0,      // ±22 degrees (±0.384 rad)
+    vTilt: 0,
+    entering: 0,  // >0 while sliding from left stack
+    fromX: 130,
+    fromY: 600
+  };
+
+  const stackedPlates = [];   // Up to 10 sparkling plates on right (X: 860~1160)
+  const flyingPlates = [];    // 0.45s parabolic arc after Hero Beat
+  const heroEffects = [];     // 0.06s streaks, 10 rays, 320px flash ring
+
+  // Pointer & High-Pressure Jet State
+  let isDown = false;
+  let activePointerId = null;
+  let pointerX = 540;
+  let pointerY = 678;
+  let nozzleX = 540;
+  let holdTime = 0;           // Continuous spray duration (4 jet stages)
+  let totalSprayTime = 0;     // Cumulative spray duration (4 flooding stages)
+  let shutoffTimer = 0;       // 0.15s droplet scatter on release
+  let lastTargetX = 540;
+  let lastTargetY = 618;
+
+  // Sink retained water level (0.0 -> 0.90)
+  let sinkWaterLevel = 0;
+
+  // Screen shake (ONLY on Hero Beat: amplitude 7px, duration 0.18s)
+  let shakeTimer = 0;
+  const SHAKE_DURATION = 0.18;
+  const SHAKE_AMP = 7;
+
+  // Finale 10-plate tower cascading flash state
+  let finaleCascadeActive = false;
+  let finaleCascadeTime = 0;
+  let finaleLastStep = -1;
+  let tenthCompleted = false;
+
+  // Particle emission accumulators
+  let curryEmitAcc = 0;
+  let waterEmitAcc = 0;
+  let mistRingAcc = 0;
+  let stackSparkleAcc = 0;
+  let wallRivuletAcc = 0;
+
+  // =========================================================
+  // Input Handling (Tap & Drag Only, Zero UI)
+  // =========================================================
+  function updatePointerCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    viewLeft = rect.left;
+    viewTop = rect.top;
+    pointerX = clamp((e.clientX - viewLeft) / viewScale, 0, W);
+    pointerY = clamp((e.clientY - viewTop) / viewScale, 0, H);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    Sound.init();
+    if (activePointerId === null) {
+      activePointerId = e.pointerId;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      updatePointerCoords(e);
+      if (!isDown) {
+        isDown = true;
+        holdTime = 0;
+        shutoffTimer = 0;
+        Sound.valveOpen();
+      }
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('pointermove', (e) => {
+    e.preventDefault();
+    if (e.pointerId === activePointerId || !isDown) {
+      updatePointerCoords(e);
+    }
+  }, { passive: false });
+
+  function endPointer(e) {
+    if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) {
+      return;
+    }
+    if (isDown) {
+      isDown = false;
+      holdTime = 0;
+      shutoffTimer = 0.15; // 0.15秒で水滴を散らして止水
+      Sound.updateJet(false, 1, sinkWaterLevel);
+    }
+    activePointerId = null;
+  }
+
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('lostpointercapture', endPointer);
+  window.addEventListener('blur', () => endPointer());
+
+  // =========================================================
+  // Hero Beat ("主役の一拍": Same-Frame Plate Flash & Giant Wall Splash)
+  // =========================================================
+  function triggerHeroBeat(plate, px, py) {
+    const deflectedX = clamp(px + Math.sin(sinkPlatePhys.tilt) * 420, 180, 1020);
+
+    // 1) Wall Side "ベシャッ": Giant asymmetrical curry splash (300~430 x 250~360) painted immediately on frame 0
+    const wallHit = createGiantWallSplash(plate, deflectedX);
+
+    // 2) Plate Side "ピカッ" + 0.06s ultra-fast connecting afterimage streaks on exact same frame 0
+    const rays = [];
+    for (let i = 0; i < 10; i++) {
+      rays.push({
+        angle: (i / 10) * Math.PI * 2 + rand(-0.08, 0.08),
+        len: rand(180, 260), // 長さ180px〜260px の鋭い放射光条10本
+        width: rand(7, 13)
+      });
+    }
+
+    const streaks = [];
+    for (let i = 0; i < 9; i++) {
+      streaks.push({
+        sx: px + rand(-42, 42),
+        sy: py + rand(-28, 28),
+        ex: wallHit.cx + rand(-85, 85),
+        ey: wallHit.cy + rand(-65, 65),
+        ctrlX: lerp(px, wallHit.cx, 0.45) + rand(-55, 55),
+        ctrlY: lerp(py, wallHit.cy, 0.35) - rand(20, 75),
+        w: rand(5, 13),
+        color: i % 2 === 0 ? plate.pal.mid : plate.pal.light
+      });
+    }
+
+    heroEffects.push({
+      px,
+      py,
+      age: 0,
+      rays,
+      streaks // 0.06秒の超高速残像筋
+    });
+
+    // 28個の白金スパークル粒子が一斉に弾ける
+    for (let i = 0; i < 28; i++) {
+      const ang = (i / 28) * Math.PI * 2 + rand(-0.09, 0.09);
+      const spd = rand(180, 520);
+      spawnParticle(
+        2,
+        px + Math.cos(ang) * rand(8, 45),
+        py + Math.sin(ang) * rand(8, 45),
+        Math.cos(ang) * spd,
+        Math.sin(ang) * spd - rand(20, 90),
+        rand(5.5, 11),
+        rand(0.36, 0.65),
+        '#ffffff',
+        '#fff9d6',
+        180,
+        false,
+        0
+      );
+    }
+
+    // Extra wet droplets around wall splash
+    for (let i = 0; i < 22; i++) {
+      addWaterBead(
+        wallHit.cx + rand(-210, 210),
+        wallHit.cy + rand(-160, 160),
+        rand(2.5, 6.5)
+      );
+    }
+
+    // 3) Screen Shake (振幅 7px・持続 0.18秒、この一拍にのみ発生) + Audio Sync
+    shakeTimer = SHAKE_DURATION;
+    Sound.heroBeat();
+
+    // 4) Clean plate leaps along 0.45s arc to right stack top (14px upward step, ±3px horizontal jitter)
+    const targetStackIdx = stackedPlates.length;
+    const destJitterX = rand(-3, 3);
+    const destX = 1010 + destJitterX;
+    const destY = 648 - targetStackIdx * 14;
+
+    flyingPlates.push({
+      startX: px,
+      startY: py,
+      destX,
+      destY,
+      jitterX: destJitterX,
+      startTilt: sinkPlatePhys.tilt,
+      age: 0,
+      duration: 0.45,
+      stackIdx: targetStackIdx
+    });
+
+    // 5) Slide next dirty plate from left waiting stack into sink center
+    if (waitingQueue.length > 0) {
+      const stackTopIdx = waitingQueue.length - 1;
+      const fromX = 130 + ((stackTopIdx % 3) - 1) * 2;
+      const fromY = 645 - stackTopIdx * 13;
+      activePlate = waitingQueue.pop();
+      sinkPlatePhys.offX = 0;
+      sinkPlatePhys.offY = 0;
+      sinkPlatePhys.liftZ = 18;
+      sinkPlatePhys.vx = 0;
+      sinkPlatePhys.vy = 0;
+      sinkPlatePhys.vz = 0;
+      sinkPlatePhys.tilt = -0.14;
+      sinkPlatePhys.vTilt = 0;
+      sinkPlatePhys.entering = 0.36;
+      sinkPlatePhys.fromX = fromX;
+      sinkPlatePhys.fromY = fromY;
+    } else {
+      activePlate = null;
+    }
+  }
+
+  // =========================================================
+  // Simulation Update Step
+  // =========================================================
+  function getJetStage(t) {
+    if (t < 0.3) return 1;
+    if (t < 1.2) return 2;
+    if (t < 2.4) return 3;
+    return 4;
+  }
+
+  function getFloodStage(cumT) {
+    if (tenthCompleted || cumT >= 24) return 4;
+    if (cumT >= 12) return 3;
+    if (cumT >= 4) return 2;
+    return 1;
+  }
+
+  function update(dt) {
+    // Nozzle smoothly tracks pointer X
+    nozzleX = lerp(nozzleX, clamp(pointerX, 90, W - 90), 1 - Math.exp(-dt * 12));
+
+    // Target impact point is 60px directly above pressed finger/cursor
+    const targetX = clamp(pointerX, 20, W - 20);
+    const targetY = clamp(pointerY - 60, 20, H - 55);
+
+    if (isDown) {
+      holdTime += dt;
+      totalSprayTime += dt;
+      lastTargetX = targetX;
+      lastTargetY = targetY;
+    } else if (shutoffTimer > 0) {
+      shutoffTimer = Math.max(0, shutoffTimer - dt);
+      // Scatter shutoff droplets along last stream path
+      for (let i = 0; i < 3; i++) {
+        const f = Math.random();
+        const sx = lerp(nozzleX, lastTargetX, f);
+        const sy = lerp(805, lastTargetY, f);
+        spawnParticle(
+          1,
+          sx + rand(-6, 6),
+          sy + rand(-6, 6),
+          rand(-65, 65),
+          rand(-120, 40),
+          rand(2, 4.5),
+          rand(0.18, 0.32),
+          'rgba(235, 248, 255, 0.85)',
+          '#ffffff',
+          520,
+          false,
+          0
+        );
+      }
+    }
+
+    const jetStage = getJetStage(holdTime);
+    const floodStage = getFloodStage(totalSprayTime);
+
+    Sound.updateJet(isDown, jetStage, sinkWaterLevel);
+
+    // Update Sink Retained Water Level aligned with 4 cumulative flooding stages
+    if (isDown) {
+      let targetCap = 0;
+      let rate = 0;
+      if (totalSprayTime < 4) {
+        targetCap = 0.0;
+        rate = 0;
+      } else if (totalSprayTime < 12) {
+        // Stage 2: 20% ~ 40%
+        targetCap = lerp(0.20, 0.40, (totalSprayTime - 4) / 8);
+        rate = 0.14;
+      } else if (totalSprayTime < 24) {
+        // Stage 3: 40% ~ 75%
+        targetCap = lerp(0.40, 0.75, (totalSprayTime - 12) / 12);
+        rate = 0.12;
+      } else {
+        // Stage 4: 75% ~ 90%
+        targetCap = clamp(0.75 + (totalSprayTime - 24) * 0.012, 0.75, 0.90);
+        rate = 0.10;
+      }
+      if (tenthCompleted) {
+        targetCap = Math.max(targetCap, 0.86);
+      }
+      if (sinkWaterLevel < targetCap) {
+        sinkWaterLevel = Math.min(targetCap, sinkWaterLevel + Math.max(rate * dt, (targetCap - sinkWaterLevel) * dt * 2.5));
+      }
+    } else {
+      // Very slow drain when paused, preserving flooded finale
+      const minFloor = tenthCompleted ? 0.80 : (floodStage >= 4 ? 0.75 : 0);
+      sinkWaterLevel = Math.max(minFloor, sinkWaterLevel - dt * 0.0022);
+    }
+
+    // Grazing wash radius & power per Continuous Spray Stage
+    const washRadii = [52, 64, 76, 76];
+    const stripMults = [1.0, 1.4, 1.65, 2.0];
+    const impulseMults = [1.0, 1.25, 1.8, 2.15];
+    const washRadius = washRadii[jetStage - 1];
+    const stripMult = stripMults[jetStage - 1];
+    const impulseMult = impulseMults[jetStage - 1];
+
+    // Active Plate Physics & Washing in Sink
+    let hittingPlate = false;
+    let plateScreenX = sinkPlatePhys.baseX + sinkPlatePhys.offX;
+    let plateScreenY = sinkPlatePhys.baseY + sinkPlatePhys.offY - sinkPlatePhys.liftZ;
+
+    if (activePlate) {
+      if (sinkPlatePhys.entering > 0) {
+        sinkPlatePhys.entering = Math.max(0, sinkPlatePhys.entering - dt);
+        const t = 1 - sinkPlatePhys.entering / 0.36;
+        const ease = 1 - Math.pow(1 - t, 3);
+        plateScreenX = lerp(sinkPlatePhys.fromX, sinkPlatePhys.baseX, ease);
+        plateScreenY = lerp(sinkPlatePhys.fromY, sinkPlatePhys.baseY, ease) - Math.sin(t * Math.PI) * 58;
+        if (sinkPlatePhys.entering === 0) {
+          Sound.sinkRattle(0.7);
+          if (sinkWaterLevel > 0.2) {
+            exciteSinkWave(sinkPlatePhys.baseX, 18);
+          }
+        }
+      } else {
+        // Spring & gravity physics inside sink basin
+        const prevZ = sinkPlatePhys.liftZ;
+        sinkPlatePhys.vz -= 420 * dt; // Gravity
+        sinkPlatePhys.vx -= sinkPlatePhys.offX * 3.8 * dt;
+        sinkPlatePhys.vy -= sinkPlatePhys.offY * 5.2 * dt;
+        sinkPlatePhys.vTilt -= sinkPlatePhys.tilt * 18.0 * dt;
+
+        sinkPlatePhys.vx *= Math.exp(-dt * 4.2);
+        sinkPlatePhys.vy *= Math.exp(-dt * 5.0);
+        sinkPlatePhys.vTilt *= Math.exp(-dt * 5.5);
+
+        if (isDown) {
+          const dxP = targetX - plateScreenX;
+          const dyP = targetY - plateScreenY;
+          const distP = Math.hypot(dxP, dyP);
+
+          if (distP < 105 + washRadius * 0.85) {
+            hittingPlate = true;
+            // Accumulate upward lift (reaches 45~65px under sustained spray) & ±22° rotational torque
+            const centerFactor = clamp(1 - distP / (105 + washRadius), 0.25, 1.0);
+            sinkPlatePhys.vz += (385 + (jetStage >= 3 ? 130 : 40)) * impulseMult * centerFactor * dt * 1.45;
+            sinkPlatePhys.vx -= dxP * 3.6 * impulseMult * dt + rand(-95, 95) * dt * impulseMult;
+            sinkPlatePhys.vy -= dyP * 2.4 * impulseMult * dt + rand(-55, 55) * dt;
+            sinkPlatePhys.vTilt += clamp(dxP / 95, -1.2, 1.2) * 8.5 * impulseMult * dt + Math.sin(performance.now() * 0.035) * 2.2 * dt;
+          }
+        }
+
+        sinkPlatePhys.offX += sinkPlatePhys.vx * dt;
+        sinkPlatePhys.offY += sinkPlatePhys.vy * dt;
+        sinkPlatePhys.liftZ += sinkPlatePhys.vz * dt;
+        sinkPlatePhys.tilt += sinkPlatePhys.vTilt * dt;
+
+        // Clamp float height to 0..65px (nudging around 45~65px when continuously blasted)
+        if (sinkPlatePhys.liftZ > 65) {
+          sinkPlatePhys.liftZ = 65;
+          sinkPlatePhys.vz = -Math.abs(sinkPlatePhys.vz) * 0.35;
+        }
+
+        // Check splashdown through retained sink water surface -> spawn water plume (水柱) in Stage 3 & 4!
+        const waterSurfaceLift = sinkWaterLevel * 34;
+        if (prevZ > waterSurfaceLift + 6 && sinkPlatePhys.liftZ <= waterSurfaceLift + 6 && sinkPlatePhys.vz < -85) {
+          exciteSinkWave(plateScreenX, Math.abs(sinkPlatePhys.vz) * 0.16);
+          if (sinkWaterLevel >= 0.35) {
+            Sound.waterPlume(Math.abs(sinkPlatePhys.vz) / 220);
+            const plumeCount = floodStage >= 4 ? 22 : 14;
+            for (let k = 0; k < plumeCount; k++) {
+              const side = (k % 2 === 0 ? -1 : 1) * rand(35, 105);
+              spawnParticle(
+                3,
+                plateScreenX + side,
+                sinkPlatePhys.baseY + sinkPlatePhys.offY - waterSurfaceLift,
+                side * rand(0.6, 1.8),
+                -rand(190, 390),
+                rand(3.5, 8.5),
+                rand(0.32, 0.58),
+                'rgba(225, 245, 255, 0.85)',
+                '#ffffff',
+                680,
+                false,
+                0
+              );
+            }
+          }
+          sinkRipples.push({
+            x: plateScreenX,
+            y: sinkPlatePhys.baseY + sinkPlatePhys.offY,
+            r: 55,
+            maxR: 165,
+            alpha: 0.65
+          });
+        }
+
+        if (sinkPlatePhys.liftZ < 0) {
+          sinkPlatePhys.liftZ = 0;
+          if (sinkPlatePhys.vz < -70) {
+            Sound.sinkRattle(Math.abs(sinkPlatePhys.vz) / 180);
+            sinkPlatePhys.vz = -sinkPlatePhys.vz * 0.42;
+            sinkPlatePhys.vTilt += rand(-2.2, 2.2);
+          } else {
+            sinkPlatePhys.vz = 0;
+          }
+        }
+
+        // Clamp tilt within ±22 degrees (±0.384 rad) with bouncy clatter
+        const MAX_TILT = 22 * Math.PI / 180;
+        if (sinkPlatePhys.tilt > MAX_TILT) {
+          sinkPlatePhys.tilt = MAX_TILT;
+          sinkPlatePhys.vTilt = -Math.abs(sinkPlatePhys.vTilt) * 0.55;
+        } else if (sinkPlatePhys.tilt < -MAX_TILT) {
+          sinkPlatePhys.tilt = -MAX_TILT;
+          sinkPlatePhys.vTilt = Math.abs(sinkPlatePhys.vTilt) * 0.55;
+        }
+
+        // Sink inner wall collisions (X: 540 ± 152, Y: 618 -38..+30) -> ガタガタ・カンカン跳ね回る
+        if (sinkPlatePhys.offX < -152) {
+          sinkPlatePhys.offX = -152;
+          sinkPlatePhys.vx = Math.abs(sinkPlatePhys.vx) * 0.68 + 45;
+          sinkPlatePhys.vTilt += 2.6;
+          Sound.sinkRattle(1.1);
+          exciteSinkWave(270, 22);
+        } else if (sinkPlatePhys.offX > 152) {
+          sinkPlatePhys.offX = 152;
+          sinkPlatePhys.vx = -Math.abs(sinkPlatePhys.vx) * 0.68 - 45;
+          sinkPlatePhys.vTilt -= 2.6;
+          Sound.sinkRattle(1.1);
+          exciteSinkWave(810, 22);
+        }
+
+        if (sinkPlatePhys.offY < -36) {
+          sinkPlatePhys.offY = -36;
+          sinkPlatePhys.vy = Math.abs(sinkPlatePhys.vy) * 0.62;
+          Sound.sinkRattle(0.8);
+        } else if (sinkPlatePhys.offY > 30) {
+          sinkPlatePhys.offY = 30;
+          sinkPlatePhys.vy = -Math.abs(sinkPlatePhys.vy) * 0.62;
+          Sound.sinkRattle(0.8);
+        }
+
+        plateScreenX = sinkPlatePhys.baseX + sinkPlatePhys.offX;
+        plateScreenY = sinkPlatePhys.baseY + sinkPlatePhys.offY - sinkPlatePhys.liftZ;
+
+        // Grazing Wash & Chain-Peel Pulverization
+        if (isDown) {
+          const scaleY = 0.88 + (sinkPlatePhys.liftZ / 65) * 0.08;
+          const cosT = Math.cos(-sinkPlatePhys.tilt);
+          const sinT = Math.sin(-sinkPlatePhys.tilt);
+          const relX = targetX - plateScreenX;
+          const relY = targetY - plateScreenY;
+          const localJetX = relX * cosT - relY * sinT;
+          const localJetY = (relX * sinT + relY * cosT) / scaleY;
+
+          let strippedCount = 0;
+          const patches = activePlate.patches;
+          const rSq = washRadius * washRadius;
+
+          for (let i = 0; i < patches.length; i++) {
+            const p = patches[i];
+            if (!p.alive) continue;
+            const dx = p.x - localJetX;
+            const dy = p.y - localJetY;
+            const d2 = dx * dx + dy * dy;
+            const reach = washRadius + p.rx * 0.55;
+            if (d2 <= reach * reach) {
+              const dist = Math.sqrt(d2);
+              const grazeFactor = clamp(1.18 - dist / reach, 0.42, 1.15);
+              p.hp -= dt * stripMult * grazeFactor * 1.65;
+              p.peel = clamp(1 - p.hp / p.maxHp, 0, 0.95);
+
+              if (p.hp <= 0) {
+                p.alive = false;
+                strippedCount++;
+
+                // Chain reaction: weaken adjacent patches within 18px & curl their edges up!
+                const nb = p.neighbors;
+                for (let k = 0; k < nb.length; k++) {
+                  const np = patches[nb[k]];
+                  if (np.alive) {
+                    np.hp -= np.maxHp * 0.34;
+                    np.peel = clamp(Math.max(np.peel + 0.35, 1 - np.hp / np.maxHp), 0, 0.95);
+                  }
+                }
+              }
+            } else if (p.peel > 0 && p.hp <= 0.03) {
+              // Secondary delayed pop from chain-weakened edge curl
+              p.alive = false;
+              strippedCount++;
+            }
+          }
+
+          const chunks = activePlate.chunks;
+          for (let i = 0; i < chunks.length; i++) {
+            const ch = chunks[i];
+            if (!ch.alive) continue;
+            const dx = ch.x - localJetX;
+            const dy = ch.y - localJetY;
+            const reach = washRadius + ch.r * 0.6;
+            if (dx * dx + dy * dy <= reach * reach) {
+              const dist = Math.sqrt(dx * dx + dy * dy);
+              const grazeFactor = clamp(1.15 - dist / reach, 0.38, 1.1);
+              ch.hp -= dt * stripMult * grazeFactor * 1.25;
+              ch.peel = clamp(1 - ch.hp / ch.maxHp, 0, 0.9);
+              if (ch.hp <= 0) {
+                ch.alive = false;
+                strippedCount += 2;
+              }
+            }
+          }
+
+          if (strippedCount > 0) {
+            Sound.peelPop();
+
+            // Add swirling dissolved sauce ribbon into sink water
+            if (sinkWaterLevel > 0.12 && sinkSwirls.length < 28 && Math.random() < 0.45) {
+              sinkSwirls.push({
+                x: clamp(plateScreenX + rand(-75, 75), 290, 790),
+                y: clamp(sinkPlatePhys.baseY + rand(-40, 45), 535, 720),
+                rx: rand(22, 48),
+                ry: rand(8, 18),
+                rot: rand(0, Math.PI * 2),
+                vRot: rand(-1.8, 1.8),
+                color: activePlate.pal.swirl,
+                life: rand(2.5, 4.5),
+                age: 0
+              });
+            }
+
+            // Emit pulverized curry/sauce droplets: 180~320 per second (radius 2~11px)
+            curryEmitAcc += dt * rand(210, 320) + strippedCount * 1.7;
+            const numCurryParticles = Math.min(26, Math.floor(curryEmitAcc));
+            curryEmitAcc -= numCurryParticles;
+
+            // Tilted bouncing plate acts as curved reflector sending spray high onto the back tile wall!
+            const liftNorm = sinkPlatePhys.liftZ / 65;
+            const tiltNorm = sinkPlatePhys.tilt / (22 * Math.PI / 180);
+
+            for (let k = 0; k < numCurryParticles; k++) {
+              const goWall = Math.random() < (0.36 + liftNorm * 0.34);
+              const wallAimY = clamp(375 - liftNorm * 250 - Math.abs(tiltNorm) * 65 + rand(-55, 55), 24, WALL_H - 12);
+              const vx = tiltNorm * 320 + rand(-290, 290);
+              const vy = goWall ? -rand(420, 780) : rand(-340, 140);
+              const pr = rand(2, 11);
+              const cRoll = Math.random();
+              const pCol = cRoll < 0.5 ? activePlate.pal.base : (cRoll < 0.85 ? activePlate.pal.mid : activePlate.pal.chunk);
+
+              spawnParticle(
+                0,
+                targetX + rand(-28, 28),
+                targetY + rand(-22, 22),
+                vx,
+                vy,
+                pr,
+                rand(0.28, 0.62),
+                pCol,
+                activePlate.pal.light,
+                goWall ? 340 : 760,
+                goWall,
+                wallAimY
+              );
+            }
+          }
+
+          // Recompute washed ratio & check 90% Hero Beat trigger
+          let remWeight = 0;
+          for (let i = 0; i < patches.length; i++) {
+            if (patches[i].alive) remWeight += 1;
+          }
+          for (let i = 0; i < chunks.length; i++) {
+            if (chunks[i].alive) remWeight += 2.0;
+          }
+          activePlate.washedRatio = 1 - remWeight / activePlate.totalWeight;
+
+          if (activePlate.washedRatio >= 0.90) {
+            triggerHeroBeat(activePlate, plateScreenX, plateScreenY);
+          }
+        }
+      }
+    }
+
+    // Emit White Water Splash / Foam Particles while spraying (220~350 per second)
+    if (isDown) {
+      const rate = lerp(225, 350, (jetStage - 1) / 3);
+      waterEmitAcc += dt * rate;
+      const count = Math.min(24, Math.floor(waterEmitAcc));
+      waterEmitAcc -= count;
+
+      const liftNorm = activePlate ? sinkPlatePhys.liftZ / 65 : 0.35;
+      const tiltNorm = activePlate ? sinkPlatePhys.tilt / 0.384 : 0;
+
+      for (let i = 0; i < count; i++) {
+        const ang = rand(0, Math.PI * 2);
+        const spd = rand(110, 440) * (1 + (jetStage - 1) * 0.16);
+        const deflectUp = hittingPlate ? (160 + liftNorm * 280) : 60;
+        const deflectX = hittingPlate ? tiltNorm * 260 : 0;
+        spawnParticle(
+          1,
+          targetX + rand(-18, 18),
+          targetY + rand(-18, 18),
+          Math.cos(ang) * spd + deflectX,
+          Math.sin(ang) * spd - deflectUp,
+          rand(2.0, 6.8),
+          rand(0.22, 0.52),
+          'rgba(236, 249, 255, 0.86)',
+          '#ffffff',
+          620,
+          false,
+          0
+        );
+      }
+
+      // Stage 3 & 4: Continuous White Water-Mist Rings from impact point
+      if (jetStage >= 3) {
+        mistRingAcc += dt;
+        const interval = jetStage === 4 ? 0.055 : 0.085;
+        while (mistRingAcc >= interval) {
+          mistRingAcc -= interval;
+          mistRings.push({
+            x: targetX + rand(-6, 6),
+            y: targetY + rand(-6, 6),
+            r: 14,
+            maxR: jetStage === 4 ? rand(95, 138) : rand(72, 105),
+            age: 0,
+            life: 0.32
+          });
+        }
+      }
+
+      // Accumulate Water Beads on Wall, Faucet & Counter (more intense in Stage 3 & 4 or deflected off plate)
+      const beadChance = (jetStage === 4 ? 58 : (jetStage === 3 ? 34 : 18)) * dt;
+      const beadTries = Math.floor(beadChance) + (Math.random() < (beadChance % 1) ? 1 : 0);
+      for (let i = 0; i < beadTries; i++) {
+        if (targetY < WALL_H + 35 || hittingPlate || jetStage >= 3) {
+          const bx = hittingPlate
+            ? clamp(plateScreenX + tiltNorm * 320 + rand(-280, 280), 15, W - 15)
+            : clamp(targetX + rand(-240, 240), 15, W - 15);
+          const by = hittingPlate
+            ? clamp(380 - liftNorm * 280 + rand(-95, 95), 14, WALL_H + 60)
+            : clamp(targetY + rand(-180, 140), 14, H - 25);
+          addWaterBead(bx, by, rand(2.0, 7.0));
+        }
+      }
+
+      // Excite Sink Water Waves & Ripples when spraying into sink
+      if (targetX > 250 && targetX < 830 && targetY > 465 && targetY < 750) {
+        const waveForce = jetStage === 4 ? 36 : (jetStage === 3 ? 22 : 11);
+        exciteSinkWave(targetX, waveForce * dt * 16);
+        if (sinkWaterLevel > 0.15 && Math.random() < dt * 14) {
+          sinkRipples.push({
+            x: clamp(targetX + rand(-15, 15), 280, 800),
+            y: clamp(targetY + rand(-12, 12), 515, 730),
+            r: 10,
+            maxR: rand(55, 115),
+            alpha: 0.55
+          });
+        }
+      }
+    }
+
+    // Stage 3 & 4 Cumulative Flooding: Continuous transparent wall water streaks (壁の水筋)
+    if (floodStage >= 3) {
+      wallRivuletAcc += dt * (floodStage === 4 ? 4.5 : 2.0);
+      while (wallRivuletAcc >= 1) {
+        wallRivuletAcc -= 1;
+        if (wallWaterStreaks.length < 52) {
+          const sy = rand(18, 280);
+          wallWaterStreaks.push({
+            x: rand(30, W - 30),
+            yTop: sy,
+            yBot: sy + rand(8, 20),
+            speed: rand(65, 145),
+            width: rand(2.2, 5.2),
+            alpha: rand(0.32, 0.62)
+          });
+        }
+      }
+    }
+
+    // Update Sliding Wall Water Streaks
+    for (let i = wallWaterStreaks.length - 1; i >= 0; i--) {
+      const st = wallWaterStreaks[i];
+      st.yBot += st.speed * dt;
+      st.yTop += st.speed * 0.42 * dt;
+      if (st.yBot > WALL_H) {
+        st.yBot = WALL_H;
+        st.alpha -= dt * 0.9;
+      }
+      if (st.alpha <= 0.03 || st.yTop >= WALL_H) {
+        wallWaterStreaks.splice(i, 1);
+      }
+    }
+
+    // Update Sink 1D Water Wave Heightfield (sloshing constantly in Stage 4)
+    const ambientSlosh = sinkWaterLevel >= 0.7 ? 14 : (sinkWaterLevel >= 0.35 ? 5 : 1.5);
+    const nowSec = performance.now() * 0.001;
+    for (let i = 0; i < WAVE_NODES; i++) {
+      const ambient = Math.sin(nowSec * 3.8 + i * 0.42) * ambientSlosh * dt;
+      waveV[i] += (-waveH[i] * 26 + ambient) * dt;
+      waveV[i] *= Math.exp(-dt * 2.8);
+    }
+    for (let iter = 0; iter < 2; iter++) {
+      for (let i = 0; i < WAVE_NODES; i++) {
+        if (i > 0) waveV[i] += (waveH[i - 1] - waveH[i]) * 42 * dt;
+        if (i < WAVE_NODES - 1) waveV[i] += (waveH[i + 1] - waveH[i]) * 42 * dt;
+      }
+    }
+    for (let i = 0; i < WAVE_NODES; i++) {
+      waveH[i] = clamp(waveH[i] + waveV[i] * dt, -22, 22);
+    }
+
+    // Update Sink Ripples & Swirling Sauce Tint
+    for (let i = sinkRipples.length - 1; i >= 0; i--) {
+      const rp = sinkRipples[i];
+      rp.r += (rp.maxR - rp.r) * dt * 4.5 + 40 * dt;
+      rp.alpha -= dt * 0.85;
+      if (rp.alpha <= 0.02 || rp.r >= rp.maxR) {
+        sinkRipples.splice(i, 1);
+      }
+    }
+
+    for (let i = sinkSwirls.length - 1; i >= 0; i--) {
+      const sw = sinkSwirls[i];
+      sw.age += dt;
+      sw.rot += sw.vRot * dt;
+      // Gently spiral toward drain center (540, 574)
+      sw.x = lerp(sw.x, 540, dt * 0.35);
+      sw.y = lerp(sw.y, 574, dt * 0.35);
+      sw.rx += dt * 6;
+      if (sw.age >= sw.life) {
+        sinkSwirls.splice(i, 1);
+      }
+    }
+
+    // Update Mist Rings & Stage 4 Drifting Mist Particles (35~50個)
+    for (let i = mistRings.length - 1; i >= 0; i--) {
+      const mr = mistRings[i];
+      mr.age += dt;
+      mr.r = lerp(14, mr.maxR, mr.age / mr.life);
+      if (mr.age >= mr.life) {
+        mistRings.splice(i, 1);
+      }
+    }
+
+    if (floodStage >= 3) {
+      for (let i = 0; i < mistParticles.length; i++) {
+        const mp = mistParticles[i];
+        mp.x += (mp.vx + Math.sin(nowSec * 1.3 + mp.phase) * 12) * dt;
+        mp.y += mp.vy * dt;
+        if (mp.y < -mp.r) {
+          mp.y = H + mp.r * 0.5;
+          mp.x = rand(40, W - 40);
+        }
+        if (mp.x < -mp.r) mp.x = W + mp.r;
+        if (mp.x > W + mp.r) mp.x = -mp.r;
+      }
+    }
+
+    // Update Wall Splashes (3-Stage Individual Aging)
+    updateWallSplashes(dt);
+
+    // Update Particle Pool (Pulverized Curry, Water Foam, Sparkles, Plumes)
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const p = particlePool[i];
+      if (!p.active) continue;
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.active = false;
+        continue;
+      }
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      // Pulverized curry particle sticking permanently onto back tile wall!
+      if (p.type === 0 && p.stickWall && p.y <= p.targetWallY && p.y > 4 && p.y < WALL_H - 4) {
+        stampPulverizedOnWall(p.x, p.y, p.r, p.color, p.hiColor);
+        p.active = false;
+      }
+    }
+
+    // Update Hero Beat Visual Effects
+    for (let i = heroEffects.length - 1; i >= 0; i--) {
+      heroEffects[i].age += dt;
+      if (heroEffects[i].age >= 0.36) {
+        heroEffects.splice(i, 1);
+      }
+    }
+
+    // Update Flying Clean Plates (0.45s arc onto right stack)
+    for (let i = flyingPlates.length - 1; i >= 0; i--) {
+      const fp = flyingPlates[i];
+      fp.age += dt;
+      const t = clamp(fp.age / fp.duration, 0, 1);
+
+      if (Math.random() < 0.7) {
+        const curX = lerp(fp.startX, fp.destX, t);
+        const curY = lerp(fp.startY, fp.destY, t) - Math.sin(t * Math.PI) * 185;
+        spawnParticle(
+          2,
+          curX + rand(-35, 35),
+          curY + rand(-20, 20),
+          rand(-40, 40),
+          rand(-50, 20),
+          rand(3.5, 7),
+          rand(0.22, 0.4),
+          '#ffffff',
+          '#e8f6ff',
+          40,
+          false,
+          0
+        );
+      }
+
+      if (t >= 1) {
+        stackedPlates.push({
+          x: fp.destX,
+          y: fp.destY,
+          jitterX: fp.jitterX,
+          flash: 1.0
+        });
+        Sound.stackClink(fp.stackIdx);
+        flyingPlates.splice(i, 1);
+
+        // 10th Plate Finale Trigger: Cascading bottom-to-top flash across all 10 stacked plates!
+        if (stackedPlates.length === 10 && !tenthCompleted) {
+          tenthCompleted = true;
+          finaleCascadeActive = true;
+          finaleCascadeTime = 0;
+          finaleLastStep = -1;
+        }
+      }
+    }
+
+    // Update Stacked Clean Plates Large Sparkles & Finale Cascade
+    for (let i = 0; i < stackedPlates.length; i++) {
+      if (stackedPlates[i].flash > 0) {
+        stackedPlates[i].flash = Math.max(0, stackedPlates[i].flash - dt * 1.75);
+      }
+    }
+
+    if (stackedPlates.length > 0) {
+      const sparkleRate = (1.0 + stackedPlates.length * 0.58) * (tenthCompleted ? 1.35 : 1.0);
+      stackSparkleAcc += dt * sparkleRate;
+      while (stackSparkleAcc >= 1) {
+        stackSparkleAcc -= 1;
+        const pick = stackedPlates[randInt(0, stackedPlates.length - 1)];
+        const ang = rand(0, Math.PI * 2);
+        const rad = Math.random() < 0.7 ? rand(62, 114) : rand(18, 62);
+        const tint = Math.random() < 0.55 ? '#ffd966' : '#8cd6ff';
+        spawnParticle(
+          4,
+          pick.x + Math.cos(ang) * rad,
+          pick.y + Math.sin(ang) * rad * 0.76,
+          rand(-22, 22),
+          rand(-44, -12),
+          rand(21, 37),
+          rand(0.55, 0.92),
+          '#ffffff',
+          tint,
+          -12,
+          false,
+          0
+        );
+      }
+    }
+
+    // 10枚目の連鎖閃光 (下から上へ10枚の皿の塔を一斉に走らせる特大キラキラ)
+    if (finaleCascadeActive) {
+      finaleCascadeTime += dt;
+      const step = Math.floor(finaleCascadeTime / 0.062);
+      if (step > finaleLastStep && step < stackedPlates.length) {
+        finaleLastStep = step;
+        const sp = stackedPlates[step];
+        sp.flash = 1.45;
+        Sound.towerSparkleNote(step);
+        for (let k = 0; k < 7; k++) {
+          const ang = (k / 7) * Math.PI * 2 + rand(-0.2, 0.2);
+          const tint = k % 2 === 0 ? '#ffd966' : '#8cd6ff';
+          spawnParticle(
+            4,
+            sp.x + Math.cos(ang) * rand(50, 112),
+            sp.y + Math.sin(ang) * rand(30, 78),
+            Math.cos(ang) * rand(80, 210),
+            Math.sin(ang) * rand(55, 145) - 38,
+            rand(22, 40),
+            rand(0.58, 0.98),
+            '#ffffff',
+            tint,
+            35,
+            false,
+            0
+          );
+        }
+      }
+      if (finaleCascadeTime > 1.15) {
+        finaleCascadeActive = false;
+      }
+    }
+
+    // Update Screen Shake Timer
+    if (shakeTimer > 0) {
+      shakeTimer = Math.max(0, shakeTimer - dt);
+    }
+
+    // Gentle decay on water bead entry twinkle
+    for (let i = 0; i < waterBeads.length; i++) {
+      if (waterBeads[i].twinkle > 0) {
+        waterBeads[i].twinkle = Math.max(0, waterBeads[i].twinkle - dt * 1.8);
+      }
+    }
+  }
+
+  // =========================================================
+  // Scene Rendering (1200x800 Logical Space, Zero Text)
+  // =========================================================
+  function drawSparkleStar(c, x, y, r, alpha, color) {
+    c.save();
+    c.translate(x, y);
+    c.globalAlpha = alpha;
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(0, -r * 1.45);
+    c.quadraticCurveTo(r * 0.18, -r * 0.18, r * 1.45, 0);
+    c.quadraticCurveTo(r * 0.18, r * 0.18, 0, r * 1.45);
+    c.quadraticCurveTo(-r * 0.18, r * 0.18, -r * 1.45, 0);
+    c.quadraticCurveTo(-r * 0.18, -r * 0.18, 0, -r * 1.45);
+    c.closePath();
+    c.fill();
+
+    c.beginPath();
+    c.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+    c.fillStyle = '#ffffff';
+    c.fill();
+    c.restore();
+  }
+
+  // 仕上がった皿の山専用の大きく鮮明なクロスフレア・キラキラ描画
+  function drawLargeStackSparkle(c, x, y, r, alpha, rimTint) {
+    if (r <= 1 || alpha <= 0.01) return;
+    c.save();
+    c.translate(x, y);
+    c.globalAlpha = clamp(alpha, 0, 1);
+
+    const tint = rimTint || '#ffd966';
+    const isGold = tint.charAt(1) === 'f';
+
+    // 1) Wide luminous halo so the sparkle stands out boldly against both white porcelain and steel
+    const haloR = r * 1.75;
+    const haloG = c.createRadialGradient(0, 0, r * 0.08, 0, 0, haloR);
+    haloG.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    haloG.addColorStop(0.32, isGold ? 'rgba(255, 224, 112, 0.55)' : 'rgba(150, 218, 255, 0.55)');
+    haloG.addColorStop(0.68, isGold ? 'rgba(255, 198, 64, 0.20)' : 'rgba(105, 192, 255, 0.20)');
+    haloG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    c.fillStyle = haloG;
+    c.beginPath();
+    c.arc(0, 0, haloR, 0, Math.PI * 2);
+    c.fill();
+
+    // 2) Diagonal 45-degree secondary 4-point star
+    const dArm = r * 1.08;
+    const dWaist = r * 0.16;
+    c.save();
+    c.rotate(Math.PI * 0.25);
+    c.fillStyle = tint;
+    c.beginPath();
+    c.moveTo(0, -dArm);
+    c.quadraticCurveTo(dWaist, -dWaist, dArm, 0);
+    c.quadraticCurveTo(dWaist, dWaist, 0, dArm);
+    c.quadraticCurveTo(-dWaist, dWaist, -dArm, 0);
+    c.quadraticCurveTo(-dWaist, -dWaist, 0, -dArm);
+    c.closePath();
+    c.fill();
+    c.restore();
+
+    // 3) Colored contrast silhouette behind main cross-flare (ensures crisp visibility on pure white plates)
+    const mArm = r * 2.05;
+    const mWaist = r * 0.25;
+    const oArm = mArm * 1.07;
+    const oWaist = mWaist * 1.32;
+    c.fillStyle = tint;
+    c.beginPath();
+    c.moveTo(0, -oArm);
+    c.quadraticCurveTo(oWaist, -oWaist, oArm, 0);
+    c.quadraticCurveTo(oWaist, oWaist, 0, oArm);
+    c.quadraticCurveTo(-oWaist, oWaist, -oArm, 0);
+    c.quadraticCurveTo(-oWaist, -oWaist, 0, -oArm);
+    c.closePath();
+    c.fill();
+
+    // 4) Extended crisp cross flare needles
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = Math.max(2.0, r * 0.085);
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(-mArm * 1.22, 0);
+    c.lineTo(mArm * 1.22, 0);
+    c.moveTo(0, -mArm * 1.22);
+    c.lineTo(0, mArm * 1.22);
+    c.stroke();
+
+    // 5) Blazing pure-white primary 4-point cross-flare body
+    c.fillStyle = '#ffffff';
+    c.beginPath();
+    c.moveTo(0, -mArm);
+    c.quadraticCurveTo(mWaist, -mWaist, mArm, 0);
+    c.quadraticCurveTo(mWaist, mWaist, 0, mArm);
+    c.quadraticCurveTo(-mWaist, mWaist, -mArm, 0);
+    c.quadraticCurveTo(-mWaist, -mWaist, 0, -mArm);
+    c.closePath();
+    c.fill();
+
+    // 6) Brilliant center core jewel & ring
+    c.beginPath();
+    c.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+    c.fillStyle = '#ffffff';
+    c.fill();
+
+    c.beginPath();
+    c.arc(0, 0, r * 0.56, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    c.lineWidth = Math.max(1.4, r * 0.055);
+    c.stroke();
+
+    c.restore();
+  }
+
+  function renderSinkWater(c, floodStage) {
+    if (sinkWaterLevel <= 0.01 && floodStage === 1) return;
+
+    const lv = sinkWaterLevel;
+    // Water surface rises inside basin (Y: 470~750, X: 250~830)
+    const topY = lerp(532, 480, lv);
+    const botY = lerp(732, 746, lv);
+    const padX = lerp(34, 4, lv);
+    const leftX = 250 + padX;
+    const rightX = 830 - padX;
+
+    c.save();
+    roundRectPath(c, 251, 471, 578, 278, 27);
+    c.clip();
+
+    // Water body path with live top wave oscillation
+    c.beginPath();
+    for (let i = 0; i < WAVE_NODES; i++) {
+      const f = i / (WAVE_NODES - 1);
+      const wx = lerp(leftX, rightX, f);
+      const wy = topY + waveH[i] * (0.28 + lv * 0.72);
+      if (i === 0) c.moveTo(wx, wy);
+      else c.lineTo(wx, wy);
+    }
+    c.lineTo(rightX, botY);
+    c.lineTo(leftX, botY);
+    c.closePath();
+
+    const waterG = c.createLinearGradient(0, topY, 0, botY);
+    waterG.addColorStop(0, `rgba(195, 232, 248, ${0.26 + lv * 0.24})`);
+    waterG.addColorStop(0.5, `rgba(148, 204, 228, ${0.32 + lv * 0.26})`);
+    waterG.addColorStop(1, `rgba(105, 168, 198, ${0.38 + lv * 0.28})`);
+    c.fillStyle = waterG;
+    c.fill();
+
+    // Swirling sauce tint diffusing & rippling across water surface
+    for (let i = 0; i < sinkSwirls.length; i++) {
+      const sw = sinkSwirls[i];
+      const fade = Math.sin((sw.age / sw.life) * Math.PI);
+      c.save();
+      c.translate(sw.x, sw.y);
+      c.rotate(sw.rot);
+      c.globalAlpha = fade;
+      c.strokeStyle = sw.color;
+      c.lineWidth = 4.5;
+      c.beginPath();
+      c.ellipse(0, 0, sw.rx, sw.ry, 0, 0.2, Math.PI * 1.65);
+      c.stroke();
+      c.restore();
+    }
+
+    // Expanding concentric impact ripples
+    for (let i = 0; i < sinkRipples.length; i++) {
+      const rp = sinkRipples[i];
+      c.beginPath();
+      c.ellipse(rp.x, rp.y, rp.r, rp.r * 0.56, 0, 0, Math.PI * 2);
+      c.strokeStyle = `rgba(255, 255, 255, ${rp.alpha})`;
+      c.lineWidth = 1.8;
+      c.stroke();
+    }
+
+    // Top wave meniscus crest highlight
+    c.beginPath();
+    for (let i = 0; i < WAVE_NODES; i++) {
+      const f = i / (WAVE_NODES - 1);
+      const wx = lerp(leftX, rightX, f);
+      const wy = topY + waveH[i] * (0.28 + lv * 0.72);
+      if (i === 0) c.moveTo(wx, wy);
+      else c.lineTo(wx, wy);
+    }
+    c.strokeStyle = `rgba(255, 255, 255, ${0.42 + lv * 0.35})`;
+    c.lineWidth = 2.4;
+    c.stroke();
+
+    // Sloshing surface shimmer bands
+    const t = performance.now() * 0.0022;
+    c.strokeStyle = `rgba(255, 255, 255, ${0.14 + lv * 0.22})`;
+    c.lineWidth = 2;
+    for (let row = 0; row < 4; row++) {
+      const ry = lerp(topY + 34, botY - 24, row / 3);
+      c.beginPath();
+      for (let x = leftX + 20; x <= rightX - 20; x += 24) {
+        const idx = clamp(Math.floor(((x - leftX) / (rightX - leftX)) * WAVE_NODES), 0, WAVE_NODES - 1);
+        const yOff = Math.sin(t + x * 0.03 + row * 1.7) * (3 + lv * 5) + waveH[idx] * 0.35;
+        if (x === leftX + 20) c.moveTo(x, ry + yOff);
+        else c.lineTo(x, ry + yOff);
+      }
+      c.stroke();
+    }
+
+    c.restore();
+  }
+
+  function renderHighPressureJet(c) {
+    const jetStage = getJetStage(holdTime);
+    const targetX = clamp(pointerX, 20, W - 20);
+    const targetY = clamp(pointerY - 60, 20, H - 55);
+
+    // Stage 1 initial valve kickback & Stage 4 hyper pulsation
+    const kick = (isDown && holdTime < 0.3) ? (1 - holdTime / 0.3) * 14 : 0;
+    const pulse = (isDown && jetStage === 4) ? Math.sin(performance.now() * 0.06) * 2.8 : 0;
+
+    const baseNozzleX = nozzleX + pulse * 0.7;
+    const baseNozzleY = 812 + kick;
+    const ang = Math.atan2(targetY - baseNozzleY, targetX - baseNozzleX);
+    const tipStartX = baseNozzleX + Math.cos(ang) * 44;
+    const tipStartY = baseNozzleY + Math.sin(ang) * 44;
+
+    if (isDown) {
+      c.save();
+
+      // Stage 4 Glowing Water-Mist Halo around impact point
+      if (jetStage === 4) {
+        const haloR = 88 + Math.sin(performance.now() * 0.045) * 10;
+        const haloG = c.createRadialGradient(targetX, targetY, 10, targetX, targetY, haloR);
+        haloG.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+        haloG.addColorStop(0.55, 'rgba(210, 244, 255, 0.28)');
+        haloG.addColorStop(1, 'rgba(210, 244, 255, 0)');
+        c.fillStyle = haloG;
+        c.beginPath();
+        c.arc(targetX, targetY, haloR, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Grazing wash effective radius subtle mist aura (52px ~ 76px)
+      const radii = [52, 64, 76, 76];
+      const wr = radii[jetStage - 1];
+      const splashG = c.createRadialGradient(targetX, targetY, 4, targetX, targetY, wr);
+      splashG.addColorStop(0, 'rgba(255, 255, 255, 0.65)');
+      splashG.addColorStop(0.6, 'rgba(220, 245, 255, 0.22)');
+      splashG.addColorStop(1, 'rgba(220, 245, 255, 0)');
+      c.fillStyle = splashG;
+      c.beginPath();
+      c.arc(targetX, targetY, wr, 0, Math.PI * 2);
+      c.fill();
+
+      // Stream geometry across 4 Continuous Spray Stages:
+      // Stage 1: sharp 8px core; Stage 2: 26px fan tip; Stage 3: boosted 32px fan; Stage 4: pulsating hyper fan
+      const tipHalfWidths = [4, 13, 16, 18 + pulse];
+      const startHalfW = jetStage === 1 ? 3.5 : 4.5;
+      const endHalfW = tipHalfWidths[jetStage - 1];
+      const nx = -Math.sin(ang);
+      const ny = Math.cos(ang);
+
+      // Outer aerated fan mist cone (Stages 2~4)
+      if (jetStage >= 2) {
+        c.beginPath();
+        c.moveTo(tipStartX + nx * startHalfW, tipStartY + ny * startHalfW);
+        c.lineTo(targetX + nx * (endHalfW * 1.45), targetY + ny * (endHalfW * 1.45));
+        c.lineTo(targetX - nx * (endHalfW * 1.45), targetY - ny * (endHalfW * 1.45));
+        c.lineTo(tipStartX - nx * startHalfW, tipStartY - ny * startHalfW);
+        c.closePath();
+        const fanG = c.createLinearGradient(tipStartX, tipStartY, targetX, targetY);
+        fanG.addColorStop(0, 'rgba(215, 245, 255, 0.55)');
+        fanG.addColorStop(0.7, 'rgba(240, 252, 255, 0.42)');
+        fanG.addColorStop(1, 'rgba(255, 255, 255, 0.18)');
+        c.fillStyle = fanG;
+        c.fill();
+      }
+
+      // Main pressurized water jet body
+      c.beginPath();
+      c.moveTo(tipStartX + nx * startHalfW, tipStartY + ny * startHalfW);
+      c.lineTo(targetX + nx * endHalfW, targetY + ny * endHalfW);
+      c.lineTo(targetX - nx * endHalfW, targetY - ny * endHalfW);
+      c.lineTo(tipStartX - nx * startHalfW, tipStartY - ny * startHalfW);
+      c.closePath();
+
+      const coreG = c.createLinearGradient(tipStartX, tipStartY, targetX, targetY);
+      coreG.addColorStop(0, 'rgba(245, 253, 255, 0.96)');
+      coreG.addColorStop(0.5, 'rgba(215, 246, 255, 0.88)');
+      coreG.addColorStop(1, 'rgba(255, 255, 255, 0.78)');
+      c.fillStyle = coreG;
+      c.fill();
+
+      // High-velocity pure white inner core line
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = jetStage === 1 ? 4.5 : 6.0;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(tipStartX, tipStartY);
+      c.lineTo(targetX, targetY);
+      c.stroke();
+
+      // Impact radial star foam burst
+      const spikes = jetStage >= 3 ? 10 : 7;
+      const tNow = performance.now() * 0.02;
+      c.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+      c.lineWidth = 2.4;
+      for (let i = 0; i < spikes; i++) {
+        const sa = (i / spikes) * Math.PI * 2 + tNow;
+        const sl = rand(16, wr * 0.65);
+        c.beginPath();
+        c.moveTo(targetX, targetY);
+        c.lineTo(targetX + Math.cos(sa) * sl, targetY + Math.sin(sa) * sl * 0.82);
+        c.stroke();
+      }
+
+      c.restore();
+    }
+
+    // Expanding Stage 3/4 White Water-Mist Rings
+    for (let i = 0; i < mistRings.length; i++) {
+      const mr = mistRings[i];
+      const alpha = (1 - mr.age / mr.life) * 0.62;
+      c.beginPath();
+      c.ellipse(mr.x, mr.y, mr.r, mr.r * 0.76, 0, 0, Math.PI * 2);
+      c.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      c.lineWidth = 3.2 * (1 - mr.age / mr.life) + 1;
+      c.stroke();
+    }
+
+    // Foreground High-Pressure Washer Nozzle Lance
+    c.save();
+    c.translate(baseNozzleX, baseNozzleY);
+    c.rotate(ang + Math.PI * 0.5);
+
+    // Lance barrel
+    const lanceG = c.createLinearGradient(-12, 0, 12, 0);
+    lanceG.addColorStop(0, '#252a30');
+    lanceG.addColorStop(0.35, '#59636e');
+    lanceG.addColorStop(0.7, '#343b42');
+    lanceG.addColorStop(1, '#1a1e22');
+    c.fillStyle = lanceG;
+    roundRectPath(c, -9, -36, 18, 66, 5);
+    c.fill();
+
+    // Brass / yellow pressure collar & nozzle head
+    c.fillStyle = '#e5b128';
+    roundRectPath(c, -11, -46, 22, 13, 3);
+    c.fill();
+
+    c.fillStyle = '#1f2429';
+    roundRectPath(c, -8, -53, 16, 9, 3);
+    c.fill();
+
+    c.restore();
+  }
+
+  function render() {
+    ctx.save();
+    ctx.scale(DPR, DPR);
+
+    // Apply Hero Beat Screen Shake (振幅 7px・持続 0.18秒)
+    if (shakeTimer > 0) {
+      const decay = shakeTimer / SHAKE_DURATION;
+      const sx = (Math.random() * 2 - 1) * SHAKE_AMP * decay;
+      const sy = (Math.random() * 2 - 1) * SHAKE_AMP * decay;
+      ctx.translate(sx, sy);
+    }
+
+    const floodStage = getFloodStage(totalSprayTime);
+    const wetSheen = clamp((totalSprayTime - 3) / 21, 0, 1);
+
+    // 1) Back Tile Wall (1200x440, 20x8 tiles)
+    ctx.drawImage(wallTileLayer.canvas, 0, 0, W, WALL_H);
+
+    // Wall wet gloss sheen (Stages 2~4)
+    if (wetSheen > 0) {
+      const wg = ctx.createLinearGradient(0, 0, W, WALL_H);
+      wg.addColorStop(0, `rgba(225, 245, 255, ${wetSheen * 0.18})`);
+      wg.addColorStop(0.5, `rgba(255, 255, 255, ${wetSheen * 0.25})`);
+      wg.addColorStop(1, `rgba(200, 232, 248, ${wetSheen * 0.20})`);
+      ctx.fillStyle = wg;
+      ctx.fillRect(0, 0, W, WALL_H);
+    }
+
+    // 2) Persistent Wall Oil Bleed + Curry/Sauce Splatter Layer (Never washes off!)
+    ctx.drawImage(wallOilLayer.canvas, 0, 0, W, WALL_H);
+    ctx.drawImage(wallDirtLayer.canvas, 0, 0, W, WALL_H);
+    renderWallSplashHighlights(ctx);
+
+    // 3) Wall Transparent Sliding Water Streaks (壁の水筋, drawn over dirt)
+    for (let i = 0; i < wallWaterStreaks.length; i++) {
+      const st = wallWaterStreaks[i];
+      const sg = ctx.createLinearGradient(0, st.yTop, 0, st.yBot);
+      sg.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      sg.addColorStop(0.6, `rgba(235, 248, 255, ${st.alpha * 0.65})`);
+      sg.addColorStop(1, `rgba(255, 255, 255, ${st.alpha})`);
+      ctx.strokeStyle = sg;
+      ctx.lineWidth = st.width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(st.x, st.yTop);
+      ctx.lineTo(st.x, st.yBot);
+      ctx.stroke();
+
+      // Droplet meniscus head
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, st.alpha + 0.25)})`;
+      ctx.beginPath();
+      ctx.arc(st.x, st.yBot, st.width * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4) Stainless Steel Sink Counter (Y: 440~800)
+    ctx.drawImage(counterLayer.canvas, 0, 0, W, H);
+
+    if (wetSheen > 0) {
+      // Wet reflections on stainless counter rim & deck
+      ctx.fillStyle = `rgba(235, 248, 255, ${wetSheen * 0.19})`;
+      ctx.fillRect(0, 440, W, 18);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${wetSheen * 0.55})`;
+      ctx.lineWidth = 2.2;
+      roundRectPath(ctx, 248, 468, 584, 284, 30);
+      ctx.stroke();
+    }
+
+    // 5) Gooseneck Faucet (mounted at center back deck X:540)
+    drawGooseneckFaucet(ctx, wetSheen);
+
+    // 6) Left Unwashed Waiting Plate Stack (X: 40~220, initial 9 dirty plates)
+    for (let i = 0; i < waitingQueue.length; i++) {
+      const p = waitingQueue[i];
+      const wx = 130 + ((i % 3) - 1) * 2.2;
+      const wy = 645 - i * 13;
+      ctx.drawImage(p.thumb, wx - 120, wy - 105, 240, 210);
+    }
+
+    // 7) Sink Basin Retained Water (under plate when low, sloshing around plate when high)
+    if (sinkWaterLevel < 0.55) {
+      renderSinkWater(ctx, floodStage);
+    }
+
+    // 8) Active Dirty Plate inside Sink Basin
+    if (activePlate) {
+      let px = sinkPlatePhys.baseX + sinkPlatePhys.offX;
+      let py = sinkPlatePhys.baseY + sinkPlatePhys.offY - sinkPlatePhys.liftZ;
+      if (sinkPlatePhys.entering > 0) {
+        const t = 1 - sinkPlatePhys.entering / 0.36;
+        const ease = 1 - Math.pow(1 - t, 3);
+        px = lerp(sinkPlatePhys.fromX, sinkPlatePhys.baseX, ease);
+        py = lerp(sinkPlatePhys.fromY, sinkPlatePhys.baseY, ease) - Math.sin(t * Math.PI) * 58;
+      } else {
+        // Sink floor underwater shadow beneath floating plate
+        const shadowScale = clamp(1 - sinkPlatePhys.liftZ / 160, 0.72, 1);
+        ctx.save();
+        ctx.translate(sinkPlatePhys.baseX + sinkPlatePhys.offX, sinkPlatePhys.baseY + sinkPlatePhys.offY + 12);
+        ctx.scale(shadowScale, 0.78 * shadowScale);
+        ctx.beginPath();
+        ctx.arc(0, 0, 102, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(22, 30, 38, ${0.28 - (sinkPlatePhys.liftZ / 65) * 0.14})`;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const scaleY = 0.88 + (sinkPlatePhys.liftZ / 65) * 0.08;
+      renderPlateVisual(ctx, px, py, scaleY, sinkPlatePhys.tilt, {
+        pal: activePlate.pal,
+        patches: activePlate.patches,
+        chunks: activePlate.chunks,
+        pureClean: false,
+        glossBoost: activePlate.washedRatio
+      });
+    }
+
+    if (sinkWaterLevel >= 0.55) {
+      renderSinkWater(ctx, floodStage);
+    }
+
+    // 9) Accumulating Transparent Water Beads (Max 350 across Wall, Faucet & Counter)
+    for (let i = 0; i < waterBeads.length; i++) {
+      const b = waterBeads[i];
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(215, 240, 255, 0.28)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(35, 55, 72, 0.16)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // Bright specular water droplet pin-light
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, Math.max(0.9, b.r * 0.34), 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.84 + b.twinkle * 0.16})`;
+      ctx.fill();
+    }
+
+    // 10) Hero Beat Flash Effects (0.06s Streaks, 320px Flash Ring, 10 Sharp Light Rays)
+    for (let i = 0; i < heroEffects.length; i++) {
+      const hf = heroEffects[i];
+
+      // 0.06秒の超高速残像筋 (connects plate & wall splash on exact same beat!)
+      if (hf.age <= 0.065) {
+        const sAlpha = clamp(1 - hf.age / 0.065, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = sAlpha * 0.92;
+        for (let k = 0; k < hf.streaks.length; k++) {
+          const st = hf.streaks[k];
+          ctx.strokeStyle = st.color;
+          ctx.lineWidth = st.w * sAlpha + 1.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(st.sx, st.sy);
+          ctx.quadraticCurveTo(st.ctrlX, st.ctrlY, st.ex, st.ey);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 10本の鋭い放射光条 (長さ180〜260px) & 直径320pxの白いフラッシュリング
+      const pNorm = clamp(hf.age / 0.32, 0, 1);
+      const fade = 1 - pNorm;
+      ctx.save();
+      ctx.translate(hf.px, hf.py);
+
+      // Diameter 320px (radius 160px) expanding white flash ring
+      const ringR = lerp(42, 160, Math.pow(pNorm, 0.45));
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${fade * 0.95})`;
+      ctx.lineWidth = 14 * fade + 1.5;
+      ctx.stroke();
+
+      // Core gleam glow
+      if (hf.age < 0.14) {
+        const coreA = (1 - hf.age / 0.14) * 0.85;
+        const cg = ctx.createRadialGradient(0, 0, 10, 0, 0, 155);
+        cg.addColorStop(0, `rgba(255, 255, 255, ${coreA})`);
+        cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 155, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 10 sharp radial light rays (180px ~ 260px)
+      for (let r = 0; r < hf.rays.length; r++) {
+        const ray = hf.rays[r];
+        const curLen = ray.len * (0.65 + 0.45 * Math.pow(pNorm, 0.35));
+        const rw = ray.width * fade;
+        ctx.save();
+        ctx.rotate(ray.angle + hf.age * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(0, -rw);
+        cLineRay(ctx, curLen, rw, fade);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    // 11) Active Particles (Curry Droplets, White Water Foam, Plumes)
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const p = particlePool[i];
+      if (!p.active || p.type === 2 || p.type === 4) continue; // Sparkles drawn above clean stack
+      const alpha = clamp(1 - p.age / p.life, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (p.type === 0) {
+        // Pulverized curry/sauce droplet
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (p.r > 5) {
+          ctx.fillStyle = p.hiColor;
+          ctx.globalAlpha = alpha * 0.55;
+          ctx.beginPath();
+          ctx.arc(p.x - p.r * 0.28, p.y - p.r * 0.28, p.r * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // Water foam / plume particle
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x - p.r * 0.25, p.y - p.r * 0.25, p.r * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 12) Stage 4 Kitchen-Wide Drifting Water Mist (半透明ミスト粒子 35〜50個, behind protected clean stack!)
+    if (floodStage >= 3) {
+      const mistCount = floodStage === 4 ? 46 : 20;
+      const baseMistAlpha = floodStage === 4 ? 0.14 : 0.06;
+      for (let i = 0; i < mistCount; i++) {
+        const mp = mistParticles[i];
+        const mg = ctx.createRadialGradient(mp.x, mp.y, 4, mp.x, mp.y, mp.r);
+        mg.addColorStop(0, `rgba(245, 252, 255, ${baseMistAlpha})`);
+        mg.addColorStop(1, 'rgba(245, 252, 255, 0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y, mp.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 13) Protected Clean Layer: Right Stacked Sparkling Clean Plates (X: 860~1160, 14px step, ±3px jitter)
+    if (stackedPlates.length > 0) {
+      // Pure white & luminous aura growing with stack height
+      const towerGlow = clamp(stackedPlates.length / 10, 0.18, 1.0);
+      const topPlate = stackedPlates[stackedPlates.length - 1];
+      const midY = (648 + topPlate.y) * 0.5;
+      const auraR = 165 + stackedPlates.length * 13 + (tenthCompleted ? Math.sin(performance.now() * 0.004) * 16 : 0);
+      const auraG = ctx.createRadialGradient(1010, midY, 24, 1010, midY, auraR);
+      auraG.addColorStop(0, `rgba(255, 255, 255, ${0.32 + towerGlow * (tenthCompleted ? 0.44 : 0.28)})`);
+      auraG.addColorStop(0.55, `rgba(220, 244, 255, ${0.16 + towerGlow * 0.18})`);
+      auraG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = auraG;
+      ctx.beginPath();
+      ctx.arc(1010, midY, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < stackedPlates.length; i++) {
+        const sp = stackedPlates[i];
+        renderPlateVisual(ctx, sp.x, sp.y, 0.76, 0, {
+          pureClean: true,
+          glossBoost: 1
+        });
+
+        // Landing flash & 10-plate bottom-to-top cascade plate gleam
+        if (sp.flash > 0) {
+          ctx.save();
+          ctx.translate(sp.x, sp.y);
+          ctx.scale(1, 0.76);
+          ctx.beginPath();
+          ctx.arc(0, 0, 107 + sp.flash * 14, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${clamp(sp.flash * 0.58, 0, 0.85)})`;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Large landing / cascade cross-flare sparkles drawn on top of all stacked plates
+      for (let i = 0; i < stackedPlates.length; i++) {
+        const sp = stackedPlates[i];
+        if (sp.flash > 0.22) {
+          const fAlpha = clamp(sp.flash, 0, 1);
+          drawLargeStackSparkle(ctx, sp.x - 78, sp.y - 14, 34 * sp.flash, fAlpha, '#ffd966');
+          drawLargeStackSparkle(ctx, sp.x + 82, sp.y + 10, 29 * sp.flash, fAlpha, '#8cd6ff');
+        }
+      }
+
+      // Persistent large rhythmic twinkling cross-flares framing & crowning the clean plate stack
+      const nowMs = performance.now();
+      const anchorFlares = [
+        { x: topPlate.x - 72, y: topPlate.y - 44, r: 32, tint: '#ffd966', speed: 0.0044, phase: 0.0 },
+        { x: topPlate.x + 76, y: topPlate.y - 24, r: 29, tint: '#8cd6ff', speed: 0.0051, phase: 2.1 },
+        { x: topPlate.x - 16, y: topPlate.y + 52, r: 26, tint: '#ffd966', speed: 0.0038, phase: 4.2 }
+      ];
+
+      if (stackedPlates.length >= 4) {
+        const midA = stackedPlates[Math.floor(stackedPlates.length * 0.5)];
+        const midB = stackedPlates[Math.floor(stackedPlates.length * 0.2)];
+        anchorFlares.push(
+          { x: midA.x - 98, y: midA.y + 8, r: 30, tint: '#8cd6ff', speed: 0.0047, phase: 1.2 },
+          { x: midB.x + 98, y: midB.y + 26, r: 28, tint: '#ffd966', speed: 0.0041, phase: 3.4 }
+        );
+      }
+
+      if (tenthCompleted) {
+        const upperMid = stackedPlates[7];
+        const lowerBase = stackedPlates[1];
+        anchorFlares.push(
+          { x: topPlate.x + 6, y: topPlate.y - 74, r: 40, tint: '#ffd966', speed: 0.0053, phase: 0.8 },
+          { x: upperMid.x + 102, y: upperMid.y - 4, r: 33, tint: '#8cd6ff', speed: 0.0049, phase: 5.0 },
+          { x: lowerBase.x - 92, y: lowerBase.y + 46, r: 30, tint: '#ffd966', speed: 0.0043, phase: 2.7 }
+        );
+      }
+
+      for (let i = 0; i < anchorFlares.length; i++) {
+        const af = anchorFlares[i];
+        const wave = 0.5 + 0.5 * Math.sin(nowMs * af.speed + af.phase);
+        const pulseScale = 0.58 + 0.57 * Math.pow(wave, 1.25);
+        const pulseAlpha = 0.48 + 0.52 * wave;
+        drawLargeStackSparkle(ctx, af.x, af.y, af.r * pulseScale, pulseAlpha, af.tint);
+      }
+    }
+
+    // 14) Flying Clean Plate (0.45s parabolic arc right after Hero Beat)
+    for (let i = 0; i < flyingPlates.length; i++) {
+      const fp = flyingPlates[i];
+      const t = clamp(fp.age / fp.duration, 0, 1);
+      const ease = 1 - Math.pow(1 - t, 2.2);
+      const fx = lerp(fp.startX, fp.destX, ease);
+      const fy = lerp(fp.startY, fp.destY, t) - Math.sin(t * Math.PI) * 185;
+      const fScaleY = lerp(0.92, 0.76, t);
+      const fTilt = lerp(fp.startTilt, 0, ease);
+
+      renderPlateVisual(ctx, fx, fy, fScaleY, fTilt, {
+        pureClean: true,
+        glossBoost: 1
+      });
+    }
+
+    // 15) Platinum Sparkle Particles (Hero Beat 28 sparkles + Clean Stack large sparkles)
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const p = particlePool[i];
+      if (!p.active || (p.type !== 2 && p.type !== 4)) continue;
+      const lifeRatio = p.age / p.life;
+      const alpha = Math.sin(lifeRatio * Math.PI);
+      if (p.type === 4) {
+        drawLargeStackSparkle(ctx, p.x, p.y, p.r * (0.65 + 0.55 * alpha), clamp(alpha, 0, 1), p.hiColor);
+      } else {
+        drawSparkleStar(ctx, p.x, p.y, p.r * (0.7 + 0.5 * alpha), clamp(alpha, 0, 1), p.color);
+      }
+    }
+
+    // 16) High-Pressure Jet Stream & Foreground Nozzle Lance
+    renderHighPressureJet(ctx);
+
+    ctx.restore();
+  }
+
+  function cLineRay(c, curLen, rw, fade) {
+    c.lineTo(curLen, 0);
+    c.lineTo(0, rw);
+    c.lineTo(-24 * fade, 0);
+    c.closePath();
+    c.fillStyle = `rgba(255, 255, 255, ${fade * 0.94})`;
+    c.fill();
+  }
+
+  // =========================================================
+  // Main 60fps Animation Loop
+  // =========================================================
+  let lastTime = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
