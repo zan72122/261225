@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" id="theme">
+<title>Harbour Lights · A winter miniature</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; overflow:hidden; background:var(--deep); color:var(--paper); font:16px/1.45 system-ui, sans-serif; user-select:none; -webkit-user-select:none}
+canvas {display:block; position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair}
+nav {position:fixed; top:max(18px,env(safe-area-inset-top)); inset-inline:0; display:flex; justify-content:center; gap:10px; pointer-events:none}
+button, #meter, details[open] section, summary {
+  border:1px solid color-mix(in oklch,var(--trim) 75%,transparent);
+  background:color-mix(in oklch,var(--ink) 89%,transparent);
+  box-shadow:0 4px 14px color-mix(in oklch,var(--contact) 32%,transparent), inset 0 0 0 3px var(--ink),inset 0 0 0 4px color-mix(in oklch,var(--mist) 18%,transparent);
+  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px)
+}
+#meter {height:48px; display:flex; align-items:center; padding:0 20px 0 15px; gap:13px; border-radius:28px}
+#meter svg {width:25px; height:30px; color:var(--honey)}
+#dots {display:flex; gap:10px; border-inline-start:1px solid var(--steel); padding:4px 0 4px 13px}
+.dot {width:11px; height:11px; border:1.5px solid var(--mist); background:var(--slate); border-radius:50%; transition:background .3s}
+.dot.on {background:var(--honey); border-color:var(--paper); box-shadow:0 0 8px var(--flame); animation:pop .45s ease-out}
+@keyframes pop {50%{transform:scale(1.5)}}
+details {position:fixed; right:max(18px,env(safe-area-inset-right)); top:max(18px,env(safe-area-inset-top))}
+button,summary {display:grid; place-items:center; width:48px; height:48px; border-radius:50%; color:var(--trim); cursor:pointer; pointer-events:auto}
+button[hidden]{display:none}
+button svg,summary svg {width:23px; height:23px}
+button {color:var(--honey);animation:pop .5s .2s ease-out}
+summary {margin-left:auto; list-style:none}
+summary::-webkit-details-marker {display:none}
+summary:hover,button:hover,summary:focus-visible,button:focus-visible {outline:2px solid var(--honey); outline-offset:2px}
+section {width:min(320px,88vw); max-height:70dvh; overflow:auto; margin-top:10px; border-radius:20px; padding:18px 22px}
+h1 {font:600 24px/1.2 Georgia,serif; margin:0 0 12px; color:var(--trim)}
+p {margin:10px 0 0; font-size:15px}
+b {color:var(--honey)}
+#status {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden}
+@media(max-width:520px),(max-height:540px){
+  nav {justify-content:start; left:max(12px,env(safe-area-inset-left)); top:max(10px,env(safe-area-inset-top))}
+  details {right:max(12px,env(safe-area-inset-right)); top:max(10px,env(safe-area-inset-top))}
+  #meter {height:44px; gap:8px; padding:0 12px}
+  #dots {gap:clamp(5px,1.7vw,9px); padding-left:9px}
+  .dot {width:10px; height:10px}
+  button,summary {width:44px; height:44px}
+}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas aria-label="Snowy harbour. Tap ground, lamps or doors. Move with arrows or WASD and use E near doors."></canvas>
+<nav aria-label="Lamp progress">
+  <div id="meter" role="progressbar" aria-label="Lamps lit" aria-valuemin="0">
+    <svg viewBox="0 0 28 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <path d="M11 6a3 3 0 1 1 6 0M4 11l7-5h6l7 5zM6 11l2 13h12l2-13M8 24l-2 3h16l-2-3M14 27v2"/>
+      <path d="M14 13l1.5 3.5L18 18l-2.5 1.5L14 23l-1.5-3.5L10 18l2.5-1.5z" fill="currentColor" stroke="none"/>
+    </svg><div id="dots"></div>
+  </div>
+  <button type="button" id="replay" aria-label="Replay" title="Replay" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1.3 7"/>
+    </svg>
+  </button>
+</nav>
+<details id="help">
+  <summary aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M7.5 8a4.5 4.5 0 1 1 7 3.7C13 12.7 12 13 12 15M12 19v.15"/></svg></summary>
+  <section>
+    <h1>Harbour Lights</h1>
+    <p><b>Light every lamp</b> to ring the bell and wake the town.</p>
+    <p>Tap the snow or a lamp to glide there. Lamps glow as you pass.</p>
+    <p>Tap a pier door to open it. Tap the open door or a post to close it. Step clear first.</p>
+    <p>Drag to turn. Pinch or scroll to zoom. You can also move with WASD or the arrows and use E at a door.</p>
+  </section>
+</details>
+<div role="status" id="status"></div>
+<script type="application/json" id="semantics">
+[
+  {"id":"west-pier","type":"lamp","position":[-8.35,0,9.12],"radius":1.32,"state":"unlit"},
+  {"id":"fish-market","type":"lamp","position":[-11,0,-1.48],"radius":1.32,"state":"unlit"},
+  {"id":"west-square","type":"lamp","position":[-3.05,0,-1.17],"radius":1.32,"state":"unlit"},
+  {"id":"west-landing","type":"lamp","position":[-2.9,0,5.7],"radius":1.32,"state":"unlit"},
+  {"id":"east-landing","type":"lamp","position":[2.9,0,5.7],"radius":1.32,"state":"unlit"},
+  {"id":"east-square","type":"lamp","position":[3.05,0,-1.17],"radius":1.32,"state":"unlit"},
+  {"id":"bakery","type":"lamp","position":[11,0,-1.48],"radius":1.32,"state":"unlit"},
+  {"id":"east-pier","type":"lamp","position":[8.35,0,9.12],"radius":1.32,"state":"unlit"},
+  {"id":"west-door","type":"door","position":[-8.35,0,4.08],"radius":2.78,"state":"closed","width":2.22,"hinge":-1},
+  {"id":"east-door","type":"door","position":[8.35,0,4.08],"radius":2.78,"state":"closed","width":2.22,"hinge":1},
+  {"id":"herring-house","type":"house","position":[-8.55,0,-4.62],"radius":1.9,"state":"asleep","width":3.8,"depth":4.3,"height":3.65,"paint":"berry"},
+  {"id":"post-office","type":"house","position":[-4.49,0,-5.1],"radius":1.67,"state":"asleep","width":3.34,"depth":3.65,"height":4.5,"paint":"turquoise"},
+  {"id":"belfry","type":"house","position":[0,0,-4.46],"radius":1.86,"state":"asleep","width":3.72,"depth":4.48,"height":4.48,"paint":"butter","tower":true},
+  {"id":"net-loft","type":"house","position":[4.55,0,-4.94],"radius":1.73,"state":"asleep","width":3.46,"depth":3.98,"height":3.65,"paint":"apricot"},
+  {"id":"bakehouse","type":"house","position":[8.58,0,-4.73],"radius":1.92,"state":"asleep","width":3.84,"depth":4.28,"height":4.25,"paint":"rose"},
+  {"id":"harbour-bell","type":"bell","position":[0,7.27,-3.39],"radius":0.82,"state":"still","trigger":"all-lamps-lit"}
+]
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+// Colours enter both the scene and the interface through this table.
+const PALETTE_OKLCH = {
+  key:[.94,.045,82], fill:[.78,.055,235], contact:[.28,.035,272],
+  deep:[.348,.107,265], sea:[.534,.12,237], ripple:[.758,.099,215], waterline:[.56,.097,238],
+  ink:[.245,.065,265], paper:[.975,.02,89], trim:[.905,.078,82], steel:[.55,.076,257],
+  slate:[.415,.082,258], mist:[.79,.045,241], snow:[.937,.031,249], ice:[.78,.072,234],
+  track:[.85,.05,245], powder:[.89,.044,250], lens:[.726,.135,212],
+  foundation:[.416,.063,254], stone:[.55,.059,259], pine:[.39,.065,186], spruce:[.48,.08,183],
+  berry:[.565,.163,19], turquoise:[.625,.102,196], butter:[.844,.1,83], apricot:[.743,.143,52],
+  rose:[.64,.157,6], clay:[.5,.112,28], wood:[.437,.086,39], oak:[.631,.106,55],
+  wine:[.342,.084,1], brass:[.736,.13,78], gold:[.87,.15,87], honey:[.915,.133,91],
+  flame:[.794,.16,58], light:[.973,.071,94], peacock:[.395,.085,227], roof:[.365,.089,261],
+  aqua:[.739,.119,196], glass:[.524,.104,253], mint:[.914,.092,177], sparkle:[.935,.061,208],
+  gown:[.523,.225,296], lilac:[.738,.156,305], velvet:[.382,.155,297], cape:[.58,.212,346],
+  cheek:[.772,.14,27], skin:[.848,.083,54], hair:[.463,.121,36], curl:[.61,.138,43]
+};
+function oklchToThreeColor([L,C,H]){
+  const a=C*Math.cos(H*Math.PI/180), b=C*Math.sin(H*Math.PI/180);
+  const l=(L+.3963377774*a+.2158037573*b)**3;
+  const m=(L-.1055613458*a-.0638541728*b)**3;
+  const s=(L-.0894841775*a-1.291485548*b)**3;
+  // OKLab to linear sRGB. Three's working space is already linear.
+  const rgb=[4.0767416621*l-3.3077115913*m+.2309699292*s,
+    -1.2684380046*l+2.6097574011*m-.3413193965*s,
+    -.0041960863*l-.7034186147*m+1.707614701*s];
+  return new THREE.Color(...rgb.map(c=>THREE.MathUtils.clamp(c,0,1)));
+}
+const palette={};
+for(const [name,values] of Object.entries(PALETTE_OKLCH)){
+  palette[name]=oklchToThreeColor(values);
+  document.documentElement.style.setProperty('--'+name,'oklch('+values.join(' ')+')');
+}
+document.querySelector('#theme').content=palette.deep.getStyle();
+const source=JSON.parse(document.querySelector('#semantics').textContent);
+const objects=source.map(o=>({...o,x:o.position[0],z:o.position[2]}));
+const ofType=type=>objects.filter(o=>o.type===type);
+const lamps=ofType('lamp'), doors=ofType('door'), houses=ofType('house'), [bell]=ofType('bell');
+const canvas=document.querySelector('canvas'), replay=document.querySelector('#replay');
+const help=document.querySelector('#help'), meter=document.querySelector('#meter'), status=document.querySelector('#status');
+meter.setAttribute('aria-valuemax',lamps.length);
+const dots=lamps.map(()=>{
+  const dot=document.createElement('span'); dot.className='dot'; document.querySelector('#dots').appendChild(dot); return dot;
+});
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.06;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+scene.background=palette.deep;
+const camera=new THREE.OrthographicCamera(-16,16,10,-10,.1,140);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true; controls.dampingFactor=.12;
+controls.enablePan=false;
+controls.minPolarAngle=.43; controls.maxPolarAngle=1.16;
+controls.minAzimuthAngle=-1.15; controls.maxAzimuthAngle=1.15;
+controls.minZoom=.76; controls.maxZoom=2.25; controls.rotateSpeed=.65;
+const v3=(...args)=>new THREE.Vector3(...args);
+const harbourCentre=v3(0,3.1,-.08), homeOffset=v3(9,35.6,44).sub(harbourCentre);
+function home(){
+  controls.target.copy(harbourCentre);
+  camera.position.copy(controls.target).add(homeOffset);
+  camera.zoom=1; camera.updateProjectionMatrix(); controls.update();
+}
+function resize(){
+  const aspect=innerWidth/innerHeight;
+  const h=Math.max(23.9,32.9/aspect);
+  Object.assign(camera,{left:-h*aspect/2,right:h*aspect/2,top:h/2,bottom:-h/2});
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(2,devicePixelRatio,Math.sqrt(3300000/(innerWidth*innerHeight))));
+  renderer.setSize(innerWidth,innerHeight,false);
+}
+home(); resize(); addEventListener('resize',resize);
+const key=new THREE.DirectionalLight(palette.key,2.14);
+key.position.set(-11,18,9); key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-19,right:19,top:17,bottom:-17,near:.5,far:55});
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias=-.00025; key.shadow.normalBias=.025; key.shadow.radius=3;
+scene.add(key,new THREE.HemisphereLight(palette.fill,palette.contact,2.02));
+const rim=new THREE.DirectionalLight(palette.ice,1.6);
+rim.position.set(5,6,-10);scene.add(rim);
+
+const PI=Math.PI, TAU=PI*2, clamp=THREE.MathUtils.clamp;
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+let seed=19271;
+function rand(){ seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296; }
+function group(parent,x=0,y=0,z=0){
+  const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g;
+}
+const village=group(scene), mats=new Map(), shapes=new Map();
+function mat(name){
+  if(typeof name!=='string')return name;
+  if(!mats.has(name))mats.set(name,new THREE.MeshStandardMaterial({color:palette[name],roughness:.8}));
+  return mats.get(name);
+}
+function bright(name,strength=1){
+  return new THREE.MeshBasicMaterial({color:palette[name].clone().multiplyScalar(strength)});
+}
+function shape(id,make){
+  if(!shapes.has(id))shapes.set(id,make());
+  return shapes.get(id);
+}
+function solid(parent,geometry,c,x,y,z,w=1,h=1,d=1){
+  const m=new THREE.Mesh(geometry,mat(c));
+  m.position.set(x,y,z);m.scale.set(w,h,d);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+const cube=new THREE.BoxGeometry(), ball=new THREE.SphereGeometry(1,16,10);
+const box=(p,c,x,y,z,w,h,d)=>solid(p,cube,c,x,y,z,w,h,d);
+const orb=(p,c,x,y,z,w,h=w,d=w)=>solid(p,ball,c,x,y,z,w,h,d);
+function cyl(p,c,x,y,z,r,h,top=r,n=12){
+  const ratio=top/r;
+  return solid(p,shape('c'+n+','+ratio,()=>new THREE.CylinderGeometry(ratio,1,1,n)),c,x,y,z,r,h,r);
+}
+function beam(p,c,a,b,r,n=8){
+  const delta=v3(...b).sub(v3(...a)), mid=delta.clone().multiplyScalar(.5).add(v3(...a));
+  const m=cyl(p,c,mid.x,mid.y,mid.z,r,delta.length(),r,n);
+  m.quaternion.setFromUnitVectors(v3(0,1,0),delta.normalize());return m;
+}
+function ring(p,c,x,y,z,r,width){
+  const m=solid(p,shape('ring'+width,()=>new THREE.TorusGeometry(1,width,6,36)),c,x,y,z,r,r,r);
+  m.castShadow=false;return m;
+}
+// Bake the many small, immobile details into batches per shape and material.
+function batch(root){
+  root.updateWorldMatrix(true,true);
+  const inv=root.matrixWorld.clone().invert(), groups=new Map();
+  root.traverse(m=>{
+    if(!m.isMesh || m.material.transparent)return;
+    const id=m.geometry.uuid+':'+m.material.uuid+':'+m.castShadow;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(m);
+  });
+  for(const list of groups.values()){
+    if(list.length<2)continue;
+    const first=list[0], mesh=new THREE.InstancedMesh(first.geometry,first.material,list.length);
+    mesh.castShadow=first.castShadow;mesh.receiveShadow=true;
+    list.forEach((m,i)=>{mesh.setMatrixAt(i,new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld));m.removeFromParent()});
+    root.add(mesh);
+  }
+}
+// Procedural alpha falloff for soft contact, glass bloom and light on snow.
+function falloff(power){
+  const size=96, data=new Uint8Array(size*size*4);
+  for(let i=0;i<size*size;i++){
+    const r=Math.hypot((i%size+.5)/size*2-1,(Math.floor(i/size)+.5)/size*2-1);
+    const intensity=Math.round(255*Math.pow(Math.max(0,1-r*r),power));
+    data.set([intensity,intensity,intensity,255],i*4);
+  }
+  const t=new THREE.DataTexture(data,size,size);
+  t.magFilter=t.minFilter=THREE.LinearFilter; t.needsUpdate=true;return t;
+}
+const soft=falloff(2.7),hot=falloff(4);
+function spot(p,x,y,z,w,d,color='contact',opacity=.54){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({
+    color:palette[color],transparent:true,alphaMap:soft,opacity,depthWrite:false,toneMapped:false
+  }));
+  m.rotation.x=-PI/2;m.position.set(x,y,z);p.add(m);return m;
+}
+function glow(p,x,y,z,size,c,opacity){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({color:palette[c],alphaMap:hot,transparent:true,
+    blending:THREE.AdditiveBlending,opacity,depthWrite:false,toneMapped:false}));
+  s.position.set(x,y,z);s.scale.setScalar(size);p.add(s);return s;
+}
+// A faceted, depth-coloured inlet. The cyan shallows follow the outline of each pier.
+const docks=[{x:0,w:24,back:-7,front:3.5},{x:0,w:7.3,back:3.5,front:6.55},
+  ...doors.map(d=>({x:d.x,w:3.7,back:3.5,front:10.18,pier:true}))];
+const outerDocks=docks.slice(1);
+const waterLevel=-.96;
+function water(){
+  const grid=new THREE.PlaneGeometry(150,150,115,155);
+  grid.rotateX(-PI/2);
+  const attr=grid.attributes.position, colors=[];
+  for(let i=0;i<attr.count;i++){
+    const x=attr.getX(i)+rand()*.72, z=attr.getZ(i)+rand()*.55;
+    attr.setXYZ(i,x,(rand()-.5)*.067,z);
+    const distance=Math.min(...docks.map(d=>Math.hypot(
+      Math.max(0,Math.abs(x-d.x)-d.w/2),Math.max(0,d.back-z,z-d.front))));
+    const f=clamp(1-distance/9,0,1);
+    const c=palette.deep.clone().lerp(palette.sea,f*f*.81).lerp(palette.ripple,f**9*.41);
+    colors.push(...c.multiplyScalar(.88+rand()*.19).toArray());
+  }
+  grid.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  grid.computeVertexNormals();
+  const sea=new THREE.Mesh(grid,new THREE.MeshStandardMaterial({
+    vertexColors:true, color:palette.snow,roughness:.91,flatShading:true
+  }));
+  sea.position.y=waterLevel;sea.receiveShadow=true;scene.add(sea);
+}
+water();
+const drift=[], reflections=group(scene), wreathLight=bright('honey',2.6), mooringLight=bright('flame',1.85);
+function sparkle(p,x,y,z,r,c){
+  const g=group(p,x,y,z);
+  for(const a of [0,PI/2]){
+    const m=solid(g,shape('star',()=>new THREE.OctahedronGeometry(1)),c,0,0,0,r*.245,r,.023);
+    m.rotation.z=a;m.castShadow=false;
+  }
+  return g;
+}
+function iceFloe(x,z,size,cap){
+  const g=group(village,x,waterLevel,z);g.rotation.y=rand()*PI;g.scale.set(size,1,size*(.53+rand()*.45));
+  cyl(g,'ice',0,.04,0,1,.23,.96,7);
+  cyl(g,'snow',0,.18,0,.967,cap,.86,7);
+  return g;
+}
+function pine(x,z,size,y=0){
+  const g=group(village,x,y,z);g.rotation.y=rand()*TAU;g.scale.setScalar(size);
+  cyl(g,'wood',0,.14,0,.044,.28);
+  for(let i=0;i<3;i++){
+    const r=.276-i*.053,base=.12+i*.216;
+    cyl(g,i===0?'pine':'spruce',0,base+.201,0,r,.402,0,9);
+    cyl(g,'snow',0,base+.264,0,r*.927,.437,0,9);
+  }
+  if(y>=0)spot(g,0,.025,0,.91,.72);
+}
+function boat(x,z,rot,paint){
+  const hull=group(scene,x,waterLevel,z);hull.rotation.y=rot;
+  const outline=new THREE.Shape();
+  outline.moveTo(-1.8,-.72);outline.lineTo(.8,-.72);outline.lineTo(1.64,-.45);
+  outline.lineTo(2.13,0);outline.lineTo(1.64,.45);outline.lineTo(.8,.72);outline.lineTo(-1.8,.72);outline.closePath();
+  const plate=shape('boat',()=>new THREE.ExtrudeGeometry(outline,{depth:1,bevelEnabled:false}));
+  for(const [y,r,h,c] of [[-.06,.92,.4,'wine'],[.28,1,.42,paint],[.64,1.04,.14,'paper'],[.76,.87,.04,'oak']]){
+    solid(hull,plate,c,0,y,0,r,r,h).rotation.x=-PI/2;
+  }
+  box(hull,'butter',-.48,1.14,0,1.34,.83,1.14);
+  for(const s of [-1,1]){
+    for(const X of [-.79,-.17])box(hull,'peacock',X,1.21,s*.581,.49,.43,.057);
+    for(const X of [-1.24,.68]){
+      ring(hull,'ink',X,.57,s*.768,.23,.32);
+      beam(hull,'wood',[X,.94,s*.69],[X,.8,s*.768],.036);
+    }
+    box(hull,'peacock',.21,1.2,s*.26,.055,.47,.45);
+  }
+  box(hull,paint,-.48,1.58,0,1.62,.16,1.39);
+  box(hull,'snow',-.48,1.71,0,1.69,.14,1.41);
+  cyl(hull,'roof',-.92,1.96,0,.16,.48);cyl(hull,paint,-.92,2.17,0,.182,.18);
+  cyl(hull,'oak',.65,1.83,0,.052,2.14);
+  box(hull,'brass',.65,2.21,0,.08,.074,1.42);
+  box(hull,'berry',.98,2.71,0,.66,.34,.06);
+  orb(hull,wreathLight,.65,3,0,.115);glow(hull,.65,3,0,1.52,'flame',.76);
+  for(const s of [-1,1])beam(hull,'wood',[.65,2.22,s*.7],[1.56,.84,s*.36],.018);
+  batch(hull);drift.push(hull);
+}
+function seascape(){
+  for(let i=0;i<560;i++){
+    const x=rand()*66-33,z=rand()*52-26;
+    if(Math.abs(x)<11.8 && z>=-7 && z<3.4)continue;
+    const c=rand()<.73?'waterline':'ripple';
+    const m=box(reflections,c,x,waterLevel+.053+rand()*.02,z,.083+rand()**2*.89,.014,.024+rand()*.053);
+    m.castShadow=false;
+  }
+  batch(reflections);
+  for(const [x,z,r] of [[-16,-10,2.87],[16.1,-12,3.14],[5,-19,4.6],[-6,-16,2.7],[-23,5,3.4],[21,7,3.1]]){
+    iceFloe(x,z,r,.47);
+    for(let i=-1;i<=1;i++)pine(x+i*r*.45,z+rand()*.69,r*(i===0?1.38:.89),-.59);
+  }
+  for(let i=0;i<78;i++){
+    const x=rand()*48-24,z=rand()*42-21;
+    if((Math.abs(x)<13.5 && z>-8 && z<12) || (Math.abs(x)<18 && Math.abs(z)<6))continue;
+    iceFloe(x,z,.26+rand()*.98,.09+rand()*.15);
+  }
+  for(const [x,z,r] of [[4.88,7.59,.72],[5.29,8.5,.28],[-5.46,5.31,.4],[-13,6.36,.88],
+      [1.24,9.4,.32],[-11.52,10.11,.59],[11.48,8.6,.91],[12.52,7.72,.47]])iceFloe(x,z,r,.14);
+  boat(-14.12,1.3,1.14,'berry');boat(14.31,1.86,-1.2,'turquoise');
+  for(const s of [-1,1]){
+    pine(s*11.06,-5.43,4.56);
+    pine(s*11.61,-3.79,2.91);
+    pine(s*2.29,-5.74,5.47);
+    pine(s*6.64,-6.35,3.48);
+    for(let i=0;i<4;i++){
+      const x=s*(4.72+i*.33);
+      orb(village,'snow',x,.04,3.37,.42,.125+rand()*.19,.32);
+    }
+  }
+}
+function buildDock({x,w,back,front,pier}){
+  const len=front-back, mid=(back+front)/2;
+  box(village,pier?'wood':'foundation',x,-.72,mid,w,1.16,len);
+  box(village,'ice',x,-.16,mid,w+.08,.19,len+.08);
+  box(village,'snow',x,-.068,mid,w+.13,.136,len);
+  const n=Math.round(w/.82);
+  for(let i=0;i<n;i++){
+    const X=x-w/2+(i+.5)*w/n;
+    box(village,pier?'oak':'stone',X,-.46,front,w/n-.022,.37,.1);
+    box(village,'snow',X,-.113,front,w/n+.006,.167+rand()*.07,.24);
+  }
+  if(pier){
+    for(let i=0;i<13;i++)box(village,i%3?'mist':'ice',x,.006,back+.3+i*.5,w-.22,.012,.045);
+    for(const sign of [-1,1])for(let z=back+.3;z<front;z+=1.6){
+      cyl(village,'oak',x+sign*w/2,-.42,z,.16,1.37);
+      cyl(village,'wine',x+sign*w/2,.13,z,.175,.14);
+      orb(village,'snow',x+sign*w/2,.29,z,.185,.095,.185);
+    }
+  }
+}
+docks.forEach(buildDock);
+seascape();
+const panes=new THREE.MeshStandardMaterial({color:palette.glass,emissive:palette.slate,emissiveIntensity:.36});
+const windowGlows=[];
+function warmWindow(parent,x,y,z,size=2.48){
+  const light=glow(scene,0,0,0,size,'flame',0);
+  parent.localToWorld(light.position.set(x,y,z));windowGlows.push(light);
+}
+function windowAt(parent,x,y,z,w,h,shutters=true){
+  box(parent,'roof',x,y,z,w+.21,h+.23,.14);
+  for(const s of [-1,1]){
+    box(parent,'trim',x+s*(w/2+.047),y,z+.082,.094,h+.13,.08);
+    if(shutters){
+      box(parent,'peacock',x+s*(w/2+.216),y,z+.051,.22,h+.12,.09);
+      for(let i=-2;i<=2;i++)box(parent,'spruce',x+s*(w/2+.216),y+.16*i,z+.11,.2,.057,.04);
+    }
+  }
+  box(parent,panes,x,y,z+.085,w,h,.06);
+  box(parent,'trim',x,y,z+.13,.054,h,.08);box(parent,'trim',x,y+.084,z+.13,w,.056,.08);
+  box(parent,'snow',x,y-h/2-.05,z+.13,w+.37,.123,.26);
+  box(parent,'trim',x,y+h/2+.064,z+.073,w+.29,.103,.147);
+  warmWindow(parent,x,y,z+.23);
+}
+function garland(p,width,y,z,sag,n){
+  let prev;
+  for(let i=0;i<=n;i++){
+    const f=i/n,x=(f-.5)*width,b=y-sag*4*f*(1-f),next=[x,b,z];
+    if(prev)beam(p,'pine',prev,next,.059);
+    const bulb=orb(p,i%3?wreathLight:mooringLight,x,b-.089,z,.066);
+    bulb.castShadow=false;
+    if(i%3===1)glow(p,x,b-.089,z+.05,.92,'flame',.65);
+    prev=next;
+  }
+}
+function house(o){
+  const {x,z,width:w,depth:d,height:h,paint}=o;
+  const g=group(village,x,0,z);
+  box(g,paint,0,h/2,0,w,h,d);
+  box(g,'stone',0,.23,0,w+.12,.46,d+.1);
+  box(g,'trim',0,.52,0,w+.17,.11,d+.18);
+  for(const s of [-1,1]){
+    box(g,'paper',s*(w/2-.085),h/2,d/2,.17,h,.12);
+    for(let i=0;i<(o.tower?1:2);i++)windowAt(g,s*w*.228,1.28+i*(h-2.05),d/2,.74,.86,!o.tower);
+    const side=group(g,s*w/2,0,0); side.rotation.y=s*PI/2;
+    if(Math.abs(x)>8 || o.tower){
+      for(let a of [-1,1])for(let i=0;i<2;i++)windowAt(side,a*d*.226,1.28+i*(h-2.05),0,.74,.86,false);
+    }
+  }
+  box(g,'trim',0,h-.06,0,w+.22,.19,d+.2);
+  const level=h/2+.03;
+  if(!o.tower)box(g,'wood',0,level,0,w+.18,.106,d+.18);
+  spot(village,x,.022,z+d/2,w+2.3,2.45);
+  for(let i=0;i<6;i++){
+    orb(g,'snow',(rand()-.5)*w,.09,d/2+.088,.27+rand()*.38,.11+rand()*.18,.23);
+  }
+  if(!o.tower){
+    const pitch=.73, rise=w*.5*Math.tan(pitch);
+    const triangle=new THREE.Shape();
+    triangle.moveTo(-w/2,0);triangle.lineTo(w/2,0);triangle.lineTo(0,rise);triangle.closePath();
+    solid(g,new THREE.ExtrudeGeometry(triangle,{depth:d,bevelEnabled:false}),paint,0,h,-d/2);
+    for(const s of [-1,1]){
+      const len=(w/2+.31)/Math.cos(pitch);
+      const roof=group(g,s*(w/2+.31)/2,h+rise-len*Math.sin(pitch)/2,0);
+      roof.rotation.z=-s*pitch;
+      box(roof,'roof',0,.02,0,len,.33,d+.68);
+      box(roof,'snow',0,.23,0,len+.08,.25,d+.69);
+      box(roof,'paper',0,.02,d/2+.354,len,.13,.08);
+      for(let i=0;i<8;i++){
+        const a=(i+.5)/8;
+        const drop=.095+rand()**2*.364;
+        cyl(roof,'ice',(a-.5)*len,.075-drop/2,d/2+.332,.008,drop,.065,6);
+        orb(roof,'snow',(a-.5)*len,.223,d/2+.309,.263,.132+rand()*.055,.114);
+      }
+      box(g,'paper',s*.75,h+.329,d/2,.093,.626,.11);
+    }
+    const ridge=cyl(g,'snow',0,h+rise+.142,0,.279,d+.72,.279,12);ridge.rotation.x=PI/2;
+    const side=x<0?-1:1;
+    box(g,'clay',side*w*.28,h+rise-.25,-.88,.62,2,.69);
+    box(g,'wine',side*w*.28,h+rise+.61,-.88,.75,.19,.84);
+    box(g,'snow',side*w*.28,h+rise+.77,-.88,.77,.15,.86);
+    for(const [f,y] of [[-.138,-.16],[.158,.22],[-.083,.363]])box(g,'apricot',side*w*.28+f,h+rise+y,-.521,.212,.105,.044);
+    cyl(g,panes,0,h+.69,d/2+.05,.36,.12,.36,20).rotation.x=PI/2;
+    ring(g,'trim',0,h+.69,d/2+.13,.39,.19);
+    for(let i=0;i<2;i++)box(g,'brass',0,h+.69,d/2+.145,.04,.69,.04).rotation.z=i*PI/2;
+    warmWindow(g,0,h+.69,d/2+.22,1.91);
+    garland(g,w-.07,h+.164,d/2+.251,.174,10);
+    if(Math.abs(x)>8){
+      // Striped awnings over the quay-side shops.
+      const awning=group(g,0,2.14,d/2+.351); awning.rotation.x=.28;
+      for(let i=-5;i<=5;i++){
+        const c=i%2?'paper':x<0?'turquoise':'berry';
+        box(awning,c,i*.305,0,0,.305,.105,.782);
+        orb(awning,c,i*.305,-.07,.357,.154,.163,.074);
+      }
+    }
+  }else{
+    const clock=group(g,0,3.11,d/2+.131);
+    cyl(clock,'peacock',0,0,0,.965,.24,.965,32).rotation.x=PI/2;
+    cyl(clock,bright('trim',1.15),0,0,.125,.806,.078,.806,32).rotation.x=PI/2;
+    ring(clock,'gold',0,0,.16,.86,.064);
+    for(let i=0;i<12;i++){
+      const a=i*PI/6;
+      box(clock,'wood',Math.sin(a)*.685,Math.cos(a)*.685,.181,.056,i%3 ? .105 : .178,.045).rotation.z=-a;
+    }
+    beam(clock,'roof',[0,0,.211],[-.32,.28,.211],.046);
+    beam(clock,'roof',[0,0,.211],[.451,.312,.211],.041);
+    orb(clock,'brass',0,0,.237,.079);
+    for(const s of [-1,1])sparkle(g,s*1.33,3.18,d/2+.154,.232,'brass');
+    box(g,'peacock',0,h+.15,0,w+.52,.29,d+.48);
+    box(g,'snow',0,h+.34,0,w+.56,.18,d+.52);
+    garland(g,w+.11,h+.289,d/2+.27,.234,14);
+    for(const s of [-1,1])for(const t of [-1,1]){
+      const X=s*1.36,Z=t*1.42;
+      cyl(g,'wood',X,6.1,Z,.188,3.34);
+      for(const Y of [4.85,7.48])cyl(g,'brass',X,Y,Z,.246,.26);
+      beam(g,'wood',[X,6.89,Z],[X*.5,7.73,Z],.092);
+    }
+    box(g,'roof',0,7.736,0,3.8,.27,3.81);
+    box(g,'brass',0,7.66,0,3.89,.116,3.89);
+    cyl(g,'peacock',0,8.29,0,2.982,1.12,1.66,4).rotation.y=PI/4;
+    cyl(g,'snow',0,8.51,0,3,1.127,1.54,4).rotation.y=PI/4;
+    cyl(g,'brass',0,9.01,0,1.695,.156,1.61,4).rotation.y=PI/4;
+    cyl(g,'peacock',0,9.89,0,1.648,1.723,.122,4).rotation.y=PI/4;
+    cyl(g,'snow',0,10.48,0,.805,.829,.094,4).rotation.y=PI/4;
+    cyl(g,'brass',0,11.19,0,.063,1.13);
+    orb(g,'gold',0,10.95,0,.194);
+    box(g,'berry',.49,11.42,0,.93,.489,.09);
+    sparkle(g,.41,11.42,.062,.205,wreathLight);
+  }
+}
+houses.forEach(house);
+const swing=group(scene,...bell.position);
+const profile=[[.002,0],[.28,-.06],[.52,-.26],[.59,-.43],[.68,-1.11],[.82,-1.33],[1,-1.51],[1,-1.61],[.85,-1.61],[.61,-1.32],[.002,-.39]].reverse();
+const bellMetal=new THREE.MeshStandardMaterial({color:palette.gold,emissive:palette.flame,emissiveIntensity:.24,roughness:.39,metalness:.17,side:THREE.DoubleSide});
+solid(swing,new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r*bell.radius,y)),32),bellMetal,0,0,0);
+cyl(swing,'gold',0,-1.51,0,bell.radius+.015,.084,bell.radius,32);
+cyl(swing,'gold',0,-.53,0,.515,.126,.515,32);
+orb(swing,'brass',0,-1.741,0,.208);
+cyl(swing,'brass',0,.07,0,.124,.57);
+const bellShine=glow(scene,bell.x,bell.position[1]-.96,bell.z+.41,4.4,'flame',.16);
+const obstacles=[];
+// Bands of buried stone lead from the landing to the houses and pier gates.
+function paving(){
+  const pathTile=(x,z,w,d)=>{
+    const m=box(village,rand()>.66?'track':'powder',x,.005,z,w,.013,d);
+    m.rotation.y=(rand()-.5)*.147;m.castShadow=false;
+  };
+  for(let j=-1;j<=1;j++)for(let i=-12;i<=12;i++){
+    const x=i*.88+(j?-.25:.12);
+    if(Math.abs(x)>1.48 && rand()>.1)pathTile(x,.87+j*.536,.77,.468);
+  }
+  for(let j=0;j<6;j++)for(let i=-1;i<=1;i++){
+    for(const s of [-1,1]){
+      if(j<3)pathTile(s*8.35+i*.52,2.01+.57*j,.445,.49);
+    }
+    if(j>0)pathTile(i*.56,2.19+j*.598,.47,.531);
+  }
+  cyl(village,'ice',0,.01,.94,1.52,.021,1.52,36);
+  cyl(village,'track',0,.023,.94,1.38,.016,1.38,36);
+  for(let i=0;i<6;i++){
+    const a=group(village,0,.034,.94);a.rotation.y=i*PI/3;
+    box(a,'snow',0,0,.603,.089,.009,1.19);
+    for(const s of [-1,1]){
+      box(a,'snow',s*.146,0,.855,.081,.01,.487).rotation.y=s*.632;
+    }
+  }
+  for(const s of [-1,1]){
+    const x=11.04*s;
+    pine(x,2.46,3.03);
+    obstacles.push({x,z:2.46,r:.582});
+    for(const [offset,z,h] of [[.33,1.46,.56],[-.33,1.72,.71]]){
+      const X=x+s*offset,g=group(village,X,0,z);
+      obstacles.push({x:X,z,r:.31});g.rotation.y=.3*s;
+      box(g,'oak',0,h/2,0,.59,h,.57);
+      for(const side of [-1,1])box(g,'wood',.193*side,h/2,0,.064,h,.61);
+      box(g,'snow',0,h,0,.632,.098,.602);
+      spot(g,0,.021,0,1.5,1.18);
+    }
+    const postX=s*3.51;
+    for(const z of [3.67,5.97]){
+      cyl(village,'wood',postX,-.21,z,.146,1.54);
+      cyl(village,'brass',postX,.44,z,.164,.111);
+      orb(village,'snow',postX,.58,z,.176,.116,.176);
+    }
+    for(const z of [3.67,4.82])beam(village,'oak',[postX,z===3.67?.41:.21,z],[postX,z===3.67?.21:.41,z+1.15],.033);
+    for(let i=0;i<3;i++){
+      const x=s*(4.1+i*1.03);
+      cyl(village,'wood',x,-.46,3.57,.111,1.51);
+      orb(village,'snow',x,.32,3.57,.121,.093,.121);
+      if(i)beam(village,'oak',[x-s*1.03,.19,3.57],[x,.19,3.57],.051);
+    }
+    const side=group(village,s*11.89,-.541,.473);
+    side.rotation.y=s*PI/2;
+    for(let i=0;i<6;i++){
+      box(side,'stone',i*.878-2.28,0,0,.842,.41,.37);
+    }
+  }
+  for(let i=-3;i<=3;i++){
+    const z=6.62;
+    box(village,'foundation',i*.99,-.46,z,.93,.24,.143);
+    if(Math.abs(i)===2){
+      ring(village,'brass',i*.99,-.436,z+.08,.139,.314);
+    }
+  }
+}
+paving();
+const lanternGold=bright('honey',2.6), spark=bright('lens',1.03);
+const sparkCore=bright('mint',1.81);
+function lampPool(o,size,color){
+  // Crop at a pier edge so the pool stays on the snow, preserving the radial UVs.
+  const pool=spot(scene,o.x,.05,o.z,size,size,color,0);
+  const dock=docks.find(d=>o.z>=d.back && o.z<=d.front && Math.abs(o.x-d.x)<d.w/2);
+  const {position,uv}=pool.geometry.attributes;
+  for(let i=0;i<position.count;i++){
+    const x=clamp(position.getX(i)+o.x,dock.x-dock.w/2,dock.x+dock.w/2)-o.x;
+    const y=o.z-clamp(o.z-position.getY(i),dock.back,dock.front);
+    position.setXY(i,x,y);uv.setXY(i,.5+x/size,.5+y/size);
+  }
+  return pool;
+}
+function makeLamp(o){
+  const g=group(village,o.x,0,o.z);
+  spot(g,0,.03,0,1.6,1.45);
+  cyl(g,'roof',0,.14,0,.36,.28,.31);
+  cyl(g,'brass',0,.32,0,.27,.12);
+  cyl(g,'roof',0,1.09,0,.12,1.55,.087);
+  cyl(g,'brass',0,1.78,0,.24,.2,.42);
+  cyl(g,'ink',0,1.9,0,.45,.1,.47,8);
+  o.bulb=cyl(scene,spark,o.x,2.3,o.z,.332,.77,.41,8);
+  for(const s of [-1,1])for(const t of [-1,1]){
+    beam(g,'roof',[s*.237,1.92,t*.237],[s*.29,2.7,t*.29],.045);
+  }
+  cyl(g,'roof',0,2.83,0,.58,.36,.17,8);
+  cyl(g,'snow',0,2.92,0,.566,.33,.13,8);
+  orb(g,'brass',0,3.13,0,.119);
+  cyl(g,'brass',0,.71,0,.148,.123);
+  cyl(g,'brass',0,1.48,0,.15,.093);
+  cyl(g,'gold',0,2.698,0,.482,.079,.482,8);
+  for(const s of [-1,1])sparkle(g,0,2.31,s*.364,.225,sparkCore);
+  o.halo=glow(scene,o.x,2.31,o.z,2.25,'sparkle',.42);
+  o.pool=lampPool(o,4.82,'flame');
+  o.centre=lampPool(o,2.57,'light');
+  o.centre.position.y=.056;
+  o.centre.material.blending=THREE.AdditiveBlending;
+  o.centre.renderOrder=1;
+  o.twinkles=group(scene,o.x,2.4,o.z);
+  for(let i=0;i<6;i++)sparkle(o.twinkles,0,0,0,.133,wreathLight);
+  o.twinkles.visible=false;
+}
+lamps.forEach(makeLamp);
+function makeDoor(o){
+  const g=group(village,o.x,0,o.z), half=o.width/2;
+  for(const s of [-1,1]){
+    box(g,'wood',s*1.45,1.19,0,.68,2.38,.58);
+    box(g,'stone',s*1.45,.28,0,.81,.56,.79);
+    box(g,'brass',s*1.45,2.19,0,.78,.15,.65);
+    box(g,'peacock',s*1.45,2.55,0,.96,.29,.86);
+    box(g,'snow',s*1.45,2.75,0,1,.19,.87);
+    orb(g,wreathLight,s*1.45,2.99,0,.151);
+    glow(g,s*1.45,2.99,0,1.48,'flame',.48);
+    for(const t of [-1,1]){
+      box(g,'oak',s*1.45,1.38,t*.309,.484,1.48,.093);
+      sparkle(g,s*1.45,1.4,t*.379,.215,'gold');
+    }
+  }
+  o.hingeGroup=group(scene,o.x+o.hinge*half,0,o.z);
+  const panel=group(o.hingeGroup,-o.hinge*half,0,0);
+  box(panel,'wine',0,1.08,0,o.width,2.12,.18);
+  for(let i=-3;i<=3;i++)box(panel,'berry',i*o.width/7,1.11,0,o.width/7-.025,2.02,.21);
+  for(const s of [-1,1]){
+    for(const y of [.34,1.88])box(panel,'brass',0,y,s*.124,o.width,.118,.073);
+    ring(panel,'trim',0,1.15,s*.15,.42,.12);
+    for(let i=0;i<3;i++)box(panel,'paper',0,1.15,s*.16,.064,.64,.045).rotation.z=i*PI/3;
+    orb(panel,'gold',o.hinge*.78,1.04,s*.17,.108);
+  }
+  box(panel,'snow',0,2.16,0,o.width,.14,.31);
+  batch(panel);
+  spot(g,0,.026,0,4,1.42);
+  o.cue=ring(scene,wreathLight,o.x,2.64,o.z+.06,.53,.078);
+  o.cue.visible=false;
+  o.open=0;
+}
+doors.forEach(makeDoor);
+batch(village);
+
+const player=group(scene), figure=group(player);
+spot(player,0,.048,0,2.19,1.67,'contact',.68);
+cyl(figure,'velvet',0,.48,0,.59,.86,.224,16);
+cyl(figure,'gown',0,.56,0,.54,.84,.244,16);
+cyl(figure,'paper',0,.138,0,.604,.105,.58,16);
+orb(figure,'cape',0,1,0,.43,.29,.325);
+orb(figure,'paper',0,1.115,0,.43,.129,.382);
+orb(figure,'hair',0,1.55,-.132,.523,.547,.462);
+orb(figure,'skin',0,1.53,.121,.441,.449,.389);
+for(const s of [-1,1]){
+  orb(figure,'hair',s*.39,1.43,.056,.139,.352,.226);
+  orb(figure,'ink',s*.162,1.59,.485,.045,.063,.03);
+  orb(figure,'cheek',s*.265,1.48,.418,.077,.048,.041);
+  orb(figure,'lilac',s*.358,.839,.061,.133,.233,.155).rotation.z=s*.35;
+  orb(figure,'paper',s*.413,.711,.095,.12);
+}
+orb(figure,'hair',-.126,1.89,.29,.361,.17,.224).rotation.z=.31;
+cyl(figure,'gold',0,2.05,0,.272,.158,.343,12);
+for(let i=0;i<6;i++){
+  const a=i*PI/3;
+  cyl(figure,'gold',.288*Math.sin(a),2.21,.288*Math.cos(a),.119,.24,.02,6);
+}
+orb(figure,'aqua',0,2.095,.316,.073);
+for(let i=0;i<12;i++){
+  const a=i*PI/6,x=Math.sin(a),z=Math.cos(a);
+  const gem=solid(figure,shape('gem',()=>new THREE.OctahedronGeometry()),'gold',.487*x,.348,.487*z,.052,.094,.05);
+  gem.rotation.y=a;
+}
+cyl(figure,'brass',0,.224,0,.55,.038,.536,16);
+orb(figure,'aqua',0,1,.337,.099,.137,.054);
+orb(figure,'hair',0,1.874,-.454,.339,.344,.307);
+ring(figure,'gold',0,1.874,-.573,.275,.082);
+for(const s of [-1,1]){
+  orb(figure,'curl',s*.415,1.48,.174,.109,.314,.126);
+  orb(figure,'gold',s*.447,1.33,.224,.062);
+  orb(figure,'paper',s*.158,1.611,.507,.018);
+  const fold=orb(figure,'cape',s*.224,.733,-.312,.27,.546,.151);fold.rotation.x=.28;
+}
+figure.scale.setScalar(1.155);
+batch(figure);
+// One instanced snowfall layer. Wind and fall speed are deterministic per flake.
+const flakes=Array.from({length:670},()=>({x:rand()*50-25,y:rand()*18,z:rand()*41-20,
+  r:.011+rand()**3*.046,speed:.49+rand()*.76,phase:rand()*TAU}));
+const snowflakes=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),bright('snow',1.44),flakes.length);
+snowflakes.frustumCulled=false;scene.add(snowflakes);
+const transform=new THREE.Matrix4();
+function snowfall(){
+  flakes.forEach(({x,y,z,r,speed,phase},i)=>{
+    const Y=((y-time*speed)%18+18)%18-1;
+    const radius=r*clamp(Y+1,0,1)*(.8+.18*Math.sin(time+phase));
+    transform.makeScale(radius,radius,radius);
+    transform.setPosition(x+.92*Math.sin(time*.55+phase),Y,z+.45*Math.cos(time*.45+phase));
+    snowflakes.setMatrixAt(i,transform);
+  });
+  snowflakes.instanceMatrix.needsUpdate=true;
+}
+const dotsOnSnow=new THREE.InstancedMesh(new THREE.CircleGeometry(.077,9).rotateX(-PI/2),bright('peacock'),64);
+dotsOnSnow.frustumCulled=false;dotsOnSnow.count=0;scene.add(dotsOnSnow);
+function traceRoute(){
+  let a=pos,n=0;
+  for(const b of path){
+    const len=gap(a,b);
+    for(let d=.59;d<len-.21 && n<64;d+=.46){
+      transform.makeTranslation(a.x+(b.x-a.x)*d/len,.052,a.z+(b.z-a.z)*d/len);
+      dotsOnSnow.setMatrixAt(n++,transform);
+    }
+    a=b;
+  }
+  dotsOnSnow.count=n;dotsOnSnow.instanceMatrix.needsUpdate=true;
+}
+
+
+// The walking plane is inset from the shoreline. A segment must fit through
+// the same open interval at the mouth of a pier as at its far end.
+const BODY=.37, SPEED=1.19;
+const [mainDock]=docks;
+const posts=doors.flatMap(d=>[-1,1].map(sign=>({
+  x:d.x+1.45*sign,z:d.z,halfWidth:1.45-d.width/2+BODY,halfDepth:.39+BODY
+})));
+const walls=houses.map(h=>({x:h.x,z:h.z,halfWidth:h.width/2+BODY,halfDepth:h.depth/2+BODY})).concat(posts);
+const circles=obstacles.map(o=>({...o,r:o.r+BODY})).concat(lamps.map(l=>({x:l.x,z:l.z,r:.64})));
+function clearLine(a,b){
+  const dx=b.x-a.x, dz=b.z-a.z, lenSq=dx*dx+dz*dz;
+  const mouth=mainDock.front-BODY;
+  if(Math.abs(b.x)>mainDock.w/2-BODY || b.z< -3.66+BODY)return false;
+  if(Math.max(a.z,b.z)>mouth){
+    const outer=a.z>b.z?a:b, inner=outer===a?b:a;
+    const dock=outerDocks.find(d=>Math.abs(outer.x-d.x)<=d.w/2-BODY);
+    if(!dock || outer.z>dock.front-BODY)return false;
+    const entryX=inner.z>=mouth?inner.x:inner.x+(outer.x-inner.x)*(mouth-inner.z)/(outer.z-inner.z);
+    if(Math.abs(entryX-dock.x)>dock.w/2-BODY)return false;
+  }
+  function hitsBox(x,z,hw,hd){
+    const X=x-a.x,Z=z-a.z;
+    if(Math.abs(X-dx/2)>=hw+Math.abs(dx)/2 || Math.abs(Z-dz/2)>=hd+Math.abs(dz)/2)return false;
+    // The remaining separating axis is perpendicular to the segment.
+    return !lenSq || Math.abs(dx*Z-dz*X)<Math.abs(dx)*hd+Math.abs(dz)*hw;
+  }
+  for(const w of walls)if(hitsBox(w.x,w.z,w.halfWidth,w.halfDepth))return false;
+  for(const d of doors){
+    if(d.open<1 && hitsBox(d.x,d.z,d.width/2+BODY,.39+BODY))return false;
+    const reach=d.width+BODY;
+    if(d.open>0 && d.open<1 && hitsBox(d.x,d.z+reach/2,1.85,reach/2))return false;
+    if(d.open===1 && hitsBox(d.x+d.hinge*d.width/2,d.z+reach/2,BODY+.16,reach/2))return false;
+  }
+  for(const o of circles){
+    const t=lenSq?clamp(((o.x-a.x)*dx+(o.z-a.z)*dz)/lenSq,0,1):0;
+    if((o.x-a.x-t*dx)**2+(o.z-a.z-t*dz)**2<o.r**2)return false;
+  }
+  return true;
+}
+function walkable(x,z){
+  const p={x,z};return clearLine(p,p);
+}
+// Build a short-lived map of reachable cells. A blocked tap goes to the closest safe cell.
+function route(from,to){
+  if(walkable(to.x,to.z) && clearLine(from,to))return [{x:to.x,z:to.z}];
+  const step=.25, start={x:from.x,z:from.z}, queue=[start];
+  const seen=new Set([0]);
+  let best=start, dist=gap(from,to);
+  for(let i=0;i<queue.length;i++){
+    const p=queue[i];
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const x=p.x+dx*step, z=p.z+dz*step;
+      const id=Math.round((x-from.x)/step)*128+Math.round((z-from.z)/step);
+      if(seen.has(id))continue;
+      const node={x,z,prev:p};
+      if(!clearLine(p,node))continue;
+      seen.add(id);queue.push(node);
+      const d=gap(node,to);
+      if(d<dist){best=node;dist=d}
+    }
+    if(dist<(to.type==='lamp' ? .93 : step*.65))break;
+  }
+  const result=[];
+  if(walkable(to.x,to.z)&&clearLine(best,to))result.push({x:to.x,z:to.z});
+  while(best!==start){
+    result.push({x:best.x,z:best.z});
+    let prev=best.prev;
+    while(prev.prev && clearLine(prev.prev,best))prev=prev.prev;
+    best=prev;
+  }
+  return result.reverse();
+}
+
+const aim=ring(scene,bright('peacock'),0,.062,0,.32,.09);aim.rotation.x=-PI/2;
+const keys=new Set(), effects=[];
+let path=[],pending=null, complete=false, time=0, elapsed=0, moving=false;
+const pos=player.position;
+function updateMeter(){
+  const lit=lamps.filter(l=>l.state==='lit').length;
+  meter.setAttribute('aria-valuenow',lit);
+  dots.forEach((dot,i)=>dot.classList.toggle('on',i<lit));
+  replay.hidden=!complete;
+  status.textContent=complete?'All lamps lit. The harbour bell rings. Replay is available.':lit+' of '+lamps.length+' lamps lit.';
+}
+const waveGeometry=new THREE.RingGeometry(.971,1,64);
+function pulse(x,y,z,color,size,duration,flat=false,delay=0){
+  const m=new THREE.Mesh(waveGeometry,new THREE.MeshBasicMaterial({
+    color:palette[color],transparent:true,side:THREE.DoubleSide,depthWrite:false,toneMapped:false
+  }));
+  m.position.set(x,y,z);m.visible=false;scene.add(m);
+  effects.push({m,size,duration,flat,start:time+delay});
+}
+function clearPulse(i){
+  const {m}=effects[i];m.removeFromParent();m.material.dispose();effects.splice(i,1);
+}
+function finish(){
+  complete=true;elapsed=0;bell.state='ringing';
+  for(const h of houses)h.state='awake';
+  for(let i=0;i<3;i++)pulse(bell.x,bell.position[1]-1,bell.z,'honey',7.7,2.3,false,i*.39);
+  pulse(bell.x,.068,bell.z,'light',16,2.7,true,.2);
+}
+function lightLamp(l){
+  if(l.state==='lit')return;
+  l.state='lit';l.since=time;
+  l.bulb.material=lanternGold;
+  l.halo.material.color.copy(palette.flame);
+  pulse(l.x,2.3,l.z,'light',1.75,.97);
+  pulse(l.x,.068,l.z,'honey',2.05,1.26,true,.09);
+  if(!complete && bell.trigger==='all-lamps-lit' && lamps.every(lamp=>lamp.state==='lit'))finish();
+  updateMeter();
+}
+// A closed pier splits the walking surface into two components. Keep the destination
+// while displaying the blocked door. Only an explicit door tap or E opens it.
+let waitingAtDoor=null;
+function pierSide(d,p){
+  return p.z>d.z && Math.abs(p.x-d.x)<1.85;
+}
+function stopWalk(){
+  path=[];pending=null;waitingAtDoor=null;aim.visible=false;
+}
+function targetRoute(target,action=null){
+  pending=action; path=route(pos,target);
+  if(path.length){
+    const end=path[path.length-1];aim.position.set(end.x,.065,end.z);
+  }
+}
+function goTo(target,action=null){
+  stopWalk();
+  const blocked=doors.filter(d=>d.open<1 && pierSide(d,pos)!==pierSide(d,target));
+  const gate=blocked.find(d=>pierSide(d,pos)) || blocked[0];
+  if(!gate){targetRoute(target,action);return}
+  const trip={gate,target,action};
+  if(gate.state==='open'){pending={resume:trip};return}
+  waitingAtDoor=trip;
+  targetRoute({x:gate.x,z:gate.z+(pierSide(gate,pos)?2.68:-1.2)},{hint:gate});
+}
+function doorAction(d,trip=waitingAtDoor?.gate===d?waitingAtDoor:null){
+  stopWalk();
+  const inside=pierSide(d,pos);
+  if(d.state==='open' && Math.abs(pos.z-d.z)<.77 && Math.abs(pos.x-d.x)<d.width/2+BODY){
+    pulse(d.x,1.29,d.z,'flame',1.06,.53);return;
+  }
+  if(gap(d,pos)>d.radius || (inside && pos.z-d.z<d.width+BODY+.04)){
+    goTo({x:d.x,z:d.z+(inside?2.68:-1.2)},{door:d,trip});
+    return;
+  }
+  d.state=d.state==='open'?'closed':'open';
+  pulse(d.x,1.28,d.z,'light',1.25,.66);
+  if(trip && d.state==='open')pending={resume:trip};
+}
+function visit(o){
+  if(o.type==='door')doorAction(o);
+  else goTo(o,{lamp:o});
+}
+function stepMovement(dt){
+  const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
+  const dx=axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
+  const dz=axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
+  let vx=0,vz=0;
+  if(dx||dz){
+    stopWalk();
+    const a=controls.getAzimuthalAngle(),length=Math.hypot(dx,dz);
+    vx=(dx*Math.cos(a)+dz*Math.sin(a))/length;
+    vz=(-dx*Math.sin(a)+dz*Math.cos(a))/length;
+  }else if(path.length){
+    const t=path[0],length=gap(t,pos);
+    const step=Math.max(length,SPEED*dt,.000001);
+    vx=(t.x-pos.x)/step;vz=(t.z-pos.z)/step;
+    if(length<=SPEED*dt+.0001)path.shift();
+  }
+  const x=pos.x+vx*SPEED*dt,z=pos.z+vz*SPEED*dt;
+  const oldX=pos.x,oldZ=pos.z;
+  if(clearLine(pos,{x,z})){pos.x=x;pos.z=z}
+  else if(dx||dz){
+    if(clearLine(pos,{x,z:pos.z}))pos.x=x;
+    if(clearLine(pos,{x:pos.x,z}))pos.z=z;
+  }else{path=[];pending=null}
+  moving=Math.abs(pos.x-oldX)+Math.abs(pos.z-oldZ)>.00001;
+  if(moving){
+    const turn=Math.atan2(vx,vz)-player.rotation.y;
+    player.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-14*dt));
+  }
+  for(const l of lamps)if(l.state==='unlit' && gap(pos,l)<=l.radius)lightLamp(l);
+  if(pending?.lamp && gap(pending.lamp,pos)<.96){pending=null;path=[]}
+  if(!path.length && pending){
+    const action=pending;pending=null;
+    if(action.door && gap(pos,action.door)<=action.door.radius)doorAction(action.door,action.trip);
+    if(action.hint)pulse(action.hint.x,1.35,action.hint.z,'honey',1.7,1.12);
+    if(action.resume){
+      if(action.resume.gate.open===1)goTo(action.resume.target,action.resume.action);
+      else pending=action;
+    }
+  }
+  aim.visible=!!path.length;
+}
+function reset(){
+  complete=false;elapsed=0;stopWalk();keys.clear();
+  pos.set(0,0,3.84);player.rotation.y=.38;
+  for(let i=0;i<objects.length;i++)objects[i].state=source[i].state;
+  for(const l of lamps){
+    l.bulb.material=spark;l.halo.material.color.copy(palette.sparkle);
+    l.pool.material.opacity=l.centre.material.opacity=0;
+    l.twinkles.visible=false;
+  }
+  for(const d of doors){d.open=0;d.hingeGroup.rotation.y=0;d.cue.visible=false}
+  while(effects.length)clearPulse(0);
+  swing.rotation.z=0;
+  tick(0);
+  dotsOnSnow.count=0;home();updateMeter();
+}
+const ray=new THREE.Raycaster(), floor=new THREE.Plane(v3(0,1,0),0);
+function pick(x,y){
+  const ndc=new THREE.Vector2(2*x/innerWidth-1,1-2*y/innerHeight);
+  ray.setFromCamera(ndc,camera);
+  const point=ray.ray.intersectPlane(floor,v3());
+  let object=null,nearest=Infinity;
+  for(const o of [...doors,...lamps]){
+    const isDoor=o.type==='door';
+    if(isDoor && o.open===1){
+      // Picking the open leaf or a post closes it. The empty opening is walkable.
+      const leaf=ray.intersectObject(o.hingeGroup,true)[0];
+      if(leaf && leaf.distance<nearest){nearest=leaf.distance;object=o}
+      for(const s of [-1,1]){
+        const post=new THREE.Box3().setFromCenterAndSize(v3(o.x+s*1.45,1.46,o.z),v3(.88,2.92,.84));
+        const hit=ray.ray.intersectBox(post,v3());
+        if(hit && hit.distanceTo(ray.ray.origin)<nearest){nearest=hit.distanceTo(ray.ray.origin);object=o}
+      }
+      continue;
+    }
+    const center=v3(o.x,isDoor?1.27:1.76,o.z);
+    const width=clamp(28*(camera.right-camera.left)/(camera.zoom*innerWidth),1.15,1.97);
+    const size=isDoor?v3(3.66,2.84,1.05):v3(width,3.18,1.15);
+    const hit=ray.ray.intersectBox(new THREE.Box3().setFromCenterAndSize(center,size),v3());
+    if(hit && hit.distanceTo(ray.ray.origin)<nearest){
+      nearest=hit.distanceTo(ray.ray.origin);object=o;
+    }
+  }
+  return {point,object};
+}
+let tap=null;
+canvas.addEventListener('pointerdown',e=>{
+  help.open=false;
+  tap=e.isPrimary && e.button===0?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;
+});
+canvas.addEventListener('pointermove',e=>{
+  if(tap && Math.hypot(tap.x-e.clientX,tap.y-e.clientY)>7)tap=null;
+  if(e.pointerType==='mouse')canvas.style.cursor=e.buttons?'grabbing':pick(e.clientX,e.clientY).object?'pointer':'crosshair';
+});
+canvas.addEventListener('pointercancel',()=>tap=null);
+canvas.addEventListener('pointerup',e=>{
+  if(!tap || e.pointerId!==tap.id)return;
+  const distance=Math.hypot(tap.x-e.clientX,tap.y-e.clientY);
+  tap=null;
+  if(distance>7)return;
+  const {point,object}=pick(e.clientX,e.clientY);
+  if(object)visit(object);
+  else if(point && docks.some(d=>Math.abs(point.x-d.x)<d.w/2+.12 && point.z>=d.back && point.z<=d.front+.12))goTo(point);
+});
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='Escape'){help.open=false;return}
+  if(e.code==='KeyE' && !e.repeat){
+    const d=doors.find(d=>gap(d,pos)<=d.radius);
+    if(d)doorAction(d);
+  }
+  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){
+    e.preventDefault();keys.add(e.code);
+  }
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>{keys.clear();tap=null});
+replay.addEventListener('click',reset);
+function tick(dt){
+  time+=dt;
+  snowfall();
+  reflections.position.x=.11*Math.sin(time*.62);
+  drift.forEach((boat,i)=>{
+    boat.position.y=waterLevel+.06*Math.sin(time*1.38+i*3);
+    boat.rotation.z=.034*Math.cos(time*1.19+i*3);
+    boat.rotation.x=.057*Math.sin(time*1.24+i*3);
+  });
+  for(const d of doors){
+    d.open=clamp(d.open+(d.state==='open'?1:-1)*dt*1.85,0,1);
+    d.hingeGroup.rotation.y=d.hinge*PI/2*d.open*d.open*(3-2*d.open);
+    d.cue.visible=waitingAtDoor?.gate===d;
+    d.cue.quaternion.copy(camera.quaternion);
+    d.cue.scale.setScalar(.37+.087*Math.sin(time*5));
+  }
+  stepMovement(dt);
+  traceRoute();
+  figure.position.y=.031+.025*Math.sin(time*(moving?7.2:2.85));
+  aim.scale.setScalar(.34+.07*Math.sin(time*6));
+  for(const l of lamps){
+    const lit=l.state==='lit', f=lit?clamp((time-l.since)*2.7,0,1):0;
+    l.pool.material.opacity=f*(.83+.045*Math.sin(time*3+l.z));
+    l.centre.material.opacity=f*.37;
+    l.twinkles.visible=lit;
+    if(lit)l.twinkles.children.forEach((star,i)=>{
+      const a=i*2.4+time*.51;
+      const u=((time-l.since)*.51+i/6)%1;
+      const r=.65+u*.52;
+      star.position.set(Math.sin(a)*r,-.72+u*2.42,Math.cos(a)*r);
+      star.quaternion.copy(camera.quaternion);
+      star.scale.setScalar(.82*Math.sin(u*PI));
+    });
+    l.halo.material.opacity=(lit ? .65 : .28)+.06*Math.cos(time*2+l.x);
+    l.halo.scale.setScalar(lit?4.73:2.33);
+  }
+  if(complete)elapsed+=dt;
+  const t=clamp(elapsed*1.45,0,1);
+  bellShine.material.opacity=.16+t*(.4+.13*Math.cos(elapsed*11));
+  bellMetal.emissiveIntensity=.24+t*.6;
+  swing.rotation.z=Math.sin(elapsed*5.5)*Math.exp(-elapsed*.41)*.91;
+  panes.emissive.copy(palette.slate).lerp(palette.flame,t);
+  panes.emissiveIntensity=.36+t*2.95;
+  panes.color.copy(palette.glass).lerp(palette.honey,t);
+  for(const s of windowGlows){s.visible=complete;s.material.opacity=t*.375}
+  for(let i=effects.length-1;i>=0;i--){
+    const effect=effects[i], f=(time-effect.start)/effect.duration;
+    if(f<0)continue;
+    if(f>=1){clearPulse(i);continue}
+    const m=effect.m;m.visible=true;
+    if(effect.flat)m.rotation.x=-PI/2;
+    else m.quaternion.copy(camera.quaternion);
+    m.scale.setScalar(effect.size*(.21+.79*(1-(1-f)**2)));
+    m.material.opacity=(1-f)**1.4;
+  }
+}
+// At close zoom the camera follows the princess. Return to the wide view for the bell.
+const targetShift=v3(),offset=v3();
+function updateView(dt){
+  const finale=complete && elapsed<1.18;
+  const k=1-Math.exp(-dt*(finale?6.4:5));
+  if(finale){
+    camera.zoom+=(1-camera.zoom)*k;
+    camera.updateProjectionMatrix();
+    offset.subVectors(camera.position,controls.target).lerp(homeOffset,k);
+    camera.position.copy(controls.target).add(offset);
+  }
+  const follow=finale?0:clamp((camera.zoom-1)*1.46,0,1);
+  targetShift.set(pos.x,1.22,pos.z).lerp(harbourCentre,1-follow).sub(controls.target).multiplyScalar(k);
+  camera.position.add(targetShift);controls.target.add(targetShift);
+  controls.update();
+}
+reset();
+let last=performance.now();
+function frame(now){
+  const delta=clamp((now-last)/1000,0,.1);last=now;
+  updateView(delta);
+  tick(delta);
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
