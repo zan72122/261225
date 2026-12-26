@@ -1,0 +1,1207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Pearl Vigil · A sea chapel</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; overflow:hidden; background:var(--mist); color:var(--porcelain); font:15px/1.5 system-ui,sans-serif }
+  canvas { position:fixed; inset:0; display:block; width:100%; height:100%; touch-action:none; cursor:grab }
+  canvas:active { cursor:grabbing }
+  nav { position:fixed; top:max(18px,env(safe-area-inset-top)); right:max(18px,env(safe-area-inset-right)); display:flex; gap:8px }
+  button, aside { color:inherit; background:var(--glass); border:1px solid var(--edge); backdrop-filter:blur(12px); box-shadow:0 3px 12px var(--shade) }
+  button { display:grid; place-items:center; width:39px; height:39px; border-radius:50%; cursor:pointer; transition:background .2s }
+  button:hover, button[aria-expanded="true"] { background:var(--lagoon); color:var(--lightGold) }
+  button:focus-visible { outline:2px solid var(--lightGold); outline-offset:2px }
+  svg { width:19px; height:19px; stroke:currentColor; fill:none; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.7 }
+  aside { position:fixed; right:max(18px,env(safe-area-inset-right)); top:calc(max(18px,env(safe-area-inset-top)) + 50px);
+    padding:20px 23px; width:min(320px,calc(100% - 36px)); border-radius:18px; background:var(--panel); max-height:calc(100dvh - 100px); overflow:auto }
+  h1 { font:normal 28px Georgia,serif; margin:0; color:var(--lightGold) }
+  p { margin:.8em 0 0 }
+  .controls { padding-top:12px; font-size:13px; border-top:1px solid var(--edge); color:var(--mist) }
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas aria-label="A princess raising a pearl in an open sea chapel. Drag to orbit and scroll or pinch to zoom."></canvas>
+<nav aria-label="Scene controls">
+  <button id="motion" title="Pause motion" aria-label="Pause motion"><svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" stroke-width="3"/></svg></button>
+  <button id="restart" title="Grow again and restore view" aria-label="Grow again and restore view"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.6 7M4 4v6h6"/></svg></button>
+  <button id="info" title="About the chapel" aria-label="About the chapel" aria-controls="story" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M10 10h2v8m-3 0h6M12 5v.2" stroke-width="2"/></svg></button>
+</nav>
+<aside id="story" hidden>
+  <h1>The Pearl Vigil</h1>
+  <p>At first light the princess lifts a pearl from the tide. A trace of its salt blooms on her silk, curls up the shells and fills the chapel floor.</p>
+  <p>Three Gray–Scott simulations grow the patterns from tiny seeds. Each surface has its own balance of diffusion, feed and loss.</p>
+  <p class="controls">Drag to orbit. Scroll or pinch to zoom. Pause to inspect the tracery, or use the circular arrow to return and grow it again.</p>
+</aside>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// All swatches are [OKLCH lightness, chroma, hue in degrees].
+// Maps, shader gradients, glass overlays and highlights mix or scale these swatches.
+const PALETTE_OKLCH = {
+  key:       [.94,.045,82],   // morning sun
+  fill:      [.78,.055,235],  // open sky
+  contact:   [.28,.035,272],  // cool occlusion
+  zenith:    [.666,.111,238], // vault of the sky
+  sky:       [.829,.084,223], // salt air
+  mist:      [.936,.032,202], // spray at the horizon
+  dawn:      [.945,.062,70], // warm horizon
+  sun:       [.983,.029,92],  // disk and water sparkles
+  farSea:    [.692,.093,228], // horizon water
+  water:     [.69,.117,193],  // offshore
+  shoal:     [.825,.12,177],  // shallow water
+  island:    [.611,.057,218], // distant headlands
+  cliff:     [.68,.047,192],  // sunlit cliff
+  sage:      [.615,.079,153], // island grass
+  cypress:   [.421,.055,175], // windswept trees
+  clay:      [.594,.14,37],   // clay roofs
+  limestone: [.878,.041,84],  // warm calcarenite
+  butter:    [.825,.061,77],  // weathered voussoir
+  stone:     [.828,.029,106], // paving
+  coolStone: [.781,.031,179], // shaded paving
+  moulding:  [.93,.034,80],   // carved edge
+  mortar:    [.589,.045,198], // recesses between blocks
+  ivory:     [.94,.038,94],   // shell ribs and seed pearls
+  porcelain: [.966,.016,148], // nacre reflectance
+  peach:     [.873,.077,53],  // shell lip
+  salmon:    [.718,.128,34],  // fluted shells
+  rose:      [.606,.148,22],  // conch flush
+  wine:      [.418,.102,6],   // inside the aperture
+  bronze:    [.538,.102,55],  // recessed filigree
+  gold:      [.754,.148,76],  // beaten gold
+  lightGold: [.917,.101,91],  // gilt edges
+  petrol:    [.353,.065,209], // enamel
+  lagoon:    [.257,.055,217], // dark inlay and glass
+  jade:      [.538,.091,186], // stone tesserae
+  foam:      [.869,.084,174], // green mother of pearl
+  ocean:     [.426,.088,242], // deep silk
+  silk:      [.573,.125,216], // turquoise
+  pool:      [.732,.126,189], // raised threads
+  mint:      [.922,.08,162],  // bright threads
+  gauze:     [.832,.065,208], // sleeves
+  gem:       [.635,.139,179], // cabochons
+  leaf:      [.476,.081,171], // sea holly
+  stem:      [.67,.1,151],    // sea holly shoots
+  skin:      [.784,.092,47],  // warm skin
+  blush:     [.712,.128,26],  // cheeks
+  lip:       [.492,.133,12],  // smile
+  lash:      [.225,.043,334], // eyebrows and lashes
+  iris:      [.385,.076,207], // eyes
+  hairDeep:  [.303,.086,21],  // auburn underlayers
+  chestnut:  [.423,.113,31],  // hair masses
+  copper:    [.523,.138,41],  // free locks
+  amber:     [.676,.135,56],  // glints on the braids
+};
+function oklchToThreeColor([L,C,degrees]) {
+  const hue=degrees*Math.PI/180, a=C*Math.cos(hue), b=C*Math.sin(hue);
+  const l=(L+.3963377774*a+.2158037573*b)**3;
+  const m=(L-.1055613458*a-.0638541728*b)**3;
+  const s=(L-.0894841775*a-1.291485548*b)**3;
+  const clamp=x=>Math.min(1,Math.max(0,x));
+  return new THREE.Color().setRGB(
+    clamp(4.0767416621*l-3.3077115913*m+.2309699292*s),
+    clamp(-1.2684380046*l+2.6097574011*m-.3413193965*s),
+    clamp(-.0041960863*l-.7034186147*m+1.707614701*s),
+    THREE.LinearSRGBColorSpace);
+}
+const C=Object.fromEntries(Object.entries(PALETTE_OKLCH).map(([k,v])=>[k,oklchToThreeColor(v)]));
+for(const [key,name,alpha] of [
+  ['mist','mist',1],['lagoon','lagoon',1],['porcelain','porcelain',1],['lightGold','lightGold',1],
+  ['glass','lagoon',.57],['edge','ivory',.54],['shade','contact',.19],['panel','lagoon',.92]
+]) {
+  const color=C[name].clone().convertLinearToSRGB();
+  const rgb=color.toArray().map(c=>Math.round(255*c)).join(' ');
+  document.documentElement.style.setProperty('--'+key,'rgb('+rgb+' / '+alpha+')');
+}
+
+const PI=Math.PI, TAU=2*PI, {sin,cos,pow,abs,sqrt,max,min}=Math;
+const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const uniform=value=>({value});
+const colorUniforms=names=>Object.fromEntries(names.split(' ').map(n=>[n,uniform(C[n])]));
+function generator(seed) {
+  return ()=>{ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296 };
+}
+const random=generator(741);
+const canvas=document.querySelector('canvas');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.04;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.setClearColor(C.mist);
+const scene=new THREE.Scene();
+scene.background=C.mist;
+scene.fog=new THREE.FogExp2(C.mist,.0125);
+const camera=new THREE.PerspectiveCamera(40,1,.09,250);
+const controls=new OrbitControls(camera,canvas);
+controls.enablePan=false;
+controls.enableDamping=true;
+controls.dampingFactor=.085;
+controls.rotateSpeed=.58;
+controls.zoomSpeed=.8;
+controls.minPolarAngle=.56;
+controls.maxPolarAngle=1.50;
+controls.target.set(0,1.7,0);
+let baseDistance=8.95, azimuth=-.028, elevation=.213;
+function placeCamera() {
+  camera.position.setFromSphericalCoords(baseDistance,PI*.5-elevation,azimuth).add(controls.target);
+  controls.update();
+}
+function resize() {
+  const aspect=innerWidth/Math.max(1,innerHeight);
+  const zoom=camera.position.distanceTo(controls.target)/baseDistance;
+  baseDistance=8.95*max(1,.675/aspect);
+  camera.aspect=aspect;
+  camera.updateProjectionMatrix();
+  controls.minDistance=4.05;
+  controls.maxDistance=baseDistance*1.48;
+  camera.position.sub(controls.target).setLength(baseDistance*zoom).add(controls.target);
+  renderer.setPixelRatio(min(devicePixelRatio,1.85,Math.sqrt(3400000/(innerWidth*innerHeight))));
+  renderer.setSize(innerWidth,innerHeight,false);
+}
+resize(); placeCamera();
+window.addEventListener('resize',resize);
+
+// Two floats per cell per bank, with a one-cell periodic border. Simulation values
+// remain linear. Only the display lookup table is encoded as sRGB bytes.
+class Tide {
+  constructor(n,feed,kill,count,seed,ramp,repeat) {
+    this.n=n; this.stride=n+2;
+    this.feed=feed; this.kill=kill; this.count=count; this.seed=seed;
+    this.source=new Float32Array(2*this.stride*this.stride);
+    this.dest=new Float32Array(this.source.length);
+    this.pixels=new Uint8Array(4*n*n);
+    this.lut=new Uint8Array(4*256);
+    for(let i=0;i<256;i++){
+      const v=i/510;
+      let j=1;
+      while(j<ramp.length-1 && v>ramp[j][0]) j++;
+      const [a,c1]=ramp[j-1], [b,c2]=ramp[j];
+      const color=C[c1].clone().lerp(C[c2],min(1,(v-a)/(b-a))).convertLinearToSRGB();
+      this.lut.set([...color.toArray().map(c=>Math.round(c*255)),255],4*i);
+    }
+    this.texture=new THREE.DataTexture(this.pixels,n,n,THREE.RGBAFormat);
+    Object.assign(this.texture,{colorSpace:THREE.SRGBColorSpace, wrapS:THREE.RepeatWrapping,
+      wrapT:THREE.RepeatWrapping, magFilter:THREE.LinearFilter, minFilter:THREE.LinearMipmapLinearFilter,
+      generateMipmaps:true, anisotropy:min(4,renderer.capabilities.getMaxAnisotropy())});
+    this.texture.repeat.set(...repeat);
+    this.reset();
+  }
+  reset() {
+    const {n,count,source,stride}=this, rnd=generator(this.seed);
+    for(let i=0;i<source.length;i+=2){ source[i]=1; source[i+1]=0 }
+    // Scatter unequal seed islands. Radius and B jitter break circular symmetry.
+    for(let i=0;i<count;i++){
+      const cx=rnd()*n, cy=rnd()*n, radius=3.4+rnd()*2.4;
+      for(let y=-6;y<=6;y++) for(let x=-6;x<=6;x++){
+        if(x*x+y*y>radius*radius*(.85+rnd()*.3)) continue;
+        const cell=2*((1+(Math.floor(cy)+y+n)%n)*stride+1+(Math.floor(cx)+x+n)%n);
+        source[cell]=.25+rnd()*.15; source[cell+1]=.78+rnd()*.2;
+      }
+    }
+    this.paint();
+  }
+  step() {
+    const {source:s,dest:d,n,feed:f,kill:k}=this, row=this.stride*2;
+    for(let y=1;y<=n;y++){
+      const i=y*row;
+      s[i]=s[i+row-4]; s[i+1]=s[i+row-3];
+      s[i+row-2]=s[i+2]; s[i+row-1]=s[i+3];
+    }
+    s.copyWithin(0,n*row,(n+1)*row);
+    s.copyWithin((n+1)*row,row,2*row);
+    // Gray–Scott with a nine-tap Laplacian. Da=1, Db=.5, Euler dt=1.
+    for(let y=1;y<=n;y++){
+      const end=(y+1)*row-2;
+      for(let i=y*row+2;i<end;i+=2){
+        const p=i-row,q=i+row;
+        const a=s[i],b=s[i+1],reaction=a*b*b;
+        const lapA=.2*(s[i-2]+s[i+2]+s[p]+s[q])+.05*(s[p-2]+s[p+2]+s[q-2]+s[q+2])-a;
+        const lapB=.2*(s[i-1]+s[i+3]+s[p+1]+s[q+1])+.05*(s[p-1]+s[p+3]+s[q-1]+s[q+3])-b;
+        d[i]=a+lapA-reaction+f*(1-a);
+        d[i+1]=b+.5*lapB+reaction-(f+k)*b;
+      }
+    }
+    this.source=d; this.dest=s;
+  }
+  paint() {
+    const {n,stride,source,pixels,lut}=this;
+    let j=0;
+    for(let y=1;y<=n;y++) for(let x=1;x<=n;x++){
+      const b=source[2*(y*stride+x)+1];
+      const idx=4*min(255,max(0,(510*b+.5)|0));
+      pixels[j++]=lut[idx]; pixels[j++]=lut[idx+1]; pixels[j++]=lut[idx+2]; pixels[j++]=255;
+    }
+    this.texture.needsUpdate=true;
+  }
+}
+const dressField=new Tide(96,.0545,.062,16,229,
+  [[0,'ocean'],[.085,'silk'],[.18,'pool'],[.25,'mint'],[.32,'ivory'],[.48,'lightGold']],[3,1]);
+// Keep the shell colonies alive while they divide across the whorls.
+const shellField=new Tide(96,.042,.0625,22,728,
+  [[0,'peach'],[.08,'ivory'],[.14,'lightGold'],[.22,'salmon'],[.36,'rose'],[.5,'wine']],[2,1]);
+const floorField=new Tide(128,.029,.057,22,397,
+  [[0,'petrol'],[.08,'jade'],[.15,'pool'],[.24,'foam'],[.35,'ivory'],[.50,'gold']],[1.5,1.5]);
+const fields=[dressField,shellField,floorField];
+let debt=0,iterations=0;
+function grow(dt) {
+  const speed=iterations<600 ? 156 : iterations<940 ? 68 : 8;
+  debt=min(12,debt+dt*speed);
+  const steps=Math.floor(debt);
+  debt-=steps;
+  if(steps>0) for(const field of fields){
+    for(let i=0;i<steps;i++) field.step();
+    field.paint();
+  }
+  iterations+=steps;
+  return steps;
+}
+
+// Modelling kit. Local +Z is the front of a figure, relief or arcade.
+const finish=(color,roughness=.72,metalness=0,opts={})=>
+  new THREE.MeshStandardMaterial({color:C[color],roughness,metalness,...opts});
+const M=Object.fromEntries(Object.keys(C).map(k=>[k,finish(k)]));
+for(const k of ['gold','bronze','lightGold']) M[k]=finish(k,.31,.39,{emissive:C[k],emissiveIntensity:.11});
+for(const k of ['ivory','porcelain','peach','salmon','foam','gem','iris','jade','gauze']) M[k]=finish(k,.31,.095);
+M.silkMap=finish('porcelain',.47,.065,{map:dressField.texture,flatShading:true});
+M.shellMap=finish('porcelain',.315,.105,{map:shellField.texture,side:THREE.DoubleSide});
+M.floorMap=finish('porcelain',.39,.17,{map:floorField.texture});
+M.pearl=finish('porcelain',.2,.09,{emissive:C.mint,emissiveIntensity:.5});
+M.flame=finish('sun',.27,0,{emissive:C.lightGold,emissiveIntensity:2});
+M.wick=finish('clay',.4,0,{emissive:C.gold,emissiveIntensity:1});
+const add=(p,o,x=0,y=0,z=0)=>{ p.add(o); o.position.set(x,y,z); return o };
+const group=(p,...args)=>add(p,new THREE.Group(),...args);
+function mesh(p,g,m,...xyz) {
+  const o=new THREE.Mesh(g,typeof m==='string'?M[m]:m);
+  o.castShadow=true; o.receiveShadow=true;
+  return add(p,o,...xyz);
+}
+const unitBox=new THREE.BoxGeometry();
+function box(p,m,x,y,z,w,h,d) {
+  const o=mesh(p,unitBox,m,x,y,z); o.scale.set(w,h,d); return o;
+}
+const balls=new Map();
+function ball(p,m,x,y,z,sx,sy=sx,sz=sx,n=12) {
+  if(!balls.has(n)) balls.set(n,new THREE.SphereGeometry(1,n,max(5,Math.round(n*.7))));
+  const o=mesh(p,balls.get(n),m,x,y,z);
+  o.scale.set(sx,sy,sz); return o;
+}
+function cylinder(p,m,x,y,z,bottom,top,h,n=32) {
+  return mesh(p,new THREE.CylinderGeometry(top,bottom,h,n),m,x,y,z);
+}
+function rim(p,m,x,y,z,r,t,n=64,vertical=false) {
+  const o=mesh(p,new THREE.TorusGeometry(r,t,7,n),m,x,y,z);
+  if(!vertical) o.rotation.x=-PI/2;
+  return o;
+}
+function line(p,m,pts,r=.02,divs=20,sides=6,closed=false) {
+  const path=new THREE.CatmullRomCurve3(pts.map(a=>Array.isArray(a)?vec(...a):a),closed);
+  return mesh(p,new THREE.TubeGeometry(path,divs,r,sides,closed),m);
+}
+function grid(p,m,n,l,fn,reverse=false) {
+  const pos=[],uv=[],index=[];
+  for(let j=0;j<=l;j++)for(let i=0;i<=n;i++){
+    const u=i/n,v=j/l;
+    pos.push(...fn(u,v)); uv.push(u,v);
+    if(i<n&&j<l){
+      const a=i+j*(n+1),b=a+n+1;
+      if(reverse) index.push(a,b,a+1,a+1,b,b+1);
+      else index.push(a,a+1,b,a+1,b+1,b);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return mesh(p,g,m);
+}
+// Profiles read upwards as [height, radius, depth radius, forward offset].
+function profile(p,m,rows,n=36,ripple=()=>1) {
+  return grid(p,m,n,rows.length-1,(u,v)=>{
+    const [y,rx,rz=rx,z=0]=rows[Math.round(v*(rows.length-1))];
+    const a=u*TAU,r=ripple(a,v);
+    return [sin(a)*rx*r,y,z+cos(a)*rz*r];
+  });
+}
+// Tapered, swept locks, leaves and limbs. Use a transported cross section.
+function taper(p,m,pts,radii,flat=1,n=10,segments=18) {
+  const path=new THREE.CatmullRomCurve3(pts.map(a=>vec(...a)));
+  const frames=path.computeFrenetFrames(segments,false);
+  const points=path.getSpacedPoints(segments);
+  return grid(p,m,n,segments,(u,v)=>{
+    const i=Math.round(v*segments),t=v*(radii.length-1),k=min(radii.length-2,Math.floor(t));
+    const r=radii[k]+(t-k)*(radii[k+1]-radii[k]);
+    return points[i].clone().addScaledVector(frames.normals[i],r*cos(u*TAU))
+      .addScaledVector(frames.binormals[i],r*flat*sin(u*TAU)).toArray();
+  });
+}
+function cutGem(p,m,x,y,z,w,h=w*1.6,d=w) {
+  const o=mesh(p,new THREE.OctahedronGeometry(1),m,x,y,z);
+  o.scale.set(w,h,d);return o;
+}
+// Batch fixed details in parent space. Animated groups stay independent.
+function bake(parent,cast=true,receive=true) {
+  const buckets=new Map(),inverse=new THREE.Matrix4();
+  parent.updateWorldMatrix(true,true); inverse.copy(parent.matrixWorld).invert();
+  parent.traverse(o=>{
+    if(!o.isMesh) return;
+    const mat=o.material, g=o.geometry,attrs=g.attributes;
+    if(!buckets.has(mat)) buckets.set(mat,{pos:[],nor:[],uv:[],idx:[]});
+    const {pos,nor,uv,idx}=buckets.get(mat), offset=pos.length/3;
+    const matrix=new THREE.Matrix4().multiplyMatrices(inverse,o.matrixWorld);
+    const nm=new THREE.Matrix3().getNormalMatrix(matrix), v=vec();
+    for(let i=0;i<attrs.position.count;i++){
+      v.fromBufferAttribute(attrs.position,i).applyMatrix4(matrix); pos.push(v.x,v.y,v.z);
+      v.fromBufferAttribute(attrs.normal,i).applyNormalMatrix(nm); nor.push(v.x,v.y,v.z);
+      uv.push(attrs.uv.getX(i),attrs.uv.getY(i));
+    }
+    const length=g.index?g.index.count:attrs.position.count, flip=matrix.determinant()<0;
+    for(let i=0;i<length;i+=3){
+      const a=offset+(g.index?g.index.getX(i):i),b=offset+(g.index?g.index.getX(i+1):i+1),
+            c=offset+(g.index?g.index.getX(i+2):i+2);
+      idx.push(a,flip?c:b,flip?b:c);
+    }
+  });
+  parent.clear();
+  for(const [mat,{pos,nor,uv,idx}] of buckets){
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    g.setIndex(idx);
+    const o=mesh(parent,g,mat); o.castShadow=cast; o.receiveShadow=receive;
+  }
+  return parent;
+}
+
+// Soft pools and pearl haloes use a common, procedurally generated falloff.
+const falloff=new Uint8Array(64*64);
+for(let i=0;i<falloff.length;i++){
+  const r=Math.hypot(i%64-31.5,Math.floor(i/64)-31.5)/31.5;
+  falloff[i]=Math.round(255*pow(max(0,1-r*r),3));
+}
+const mask=new THREE.DataTexture(falloff,64,64,THREE.RedFormat);
+mask.magFilter=THREE.LinearFilter; mask.needsUpdate=true;
+const quad=new THREE.PlaneGeometry(1,1);
+const contactMaterials=new Map();
+function contact(p,x,y,z,w,d,opacity=.45) {
+  if(!contactMaterials.has(opacity)){
+    contactMaterials.set(opacity,new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, uniforms:{shade:uniform(C.contact),mask:uniform(mask),amount:uniform(opacity)},
+      vertexShader:`varying vec2 vUv;
+        void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`varying vec2 vUv; uniform vec3 shade; uniform sampler2D mask; uniform float amount;
+        void main(){
+          gl_FragColor=vec4(shade,texture2D(mask,vUv).r*amount);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    }));
+  }
+  const o=add(p,new THREE.Mesh(quad,contactMaterials.get(opacity)),x,y,z);
+  o.scale.set(w,d,1);o.rotation.x=-PI/2;return o;
+}
+function halo(p,x,y,z,size,color,opacity) {
+  const m=new THREE.SpriteMaterial({color:C[color],transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false});
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.haloMask=uniform(mask);
+    shader.fragmentShader='uniform sampler2D haloMask;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>', 'diffuseColor.a *= texture2D(haloMask, vMapUv).r;');
+  };
+  m.map=mask;
+  const o=add(p,new THREE.Sprite(m),x,y,z);o.scale.setScalar(size);
+  return o;
+}
+const light=add(scene,new THREE.DirectionalLight(C.key,2.23),-5,8,3.8);
+light.castShadow=true;
+Object.assign(light.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.4,far:23});
+light.shadow.mapSize.set(2048,2048);
+light.shadow.normalBias=.014; light.shadow.bias=-.00022;
+scene.add(new THREE.HemisphereLight(C.fill,C.peach,1.87));
+add(scene,new THREE.DirectionalLight(C.fill,.86),4,3,3);
+add(scene,new THREE.DirectionalLight(C.dawn,1.92),-2,3,-5);
+
+
+// One continuous horizon. Intersect the viewing ray with the ocean so the
+// ripples stay anchored in world space through drags, zooms and resizes.
+const time=uniform(0);
+const skyMat=new THREE.ShaderMaterial({
+  side:THREE.BackSide,depthWrite:false,
+  uniforms:{...colorUniforms('zenith sky mist dawn sun water farSea shoal foam'),time},
+  vertexShader:`varying vec3 ray;
+    void main(){
+      ray=position;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader:`varying vec3 ray;
+    uniform vec3 zenith,sky,mist,dawn,sun,water,farSea,shoal,foam;
+    uniform float time;
+    float hash(vec2 p){
+      vec3 p3=fract(p.xyx*.1031);
+      p3+=dot(p3,p3.yzx+33.33);
+      return fract((p3.x+p3.y)*p3.z);
+    }
+    float noise(vec2 p){
+      vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+                 mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+    }
+    void main(){
+      vec3 d=normalize(ray), solar=normalize(vec3(-.057,.042,-1.));
+      float ds=length(d-solar);
+      float alignment=max(0.,dot(normalize(d.xz+0.00001),normalize(solar.xz)));
+      float height=max(d.y,0.);
+      vec3 c=mix(mist,sky,smoothstep(.0,.13,height));
+      c=mix(c,zenith,smoothstep(.06,.46,height));
+      c=mix(c,dawn,.75*exp(-5.*ds));
+      vec2 cirrus=d.xz/(height+.032)*vec2(1.2,4.)+vec2(time*.025,0.);
+      float cloud=noise(cirrus)*.66+noise(cirrus*2.4)*.34;
+      c=mix(c,dawn, .53*smoothstep(.54,.84,cloud)*smoothstep(0.,.055,height));
+      c+=sun*(.32*exp(-12.*ds)+1.6*exp(-46.*ds)+3.8*(1.-smoothstep(.018,.0195,ds)));
+      if(d.y<0.0){
+        float distanceToSea=(-.95-cameraPosition.y)/d.y;
+        vec2 w=(cameraPosition+distanceToSea*d).xz;
+        float nearFactor=smoothstep(.015,.33,-d.y);
+        float tide=time*.34;
+        vec2 a=w*vec2(.55,3.5);
+        float slow=noise(.24*w+vec2(tide*.18,0.));
+        float band=noise(a+vec2(tide,slow*4.+tide*.54));
+        float fine=noise(a*2.2-vec2(tide*.7,tide));
+        float ridge=band*.61+fine*.39;
+        vec3 sea=mix(farSea,water,smoothstep(.0,.19,-d.y));
+        sea=mix(sea,shoal,nearFactor*(.2+.73*slow));
+        sea*=.88+.25*band;
+        float spec=pow(alignment,88.);
+        sea=mix(sea,foam,smoothstep(.64,.76,ridge)*.54);
+        sea+=sun*(spec*(.11+smoothstep(.49,.76,ridge)*1.7)+smoothstep(.77,.86,ridge)*.58);
+        c=mix(mist,sea,smoothstep(.0,.037,-d.y));
+      }
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+const horizon=add(scene,new THREE.Mesh(new THREE.SphereGeometry(160,36,24),skyMat));
+horizon.renderOrder=-10;
+
+// The far shore consists of broken limestone silhouettes, tiny trees and one beacon.
+const coast=group(scene);
+function headland(x,z,size,h,beacon=false) {
+  const island=group(coast,x,-.96,z);
+  for(let i=-4;i<=4;i++){
+    const ht=h*(1-.78*abs(i/4))*(.67+random()*.52);
+    const loc=group(island,i*size*.22,0,random()*.45);
+    const radius=size*(.16+random()*.09);
+    const rock=cylinder(loc,beacon?'cliff':'island',0,ht*.43,0,radius,radius*.71,ht*1.14,7);
+    rock.rotation.z=(random()-.5)*.36;
+    if(beacon||i%2===0) ball(loc,beacon?'sage':'island',0,ht*.944,0,radius*.8,ht*.15,radius*.65,7);
+    if(beacon&&abs(i)>=2){
+      for(let j=0;j<3;j++){
+        const treeHeight=.38+random()*.78;
+        ball(loc,'cypress',random()*.8-.4,ht+treeHeight*.4,.3,.125,treeHeight*.6,.14,7);
+      }
+    }
+  }
+  if(beacon){
+    const tower=group(island,0,h*.86,0);
+    cylinder(tower,'moulding',0,1,0,.46,.30,2.48,12);
+    cylinder(tower,'clay',0,1.74,0,.36,.34,.28,12);
+    cylinder(tower,'petrol',0,2.22,0,.44,.46,.1,12);
+    cylinder(tower,'lightGold',0,2.49,0,.25,.25,.49,8);
+    cylinder(tower,'clay',0,2.88,0,.43,.015,.36,12);
+    box(tower,'limestone',.76,.37,.2,1,.84,.76);
+    cylinder(tower,'clay',.76,.96,.2,.94,.06,.45,4).scale.z=.8;
+  }
+}
+headland(11.4,-29,4.5,1.87,true);
+headland(-18,-42,8,3.3);
+headland(-28,-23,6,1.8);
+headland(-3,-69,4,1.35);
+headland(34,-22,7,1.75);headland(32,17,8,3.3,true);
+headland(-29,28,10,4.1);headland(-15,54,12,3.7);
+bake(coast,false,false);
+const gulls=[];
+for(let i=0;i<6;i++){
+  const g=group(scene);
+  for(const side of [-1,1]) taper(g,'island',[[0,0,0],[side*.21,.124,0],[side*.48,.06,.06]],
+    [.028,.038,.004],.65,5,7);
+  g.scale.setScalar(.53+random()*.36);
+  gulls.push(g);
+}
+
+// Flat annuli, raised borders and jointed radial paving.
+function annulus(p,m,r1,r2,y,a=0,b=TAU,n=96) {
+  const o=mesh(p,new THREE.RingGeometry(r1,r2,n,1,a,b-a),m,0,y,0);
+  o.rotation.x=-PI/2;return o;
+}
+function pavement(p,colors,r1,r2,y,n,shift=0,gap=.009) {
+  for(let i=0;i<n;i++){
+    const a=(i+shift)*TAU/n;
+    annulus(p,colors[i%colors.length],r1,r2,y,a+gap/r1,a+TAU/n-gap/r1,6);
+  }
+}
+// A relief scallop fans from a small hinge to a scalloped edge. Local +Y
+// is the long axis. The same carving appears in the mosaic and archivolts.
+function scallop(p,x,y,z,size,base='ivory',rib='peach',count=9) {
+  const g=group(p,x,y,z);
+  g.scale.setScalar(size);
+  const point=(u,v)=>{
+    const a=(u-.5)*1.94, flute=pow(abs(sin(PI*count*u)),.68);
+    const r=.06+v*(.855+.055*flute+.052*cos(a*2));
+    return [r*sin(a),r*cos(a),.16*sin(PI*v*.88)+(.024+.064*v)*flute];
+  };
+  grid(g,base,count*4,6,point);
+  for(let i=0;i<count;i++){
+    const u=(i+.5)/count;
+    line(g,rib,[.1,.48,.77,1].map(v=>point(u,v)),.017,6,4);
+  }
+  ball(g,rib,0,.072,.026,.193,.098,.068,8);
+  return g;
+}
+const floor=group(scene);
+cylinder(floor,'mortar',0,-.22,0,5.43,5.43,.43,96);
+cylinder(floor,'limestone',0,-.6,0,5.66,5.6,.42,96);
+cylinder(floor,'coolStone',0,-.85,0,5.92,5.92,.16,96);
+for(let i=0;i<4;i++) {
+  pavement(floor,['limestone','stone','stone','moulding','stone','limestone','stone'],
+    3.005+.6*i,3.59+.6*i,0,32,.5*(i%2));
+}
+annulus(floor,'jade',4.485,4.57,.003);
+for(const r of [4.475,4.576]) annulus(floor,'gold',r-.01,r+.01,.005);
+cylinder(floor,'bronze',0,.003,0,3,3,.014,112);
+annulus(floor,'lagoon',2.09,2.96,.012);
+pavement(floor,['jade','petrol','ocean','petrol'],2.865,2.958,.014,96,0,.006);
+pavement(floor,['ivory','foam','peach','ivory'],2.113,2.226,.016,80);
+const tidePool=mesh(floor,new THREE.CircleGeometry(2.1,112),'floorMap',0,.015,0);
+tidePool.rotation.x=-PI/2;
+for(const r of [1.17,1.24,2.076,2.11,2.234,2.817,2.854,2.97]){
+  annulus(floor,'gold',r-.015,r+.015,.019);
+  annulus(floor,'lightGold',r-.004,r+.004,.020);
+}
+for(let i=0;i<24;i++){
+  const g=group(floor);
+  g.rotation.y=i*TAU/24;
+  // Inlaid fan shells are compressed vertically into the surface.
+  const inlay=scallop(g,0,.021,2.28,.49,i%2?'foam':'ivory',i%2?'ivory':'peach',7);
+  inlay.rotation.x=PI*.5; // +Y runs outwards, relief faces down. Reflect local normal up.
+  inlay.scale.z=-.055;
+  ball(g,'lightGold',0,.031,2.294,.05,.019,.05,8);
+  const h=group(g); h.rotation.y=PI/24;
+  cutGem(h,'gold',0,.027,2.47,.054,.016,.189);
+  cutGem(h,'ivory',0,.029,2.485,.019,.018,.105);
+  const length=i%3===0?.305:.117;
+  cutGem(g,'lightGold',0,.022,2.064-length,.085,.015,length);
+  cutGem(g,'petrol',0,.026,2.061-length,.045,.016,length*.7);
+  ball(h,'lightGold',0,.027,2.007,.034,.018,.034,7);
+}
+bake(floor,false);
+contact(scene,0,.048,0,3.62,3.28,.62);
+contact(scene,0,.049,0,2.95,2.65,.72);
+
+
+// An octagonal arcade. Camera-side bays are cut away independently of the
+// paving, leaving a clear line of sight into the chapel from every azimuth.
+const reach=4.84, half=reach*Math.tan(PI/8), spring=3.11;
+const bays=[],pillars=[];
+function slab(p,m,outline,z,depth) {
+  const shape=new THREE.Shape(outline.map(pt=>new THREE.Vector2(...pt)));
+  return mesh(p,new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false}),m,0,0,z);
+}
+function arc(t,r) { return [r*cos(t),spring+r*sin(t)] }
+function archStone(p,m,rin,rout,a,b,z,depth,n=6) {
+  const outline=[];
+  for(let i=0;i<=n;i++) outline.push(arc(a+(b-a)*i/n,rin));
+  for(let i=n;i>=0;i--) outline.push(arc(a+(b-a)*i/n,rout));
+  slab(p,m,outline,z,depth);
+}
+function column(p) {
+  const plinth=[
+    [0,.43],[.104,.43],[.125,.388],[.2,.38],[.26,.3],[.318,.295],
+    [.35,.237],[.43,.235],[.475,.21],[2.565,.185],[2.63,.198],[2.673,.248],
+    [2.745,.248],[2.775,.211],[2.986,.348],[3.048,.359],[spring,.36]
+  ];
+  profile(p,'limestone',plinth,32);
+  for(const [y,r,t,mat] of [[.187,.37,.026,'moulding'],[.298,.286,.03,'gold'],[.407,.231,.016,'bronze'],
+    [.47,.21,.015,'gold'],[2.57,.19,.02,'gold'],[2.674,.248,.014,'bronze'],
+    [2.749,.243,.021,'gold'],[2.998,.349,.026,'gold']]) rim(p,mat,0,y,0,r,t,28);
+  cylinder(p,'petrol',0,2.71,0,.251,.251,.07,32);
+  cylinder(p,'moulding',0,3.081,0,.413,.413,.102,8);
+  cylinder(p,'stone',0,.069,0,.47,.47,.135,8);
+  for(let i=0;i<12;i++){
+    const f=group(p);f.rotation.y=i*TAU/12;
+    const flute=cylinder(f,'moulding',0,1.52,.194,.026,.022,2.045,6);
+    flute.rotation.x=-.012;
+    cutGem(f,'gold',0,2.714,.253,.035,.033,.012);
+    const petal=ball(f,i%2?'ivory':'butter',0,2.882,.284,.074,.137,.042,8);
+    petal.rotation.x=.52;
+  }
+}
+function arcade(p) {
+  const edges=[[half,5.59],[half,spring]];
+  for(let i=0;i<=40;i++) edges.push(arc(PI*i/40,1.963));
+  edges.push([-half,spring],[-half,5.59]);
+  slab(p,'stone',edges,-.226,.452);
+  archStone(p,'petrol',1.689,1.985,0,PI,-.24,.49,52);
+  for(let i=0;i<17;i++){
+    const r=i===8?1.63:1.737;
+    archStone(p,i===8?'butter':i%3===1?'limestone':'moulding',r,1.944,
+      PI*i/17+.003,PI*(i+1)/17-.003,-.273,i===8?.631:.559,4);
+  }
+  for(const [r,t,z,m] of [[1.666,.034,.243,'gold'],[1.71,.021,.261,'lightGold'],[1.954,.043,.258,'limestone'],
+    [1.991,.014,.241,'gold'],[1.687,.036,-.214,'moulding']]){
+    const o=mesh(p,new THREE.TorusGeometry(r,t,8,56,PI),m,0,spring,z);
+    o.rotation.z=0;
+  }
+  for(let i=0;i<17;i++){
+    const a=PI*(i+.5)/17;
+    cutGem(p,'gold',...arc(a,1.838),.298,.051,.075,.014).rotation.z=a-PI*.5;
+  }
+  box(p,'moulding',0,5.30,0,half*2,.142,.56);
+  box(p,'jade',0,5.191,0,half*2,.067,.471);
+  box(p,'gold',0,5.156,0,half*2,.028,.514);
+  box(p,'butter',0,5.52,0,half*2,.125,.65);
+  for(const side of [-1,1]){
+    const x=side*1.624;
+    rim(p,'moulding',x,4.74,.23,.259,.055,32,true);
+    rim(p,'gold',x,4.74,.24,.205,.018,32,true);
+    ball(p,'petrol',x,4.74,.236,.207,.207,.014);
+    scallop(p,x,4.606,.258,.29,'peach','ivory',7);
+  }
+  scallop(p,0,4.773,.365,.396,'lightGold','gold');
+  ball(p,'pearl',0,4.798,.412,.063);
+  // Droplets hang at different lengths from the inner curve.
+  for(const s of [-1,1]){
+    for(let i=0;i<3;i++){
+      const x=s*(1.255+i*.155),top=spring+sqrt(1.69**2-x*x);
+      const down=[.41,.75,.53][i], end=top-down;
+      cylinder(p,'gold',x,top-down*.5,.043,.008,.008,down,5);
+      ball(p,'lightGold',x,end+.138,.043,.03,.03,.03,7);
+      ball(p,'ivory',x,end+.068,.043,.045,.045,.045,8);
+      cutGem(p,i===1?'gem':'foam',x,end-.022,.043,.053,.093,.053);
+      ball(p,'lightGold',x,end-.118,.043,.017,.021,.017,6);
+    }
+    const ledge=group(p,s*1.442,0,0);
+    cylinder(ledge,'stone',0,.174,0,.204,.183,.336,10);
+    cylinder(ledge,'moulding',0,.381,0,.237,.237,.095,10);
+    ball(ledge,'ivory',0,.543,0,.143);
+    rim(ledge,'gold',0,.447,0,.109,.022,18);
+    box(p,'limestone',s*1.727,.167,0,.57,.322,.252);
+    box(p,'moulding',s*1.727,.324,0,.57,.086,.302);
+  }
+}
+const archModel=group(scene), columnModel=group(scene);
+arcade(archModel);bake(archModel);
+column(columnModel);bake(columnModel);
+for(let i=0;i<8;i++){
+  const angle=i*PI/4;
+  const bay=group(scene);bay.rotation.y=angle;
+  add(bay,i?archModel.clone():archModel,0,0,-reach);
+  const pier=group(scene);pier.rotation.y=angle;
+  add(pier,i?columnModel.clone():columnModel,half,0,-reach);
+  contact(pier,half,.011,-reach,1.74,1.74,.53);
+  bays.push(bay);pillars.push(pier);
+}
+
+// A logarithmic nautilus, with the generating section swelling along the
+// spiral. A flared outer lip surrounds a recessed, warm-coloured aperture.
+function nautilus(p) {
+  const end=TAU*2.37,rate=.156;
+  function surface(u,v) {
+    const a=(u-1)*end+.39, b=v*TAU;
+    const r=.727*Math.exp(rate*(u-1)*end);
+    const swell=1+.03*sin(28*a)+.012*sin(56*a)+.21*pow(u,86);
+    const radius=.49*r*swell;
+    const distance=r+radius*cos(b);
+    return [distance*cos(a),distance*sin(a),radius*1.51*sin(b)+.14*(1-u)];
+  }
+  // v = cross section, u = growth. At v=0 the section faces radially out.
+  grid(p,'shellMap',288,32,surface);
+  for(const side of [.19,.81]) {
+    line(p,'lightGold',Array.from({length:170},(_,i)=>surface(i/169,side)),.012,204,5);
+  }
+  // The open end is cupped, with flushes of colour just behind a rolled lip.
+  const edge=Array.from({length:48},(_,i)=>surface(1,i/48));
+  line(p,'ivory',edge,.046,60,8,true);
+  const axis=vec(cos(.39)*.727,sin(.39)*.727,0);
+  grid(p,'wine',48,12,(u,v)=>{
+    const point=vec(...surface(1,u)).lerp(axis,v);
+    const recess=.253*sqrt(v);
+    return [point.x+sin(.39)*recess,point.y-cos(.39)*recess,point.z];
+  });
+  const whorl=Array.from({length:208},(_,i)=>{
+    const u=.05+.95*i/207;
+    const a=(u-1)*end+.39,r=.727*Math.exp(rate*(u-1)*end);
+    return [r*cos(a),r*sin(a),r*.755+.14*(1-u)+.008];
+  });
+  line(p,'ivory',whorl,.023,224,7);
+  for(let i=0;i<21;i++){
+    const u=.55+.425*i/20;
+    const points=Array.from({length:10},(_,j)=>surface(u-.008*sin(PI*j/9),j/18));
+    line(p,i%3?'peach':'lightGold',points,.009,12,4);
+  }
+  ball(p,'pearl',0,0,.178,.093);
+}
+const reliquaries=group(scene), flames=[];
+function candle(p,x,y,z,r,height) {
+  cylinder(p,'gold',x,y+.034,z,r*1.43,r*1.51,.066,14);
+  cylinder(p,'ivory',x,y+height/2,z,r,r,height,14);
+  rim(p,'butter',x,y+height,z,r*.88,r*.096,14);
+  const o=group(scene,x,y+height,z);
+  ball(o,'wick',0,.069,0,.036,.091,.036,8).rotation.z=-.14;
+  ball(o,'flame',0,.045,.013,.024,.061,.026,8);
+  halo(o,0,.095,0,.71,'gold',.39);
+  flames.push(o);
+  contact(scene,x,.011,z,r*4.8,r*4.8,.45);
+}
+function leaves(p,x,y,z,size) {
+  const g=group(p,x,y,z);
+  g.scale.setScalar(size);
+  for(let i=0;i<16;i++) {
+    const a=i*2.4,r=.18+random()*.36,h=.83-r+random()*.46;
+    const leaf=group(g); leaf.rotation.y=a;
+    const mat=i%3?'leaf':'stem';
+    grid(leaf,mat,4,7,(u,v)=>{
+      const w=.09*pow(sin(PI*v),.7);
+      return [(u-.5)*2*w,h*v-.16*v*v*v,r*v*v+.15*v+w*sin(PI*u)*.39];
+    });
+    if(i%4===0) {
+      const flower=group(leaf,0,h-.15,r+.15);
+      for(let j=0;j<5;j++){
+        const petal=group(flower);petal.rotation.z=j*TAU/5;
+        ball(petal,i%8?'ivory':'peach',0,.064,0,.042,.084,.042,6);
+      }
+      ball(flower,'gold',0,0,.034,.05,.05,.05,7);
+    }
+  }
+  contact(scene,x,.012,z,1.84*size,1.35*size,.38);
+}
+for(const s of [-1,1]){
+  const x=2.82*s,z=-1.52;
+  const altar=group(reliquaries,x,0,z);
+  profile(altar,'limestone',[[0,.797],[.08,.797],[.115,.739],[.195,.73],[.222,.655],
+    [.47,.621],[.522,.74],[.598,.79],[.659,.79]],32);
+  cylinder(altar,'coolStone',0,.64,0,.752,.752,.042);
+  for(const [y,r,t,m] of [[.139,.746,.027,'gold'],[.228,.65,.017,'bronze'],[.522,.731,.026,'gold'],
+    [.66,.756,.032,'ivory']]) rim(altar,m,0,y,0,r,t,52);
+  for(let i=0;i<20;i++){
+    const w=group(altar);w.rotation.y=i*TAU/20;
+    cutGem(w,'jade',0,.368,.642,.059,.108,.02);
+  }
+  const shell=group(altar,0,1.57,0);
+  shell.rotation.y=-s*.255;
+  shell.scale.set(1.18*s,1.18,1.18);
+  nautilus(shell);
+  scallop(altar,0,.56,.446,.42,'peach','ivory');
+  ball(altar,'pearl',0,.692,.553,.099);
+  contact(scene,x,.011,z,2.75,2.6,.55);
+  contact(scene,x,.669,z,1.72,1.36,.58);
+  leaves(reliquaries,x+s*.843,0,z+.2,1.16);
+  leaves(reliquaries,x-s*.684,0,z-.32,.79);
+  leaves(reliquaries,s*3.99,0,.78,1.34);
+  for(let j=0;j<3;j++) candle(reliquaries,x+s*(.04+.32*j),0,z+.998+.126*sin(j*4+s),
+    [.089,.112,.08][j],[.384,.56,.26][j]+s*.057);
+  candle(reliquaries,s*1.674,0,-4.267,.09,.519);
+  candle(reliquaries,s*1.391,0,-4.285,.093,.322);
+}
+bake(reliquaries);
+
+
+// Princess of the first tide. The skirt stays planted as her shoulders and
+// head respond to the floating pearl. Her local front is +Z.
+const princess=group(scene,0,.055,0);
+princess.rotation.y=-.074;
+const skirt=group(princess), upper=group(princess,0,1.675,0);
+const dress=group(upper,0,-1.675,0);
+function silkPoint(a,v,offset=0) {
+  const pleat=cos(14*a+.25*sin(PI*v)),
+    r=.238+.855*pow(1-v,.76)+.094*sin(PI*v)+(.046*pleat+.011*cos(28*a))*(1-.76*v)+offset;
+  const h=.073+1.627*v+.024*(1-v)*(1-pleat);
+  return [sin(a)*r,h,cos(a)*r*.92-.075*(1-v)];
+}
+grid(skirt,'silkMap',112,28,(u,v)=>silkPoint(u*TAU,v));
+function hem(m,v,r,offset=.009) {
+  line(skirt,m,Array.from({length:112},(_,i)=>silkPoint(i*TAU/112,v,offset)),r,224,6,true);
+}
+hem('lightGold',.006,.032);
+hem('petrol',.044,.039);
+hem('gold',.074,.014);
+hem('lightGold',.091,.008);
+hem('gold',.975,.02);
+profile(skirt,'ivory',[[.022,1.04,.959,-.072],[.049,1.075,.994,-.072],[.136,1.047,.964,-.066]],
+  112,(a,v)=>1+.042*cos(14*a)+.014*cos(28*a));
+for(let i=0;i<14;i++){
+  const a=i*TAU/14;
+  const swag=Array.from({length:13},(_,j)=>silkPoint(a+j*TAU/(14*12),.223-.094*sin(PI*j/12),.021));
+  line(skirt,'lightGold',swag,.011,24,5);
+  const bead=silkPoint(a,.218,.028);
+  ball(skirt,'gold',...bead,.047,.059,.047,8);
+  ball(skirt,'pearl',...silkPoint(a,.221,.062),.023,.035,.023,8);
+  cutGem(skirt,'lightGold',...silkPoint(a,.146,.028),.026,.052,.026);
+  for(let j=0;j<5;j++){
+    const b=a+(j+.5)*TAU/70;
+    ball(skirt,'ivory',...silkPoint(b,.044,.047),.013,.014,.013,6);
+  }
+}
+// A short, layered basque opens over the patterned fabric.
+for(let i=0;i<8;i++){
+  const a=(i+.5)*TAU/8;
+  function petal(u,v) {
+    const edge=1-.19*pow(sin(PI*u),.78)-.038;
+    return silkPoint(a+(u-.5)*TAU/8,edge+(1-edge)*v,.019+.028*(1-v)*sin(PI*u));
+  }
+  grid(skirt,i%2?'silk':'gauze',16,8,petal);
+  line(skirt,'lightGold',Array.from({length:17},(_,i)=>petal(i/16,0)),.013,20);
+  ball(skirt,'ivory',...petal(.5,0),.032);
+}
+bake(skirt);
+
+profile(dress,'skin',[[1.99,.257,.175],[2.134,.338,.178],[2.207,.332,.158],[2.271,.16,.134],
+  [2.32,.115,.114],[2.473,.105,.111,.012]],32);
+profile(dress,'ocean',[[1.647,.249,.215],[1.732,.23,.176],[1.847,.242,.18],[2.019,.318,.229],
+  [2.088,.33,.209],[2.15,.322,.19]],32);
+profile(dress,'gold',[[1.659,.277,.237],[1.702,.269,.215],[1.752,.241,.194]],32);
+for(const side of [-1,1]){
+  line(dress,'gold',[[0,1.672,.233],[side*.117,1.879,.176],[side*.202,2.029,.193],[side*.256,2.148,.13]],.012);
+  line(dress,'lightGold',[[0,2.042,.241],[side*.122,2.109,.206],[side*.237,2.14,.161],[side*.31,2.187,.066]],.028);
+  line(dress,'gold',[[0,2.174,.186],[side*.099,2.23,.153],[side*.136,2.272,.069],[side*.12,2.322,-.045]],.012);
+  line(dress,'gold',[[0,1.666,.24],[side*.156,1.676,.195],[side*.249,1.713,.071],[side*.238,1.73,-.082]],.015);
+}
+scallop(dress,0,1.94,.236,.152,'lightGold','ivory',7);
+cutGem(dress,'gold',0,2.136,.238,.069,.092,.031);
+cutGem(dress,'gem',0,2.138,.262,.048,.07,.026);
+ball(dress,'pearl',0,2.24,.173,.027);
+ball(dress,'gold',0,1.689,.24,.077,.078,.032);
+ball(dress,'gem',0,1.69,.264,.048,.051,.024);
+// Back bow and trailing bands.
+for(const s of [-1,1]){
+  const b=ball(dress,'gauze',s*.186,1.707,-.24,.223,.121,.105);
+  b.rotation.z=s*.37;
+  taper(dress,'gauze',[[s*.03,1.683,-.269],[s*.262,1.359,-.451],
+    [s*.427,.94,-.757],[s*.586,.51,-.892],[s*.61,.387,-.878]], [.081,.103,.078,.085,0],.35);
+}
+ball(dress,'gold',0,1.69,-.302,.085);
+function bracelet(p,center,axis,radius) {
+  const o=rim(p,'gold',...center,radius,.014,22);
+  o.quaternion.setFromUnitVectors(vec(0,0,1),vec(...axis).normalize());
+}
+for(const s of [-1,1]){
+  const puff=ball(dress,'gauze',.361*s,2.121,0,.171,.184,.181,14);
+  puff.rotation.z=s*.36;
+  const cuff=group(dress,s*.421,2.008,.01);
+  cuff.rotation.z=s*.42;
+  rim(cuff,'gold',0,0,0,.131,.021,20);
+  rim(cuff,'ivory',0,.031,0,.151,.013,20);
+  for(let j=0;j<7;j++) {
+    const a=j*TAU/7;
+    ball(cuff,'pearl',sin(a)*.15,.014,cos(a)*.15,.018,.023,.018,7);
+  }
+  const ornament=scallop(dress,s*.37,2.047,.166,.15,'ivory','lightGold',5);
+  ornament.rotation.z=-s*.34;
+}
+// Resting arm and fingertips.
+taper(dress,'skin',[[-.394,2.063,0],[-.497,1.84,.025],[-.511,1.752,.085],
+  [-.492,1.643,.218],[-.439,1.567,.336]],[.096,.083,.074,.071,.05]);
+bracelet(dress,[-.457,1.598,.299],[.05,-.078,.117],.058);
+ball(dress,'skin',-.432,1.526,.37,.067,.093,.052).rotation.x=-.58;
+for(let i=0;i<4;i++){
+  const x=-.479+i*.028;
+  taper(dress,'skin',[[x,1.52,.381],[x+.004,1.47-.01*sin(i),.414],[x+.018,1.429+.012*abs(i-1),.421]],
+    [.021,.018,.005],1,6,6);
+}
+ball(dress,'skin',-.376,1.525,.392,.025,.058,.024).rotation.z=-.4;
+// Raised, cupped hand with a clear gap below the pearl.
+taper(dress,'skin',[[.394,2.07,0],[.525,1.875,.018],[.582,1.807,.101],
+  [.681,1.882,.218],[.793,1.986,.339]],[.094,.084,.077,.074,.047],1,12,24);
+bracelet(dress,[.743,1.94,.29],[.14,.121,.142],.061);
+bracelet(dress,[.775,1.968,.317],[.14,.121,.142],.051);
+ball(dress,'skin',.844,2.004,.394,.104,.048,.083).rotation.z=.205;
+for(let i=0;i<4;i++){
+  const z=.342+i*.033, l=.977+.019*sin(i*PI/3);
+  taper(dress,'skin',[[.86,2.0,z],[l-.039,2.03,z+.019],[l,2.07-.009*i,z+.018]],
+    [.024,.02,.007],1,6,6);
+}
+taper(dress,'skin',[[.809,2.019,.417],[.823,2.062,.46],[.866,2.082,.47]],[.029,.024,.006],1,7,8);
+bake(dress);
+
+const offering=group(upper,.877,.634,.393), stars=[];
+ball(offering,'pearl',0,0,0,.143,.143,.143,28);
+ball(offering,'flame',-.048,.057,.117,.028);
+halo(offering,0,0,0,1.22,'lightGold',.38);
+halo(offering,0,0,.117,.62,'mint',.32);
+add(offering,new THREE.PointLight(C.lightGold,.28,1.35,1.65));
+function star(p,x,y,z,r,m) {
+  const g=group(p,x,y,z);
+  cutGem(g,m,0,0,0,r*.18,r,r*.16);
+  cutGem(g,m,0,0,0,r*.71,r*.17,r*.16);
+  return g;
+}
+for(let i=0;i<7;i++) {
+  stars.push(star(offering,0,0,0,.031+.033*random(),i%2?'lightGold':'flame'));
+}
+
+
+// Face, hair and diadem. The eyes pivot together for a short, asymmetric blink.
+const head=group(upper,0,2.833-1.675,.013);
+const face=group(head),eyes=[];
+profile(face,'skin',[
+  [-.411,.012,.019,.097],[-.394,.123,.153,.087],[-.338,.238,.245,.083],
+  [-.252,.327,.32,.057],[-.151,.399,.367,.046],[-.05,.429,.394,.034],
+  [.063,.433,.404,.028],[.184,.405,.383,.026],[.292,.333,.318,.01],
+  [.383,.193,.196,0],[.41,.01,.01,0]],40);
+for(const s of [-1,1]){
+  ball(face,'skin',s*.419,-.082,.007,.082,.111,.065);
+  ball(face,'blush',s*.451,-.084,.052,.036,.061,.019);
+  const ear=group(face,s*.461,-.162,.068);
+  rim(ear,'gold',0,-.029,.017,.048,.009,18,true);
+  ball(ear,'lightGold',0,.015,.021,.032);
+  ball(ear,'pearl',0,-.107,.03,.041,.063,.041);
+  const cheek=ball(face,'blush',s*.243,-.137,.337,.075,.034,.013,14);
+  cheek.rotation.order='YXZ';cheek.rotation.y=s*.61;cheek.rotation.x=.27;
+  for(let j=0;j<3;j++){
+    const x=.199+j*.032;
+    ball(face,'peach',s*x,-.131-.012*(j%2),.382-j*.024,.008,.006,.008,6);
+  }
+  const eye=group(head,s*.164,-.035,.396);
+  eye.rotation.y=s*.392;
+  ball(eye,'lash',0,0,.019,.063,.087,.027,18);
+  ball(eye,'iris',.006,-.02,.035,.047,.058,.017,16);
+  ball(eye,'lash',.008,.005,.047,.034,.055,.012);
+  ball(eye,'porcelain',-.01,.033,.06,.018,.022,.008,10);
+  ball(eye,'foam',.03,-.039,.05,.008);
+  line(eye,'lash',[[-s*.057,.03,.019],[-s*.023,.077,.021],[s*.026,.081,.022],
+     [s*.06,.055,.023],[s*.092,.07,.02]],.011,14);
+  line(eye,'lash',[[s*.047,.048,.027],[s*.073,.034,.022],[s*.087,.041,.021]],.008,6);
+  eyes.push(bake(eye,false));
+  taper(face,'hairDeep',[[s*.084,.106,.424],[s*.151,.136,.402],[s*.203,.14,.379],[s*.257,.12,.344]],
+    [.009,.017,.013,.002],.84,7,12);
+}
+ball(face,'skin',0,-.12,.403,.037,.039,.043,10);
+taper(face,'lip',[[-.078,-.214,.38],[-.044,-.231,.384],[.002,-.237,.385],
+  [.049,-.226,.384],[.082,-.206,.38]],[.004,.012,.013,.011,.003],.85,7,16);
+ball(face,'blush',0,-.247,.379,.039,.012,.008);
+
+// The cap recedes at the temples, with separate tapered locks framing the cheeks.
+grid(face,'chestnut',48,17,(u,v)=>{
+  const a=u*TAU,phi=(1-v)*(1.93-.83*cos(a))+.012;
+  return [.49*sin(phi)*sin(a),.514*cos(phi)+.021,.471*sin(phi)*cos(a)-.024];
+});
+ball(face,'chestnut',0,.011,-.197,.49,.467,.373,20);
+ball(face,'hairDeep',0,-.388,-.296,.51,.589,.306,16);
+for(let j=-3;j<=3;j++){
+  const x=j*.128,h=1.114-.046*abs(j)+.058*cos(4*j);
+  const strand=[[.49*x,.288,-.372],[x,.005,-.483+.62*x*x],
+    [x*1.144,-.382,-.54+.65*x*x],[x*1.26+.058,-.742,-.461],
+    [x*1.32+.112,-h+.094,-.424],[x*1.13+.157,-h,-.331]];
+  taper(face,j%2?'chestnut':'copper',strand,[.108,.154,.145,.119,.078,.003],.89,11,24);
+}
+const fringe=[
+  [[-.153,.419,.255],[-.037,.36,.342],[.109,.274,.402],[.264,.185,.356],[.37,.056,.24],[.409,-.051,.181]],
+  [[-.119,.451,.205],[.101,.389,.286],[.282,.315,.259],[.406,.162,.176],[.464,-.052,.095]],
+  [[-.123,.429,.231],[-.223,.313,.311],[-.304,.195,.288],[-.382,.101,.235],[-.407,-.042,.153]]
+];
+for(let j=0;j<fringe.length;j++){
+  taper(face,j===1?'chestnut':'copper',fringe[j],[.044,.107,.088,.069,.008],.96,11,24);
+}
+line(face,'amber',[[-.076,.416,.36],[.028,.353,.431],[.159,.276,.463],[.278,.186,.426],[.355,.089,.324]],.01);
+line(face,'amber',[[-.157,.406,.332],[-.234,.307,.408],[-.325,.188,.352],[-.398,.08,.282]],.009);
+for(const s of [-1,1]){
+  const path=[[s*.354,.27,.071],[s*.443,.055,.135],[s*.419,-.149,.194],
+    [s*.474,-.305,.216],[s*.51,-.402,.159],[s*.462,-.519,.101],[s*.417,-.487,.11]];
+  taper(face,'chestnut',path,[.112,.088,.065,.066,.05,.028,.004],.85,10,24);
+  taper(face,'copper',[[s*.406,.132,-.187],[s*.468,-.128,-.17],[s*.497,-.365,-.179],
+    [s*.44,-.583,-.169],[s*.51,-.782,-.203],[s*.572,-.815,-.296],[s*.584,-.764,-.312]],
+    [.13,.148,.109,.101,.072,.045,.005],1,12,26);
+  // Strings of pearls pin the swept hair clear of the brow.
+  for(let j=0;j<7;j++){
+    const a=.61+.136*j;
+    ball(face,'ivory',s*sin(a)*.466,.276-.165*(j/6),cos(a)*.469,.023+.006*sin(j*1.17),undefined,undefined,8);
+  }
+  const pin=group(face,s*.448,.116,.15);
+  pin.rotation.y=s*1.05;
+  scallop(pin,0,-.036,.015,.144,'lightGold','gold',6);
+  ball(pin,'pearl',0,-.022,.047,.031);
+}
+// A coronet of overlapping golden waves with pearl finials and a central sea stone.
+const crown=group(face,0,.36,-.011);
+crown.rotation.x=.124;
+cylinder(crown,'gold',0,.065,0,.323,.343,.104,40);
+cylinder(crown,'petrol',0,.081,0,.341,.343,.043,40);
+rim(crown,'lightGold',0,.023,0,.329,.018,44);
+rim(crown,'lightGold',0,.111,0,.343,.017,44);
+for(let i=0;i<10;i++){
+  const g=group(crown);g.rotation.y=i*TAU/10;
+  const high=i===0?.423:i%2?.246:.336;
+  const point=(u,v)=>{
+    const a=(u-.5)*TAU/10,r=.344+.037*v;
+    const top=.144+(high-.144)*pow(1-abs(2*u-1),1.58);
+    return [r*sin(a),.105+v*(top-.105),r*cos(a)];
+  };
+  const peak=grid(g,'gold',12,4,point);
+  peak.material=M.gold;
+  line(g,'lightGold',Array.from({length:13},(_,j)=>point(j/12,1)),.012,16);
+  ball(g,'pearl',0,high,.382,i===0?.047:.031);
+  cutGem(g,'gem',0,.148,.361,.041,.069,.022);
+  ball(g,'ivory',0,.079,.344,.02);
+}
+scallop(crown,0,.098,.375,.199,'lightGold','gold',7);
+cutGem(crown,'petrol',0,.207,.427,.057,.086,.018);
+cutGem(crown,'gem',0,.208,.443,.04,.063,.016);
+bake(face);
+
+
+// Broken, slowly moving bands of reflected water light on the porous stone.
+for(const name of ['stone','limestone','moulding','butter','coolStone']) {
+  M[name].onBeforeCompile=shader=>{
+    shader.uniforms.seaTime=time;
+    shader.uniforms.reflectedTint=uniform(C.foam);
+    shader.vertexShader='varying vec3 stonePoint;\n'+shader.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n stonePoint = (modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader='varying vec3 stonePoint; uniform float seaTime; uniform vec3 reflectedTint;\n'+
+      shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 q = stonePoint.xz + vec2(.49,.78)*stonePoint.y;
+        float w = seaTime*.49;
+        float band = sin(q.y*7.4+sin(q.x*4.24+w))+.8*cos(q.x*6.26-w+sin(q.y*5.7));
+        band += sin((q.x+q.y)*4.05+w)*.67;
+        float glint = 1.-smoothstep(.04,.30,abs(band));
+        diffuseColor.rgb += reflectedTint * (.096*glint + .025*band) * (1.-smoothstep(.08,2.36,stonePoint.y));
+      `);
+  };
+}
+// Small suspended flecks stay inside the arcade.
+const flecks=group(scene);
+for(let i=0;i<76;i++){
+  const r=1.24+random()*3.02,a=TAU*random(),size=.006+random()*.012;
+  cutGem(flecks,i%3?'ivory':'flame',sin(a)*r,.46+random()*3.93,cos(a)*r,size,size*1.5,size);
+}
+bake(flecks,false,false);
+
+function animate(t) {
+  time.value=t;
+  upper.rotation.z=.011*sin(t*1.12);
+  upper.rotation.x=.012*sin(.97*t);
+  head.rotation.set(.096+.022*sin(1.15*t),.274+.064*sin(.81*t),-.065+.018*cos(.88*t),'YXZ');
+  const blink=t%5.81;
+  for(const [i,eye] of eyes.entries()){
+    eye.scale.y=1-.95*max(0,1-abs(blink-3.79-i*.008)/.115);
+  }
+  offering.position.y=.643+.052*sin(t*1.89);
+  for(const [i,s] of stars.entries()){
+    const a=i*TAU/stars.length+t*.56;
+    s.position.set(.237*cos(a),.21*sin(a),.151*sin(2*a));
+    s.scale.setScalar(.58+.42*cos(3.01*t+i*3));
+    s.rotation.y=-.19;
+  }
+  for(const [i,o] of flames.entries()){
+    o.scale.y=1+sin(7*t+i)*.093+.061*cos(15*t+7*i);
+    o.rotation.z=.081*sin(t*6+i);
+  }
+  for(const [i,o] of gulls.entries()){
+    const a=t*.034+2.78+i*.105+Math.floor(i/3)*2.86;
+    o.position.set(19*sin(a),4.48+.41*sin(t*.34+i*1.3),19*cos(a));
+    o.rotation.set(.13,a+.39,.18*cos(2*t+i*2));
+  }
+  flecks.rotation.y=t*.028;
+  flecks.position.y=.173*sin(t*.86);
+}
+const motion=document.getElementById('motion'), info=document.getElementById('info');
+const story=document.getElementById('story');
+let paused=false, dragging=false, hold=0, elapsed=0;
+function setPaused(value) {
+  paused=value;
+  motion.title=paused?'Resume motion':'Pause motion';
+  motion.setAttribute('aria-label',motion.title);
+  motion.querySelector('path').setAttribute('d',paused?'M7 5l11 7-11 7Z':'M8 6v12M16 6v12');
+}
+function togglePanel(open) {
+  story.hidden=!open;info.setAttribute('aria-expanded',String(open));
+}
+info.onclick=()=>togglePanel(story.hidden);
+canvas.addEventListener('pointerdown',()=>togglePanel(false));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')togglePanel(false)});
+motion.onclick=()=>setPaused(!paused);
+document.getElementById('restart').onclick=()=>{
+  elapsed=0;hold=0;iterations=0;debt=0;
+  for(const field of fields)field.reset();
+  controls.autoRotate=false; controls.enableDamping=false; controls.update();
+  controls.enableDamping=true; placeCamera();setPaused(false);
+};
+controls.addEventListener('start',()=>{dragging=true;controls.autoRotate=false});
+controls.addEventListener('end',()=>{dragging=false;hold=4.5});
+controls.autoRotateSpeed=.109;
+function cutaway() {
+  const theta=controls.getAzimuthalAngle();
+  for(let i=0;i<8;i++){
+    const angle=i*PI/4-theta;
+    bays[i].visible=cos(angle)>-.38;
+    pillars[i].visible=cos(angle-PI/8)>-.46;
+  }
+  horizon.position.copy(camera.position);
+}
+
+// Opt-in console timing. Frame intervals include browser scheduling. WebGL
+// submission is asynchronous, so no isolated GPU duration is inferred here.
+const stats=new URLSearchParams(location.search).has('stats');
+let frames=0,previous,measurements=[];
+function concentrations(){
+  return fields.map(({source,n,stride})=>{
+    let occupied=0,total=0,peak=0;
+    for(let y=1;y<=n;y++) for(let x=1;x<=n;x++){
+      const v=source[2*(y*stride+x)+1];
+      total+=v; peak=max(v,peak); if(v>.15)occupied++;
+    }
+    return {meanB:+(total/(n*n)).toFixed(4),peakB:+peak.toFixed(4),coverPct:+(100*occupied/(n*n)).toFixed(2)};
+  });
+}
+function measure(interval,rdMs,steps,submitMs){
+  frames++;
+  if(frames===1) {
+    console.info('First render',JSON.stringify({revision:THREE.REVISION,draws:renderer.info.render.calls,
+      triangles:renderer.info.render.triangles,fields:concentrations()}));
+  } else measurements.push([interval,rdMs,steps,submitMs]);
+  if([12,36,90,240,600].includes(frames)){
+    const metric=i=>{
+      const samples=measurements.map(row=>row[i]).sort((a,b)=>a-b);
+      return {mean:+(samples.reduce((s,v)=>s+v,0)/samples.length).toFixed(3),
+        median:+samples[Math.floor(samples.length*.5)].toFixed(3),
+        p95:+samples[Math.floor(samples.length*.95)].toFixed(3)};
+    };
+    console.info('Frame sample',JSON.stringify({frames,count:measurements.length,iterations,
+      intervalMs:metric(0),rdMs:metric(1),steps:metric(2),submitMs:metric(3),fields:concentrations()}));
+  }
+}
+function frame(now) {
+  const interval=previous===undefined?0:now-previous, dt=min(.125,interval*.001);
+  previous=now;
+  const begin=stats?performance.now():0;
+  let steps=0;
+  if(!paused){
+    elapsed+=dt; hold=max(0,hold-dt);
+    steps=grow(dt);
+  }
+  const rdMs=stats?performance.now()-begin:0;
+  animate(elapsed);
+  controls.autoRotate=!paused&&!dragging&&hold===0;
+  controls.update(dt);
+  cutaway();
+  const before=stats?performance.now():0;
+  renderer.render(scene,camera);
+  if(stats)measure(interval,rdMs,steps,performance.now()-before);
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange',()=>{previous=undefined});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
