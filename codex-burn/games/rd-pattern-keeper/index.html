@@ -73,7 +73,7 @@
   </div>
   <p id="state"></p>
   <p><b>Stand in a light circle</b> to grow its pattern. Fill the ring around its emblem to seal it forever. Seal all three as fast as you can.</p>
-  <p>The pearls around the emblem and at your feet count down <b>12 seconds</b>. When they go dark, visit another circle to relight them. Even a sealed circle works.</p>
+  <p>The pearls around the emblem and at your feet count down <b>12 seconds</b>. To relight them, step just inside another circle. Even a sealed circle works.</p>
   <p>Patterns fade while you’re away. Each seal speeds the ebb. Watch the rings and <b>return before they fade.</b></p>
   <p class="controls">Tap an emblem or the floor to glide. Move with WASD or arrows. Drag to orbit. Pinch or scroll to zoom. P pauses, I opens this guide. The circular arrow starts a fresh run.</p>
   <footer><button id="audio" aria-pressed="true">Sound on</button><button id="resume">Return</button></footer>
@@ -965,11 +965,12 @@ function candle(p,x,y,z,r,height) {
   flames.push(o);
   contact(p.parent,x,.011,z,r*4.8,r*4.8,.45);
 }
-function leaves(p,x,y,z,size) {
+function leaves(p,x,y,z,size,spread) {
   const g=group(p,x,y,z);
   g.scale.setScalar(size);
   fixture(x,z,.29*size,.73);
-  profile(g,'jade',[[0,.154],[.045,.19],[.115,.217],[.148,.205],[.165,.219]],20);
+  cylinder(g,'bronze',0,.012,0,.163,.17,.024,24);
+  profile(g,'jade',[[.019,.168],[.045,.19],[.115,.217],[.148,.205],[.165,.219]],24);
   cylinder(g,'petrol',0,.15,0,.206,.212,.018,20);
   for(let k=0;k<12;k++){
     const a=TAU*k/12;
@@ -978,13 +979,21 @@ function leaves(p,x,y,z,size) {
   rim(g,'gold',0,.162,0,.215,.015,22);
   rim(g,'bronze',0,.034,0,.184,.012,22);
   for(let i=0;i<16;i++) {
-    const a=i*2.4,r=.18+random()*.36,h=.83-r+random()*.46;
+    const a=i*2.4,reach=.18+random()*.36,h=.83-reach+random()*.46;
+    // Keep the stems and their flowers on the same fan. Narrow its sides
+    // between the shell and the balustrade, leaving the forward sprays long.
+    const r=(reach+.15)*spread(a)-.15;
     const leaf=group(g); leaf.rotation.y=a;
     const mat=i%3?'frond':'shoot';
-    grid(leaf,mat,6,10,(u,v)=>{
+    function blade(u,v){
       const w=.09*pow(sin(PI*v),.7);
       return [(u-.5)*2*w,.123+h*v-.16*v*v*v,r*v*v+.15*v+w*sin(PI*u)*.39];
-    });
+    }
+    grid(leaf,mat,8,12,blade);
+    if(i%2===0){
+      const vein=Array.from({length:11},(_,k)=>blade(.5,.1+.083*k));
+      taper(leaf,'stem',vein,[.007,.005,.001],1,5,12);
+    }
     if(i%4===0) {
       const height=h+.014;
       line(leaf,'leaf',[[0,.075,0],[0,.1+.44*h,r*.16+.06],
@@ -1044,9 +1053,9 @@ for(const s of [-1,1]){
   ball(altar,'pearl',0,.747,.516,.072);
   contact(structure,x,.011,z,2.75,2.6,.55);
   contact(structure,x,.669,z,1.72,1.36,.58);
-  leaves(garden,x+s*.888,0,z+.2,1.06);
-  leaves(garden,x-s*.847,0,z-.42,.79);
-  leaves(garden,s*4.01,0,1.56,1.21);
+  leaves(garden,s*4.07,0,z+.10,1.03,a=>.89-.44*sin(a)**2-.09*cos(a));
+  leaves(garden,s*1.63,.012,z-.75,.79,a=>1-.38*max(0,.85*s*sin(a)+.53*cos(a)));
+  leaves(garden,s*4.01,0,1.56,1.21,a=>1-.56*max(0,s*sin(a)));
   for(let j=0;j<3;j++) candle(garden,x+s*(.14+.32*j),0,z+.951+.086*sin(j*4+s),
     [.089,.112,.08][j],[.384,.56,.26][j]+s*.057);
   candle(garden,s*1.674,0,-4.267,.09,.519);
@@ -1185,34 +1194,25 @@ taper(dress,'skin',[[.809,2.019,.417],[.823,2.062,.46],[.866,2.082,.47]],[.029,.
 bake(dress);
 
 const offering=group(upper,.877,.634,.393), stars=[];
-// The glint and the cool, iridescent rim live on a single sphere.
-const nacre=new THREE.ShaderMaterial({
-  uniforms:colorUniforms('foam pool peach porcelain sun lagoon'),
-  vertexShader:`varying vec3 N,V;
-    void main(){
-      N=normalMatrix*normal;
-      vec4 p=modelViewMatrix*vec4(position,1.);
-      V=-p.xyz;gl_Position=projectionMatrix*p;
-    }`,
-  fragmentShader:`varying vec3 N,V; uniform vec3 foam,pool,peach,porcelain,sun,lagoon;
-    void main(){
-      vec3 n=normalize(N),v=normalize(V);
-      float edge=1.-max(0.,dot(n,v));
-      float glow=dot(n,normalize(vec3(-.45,.65,.57)));
-      vec3 col=mix(pool*.72,porcelain,smoothstep(-.64,.87,glow));
-      col*=.74+.26*max(0.,glow);
-      col+=vec3(.12,.018,.072)*pow(.5+.5*cos(9.*edge+3.6*n.y),3.);
-      col=mix(col,peach,.39*pow(max(0.,-n.y),2.));
-      col=mix(col,foam,.73*pow(edge,1.4));
-      col=mix(col,lagoon,.76*smoothstep(.48,.95,edge));
-      col+=sun*(.08+.23*max(glow,0.))*smoothstep(-.38,.95,glow);
-      float glint=max(dot(n,normalize(vec3(-.37,.52,.82))),0.);
-      col+=sun*(pow(glint,32.)*.57+pow(glint,145.)*3.2);
-      gl_FragColor=vec4(col,1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`
-});
+// The pearl scatters its own light through its core. Leave the surface
+// reflection to Three's GGX lighting, including the sun's cast shadows.
+const nacre=finish('porcelain',.30,.13);
+nacre.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,colorUniforms('foam pool peach lagoon'));
+  shader.fragmentShader='uniform vec3 foam,pool,peach,lagoon;\n'+shader.fragmentShader
+    .replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      float edge=1.-saturate(dot(normal,normalize(vViewPosition)));
+      float up=inverseTransformDirection(normal,viewMatrix).y;
+      vec3 tint=mix(foam,peach,.5+.5*cos(12.*edge+3.8*up));
+      diffuseColor.rgb=mix(diffuseColor.rgb,tint,.26+.35*edge);
+      diffuseColor.rgb=mix(diffuseColor.rgb,pool,.48*edge);
+      diffuseColor.rgb=mix(diffuseColor.rgb,lagoon,.86*smoothstep(.48,.98,edge));
+      #if NUM_POINT_LIGHTS > 0
+        totalEmissiveRadiance+=pointLights[0].color*(1.5-1.25*edge);
+      #endif
+    `);
+};
 ball(offering,nacre,0,0,0,.151,.151,.151,48);
 const pearlGlow=halo(offering,0,0,0,.87,'lightGold',.2,false);
 const pearlLight=add(offering,new THREE.PointLight(C.lightGold,.105,1.35,1.65));
@@ -1267,43 +1267,89 @@ taper(face,'lip',[[-.078,-.214,.38],[-.044,-.231,.384],[.002,-.237,.385],
   [.049,-.226,.384],[.082,-.206,.38]],[.004,.012,.013,.011,.003],.85,7,16);
 ball(face,'blush',0,-.247,.379,.039,.012,.008);
 
-// The cap recedes at the temples, with separate tapered locks framing the cheeks.
-grid(face,'chestnut',72,28,(u,v)=>{
-  const a=u*TAU,phi=(1-v)*(1.93-.83*cos(a));
+// Start each lock inside the cap. Trace the fine strands along the same
+// swept cross sections, so their highlights follow the curl to its tip.
+function lock(color,path,widths,flat,outward){
+  const n=20,steps=36;
+  const hair=taper(face,color,path,widths,flat,n,steps);
+  const {position,normal}=hair.geometry.attributes;
+  const at=(i,j)=>i*(n+1)+(j+n)%n;
+  // Match the two sides of the wrap seam.
+  for(let i=0;i<=steps;i++){
+    const k=at(i,0);
+    const v=vec().fromBufferAttribute(normal,k).add(vec().fromBufferAttribute(normal,k+n)).normalize();
+    for(const j of [k,k+n])normal.setXYZ(j,v.x,v.y,v.z);
+  }
+  const dir=vec(...outward).normalize();
+  let ridge=0;
+  for(let j=1;j<n;j++){
+    const facing=k=>vec().fromBufferAttribute(normal,at(13,k)).dot(dir);
+    if(facing(j)>facing(ridge))ridge=j;
+  }
+  for(const side of [-1,1]){
+    const pts=[];
+    for(let i=side<0?6:9;i<=(side<0?28:23);i++){
+      const k=at(i,ridge+side*2);
+      pts.push(vec().fromBufferAttribute(position,k).toArray());
+    }
+    const glint=color==='copper'?'amber':'copper';
+    taper(face,side<0?glint:color==='copper'?'chestnut':'hairDeep',pts,
+      [.0005,side<0?.006:.0035,.003,.0004],1,6,pts.length-1);
+  }
+}
+// The cap meets the narrow underside of the band all the way around.
+// Shape the shoulder and dome in the tilted coronet's own coordinates.
+const crown=group(face,0,.423,-.016);
+crown.rotation.x=.046;
+crown.updateMatrix();
+grid(face,'chestnut',80,52,(u,v)=>{
+  const a=u*TAU,row=Math.round(v*52);
+  const seat=(r,y)=>vec(r*sin(a),y,r*cos(a)).applyMatrix4(crown.matrix).toArray();
+  if(row>=37){
+    const t=(row-37)*PI/30;
+    return seat(.295*cos(t),.01296+.105*sin(t));
+  }
+  if(row===36)return seat(.306,.01296);
+  if(row===35)return seat(.313,.001);
+  const phi=.765+(1-row/34)*(1.165-.83*cos(a));
   return [.49*sin(phi)*sin(a),.514*cos(phi)+.021,.471*sin(phi)*cos(a)-.024];
 });
-ball(face,'chestnut',0,.011,-.187,.485,.452,.372,36);
+ball(face,'chestnut',0,.011,-.187,.485,.435,.372,40);
 ball(face,'hairDeep',0,-.388,-.296,.51,.589,.306,16);
 for(let j=-3;j<=3;j++){
   const x=j*.128,h=1.114-.046*abs(j)+.058*cos(4*j);
-  const strand=[[.49*x,.288,-.372],[x,.005,-.483+.62*x*x],
+  const strand=[[.34*x,.343,-.246],[.70*x,.216,-.41+.35*x*x],[x,.005,-.483+.62*x*x],
     [x*1.144,-.382,-.54+.65*x*x],[x*1.26+.058,-.742,-.461],
     [x*1.32+.112,-h+.094,-.424],[x*1.13+.157,-h,-.331]];
-  taper(face,j%2?'chestnut':'copper',strand,[.108,.154,.145,.119,.078,.003],.89,16,32);
-  const accent=strand.slice(0,5).map(([x,y,z],i)=>[x+.042,y,z-[.078,.119,.116,.092,.051][i]]);
-  taper(face,j%2?'copper':'amber',accent,[.003,.013,.01,.006,.002],.76,6,22);
+  lock(j%2?'chestnut':'copper',strand,[.016,.118,.154,.145,.119,.078,.003],.89,[x,0,-1]);
 }
 const fringe=[
-  [[-.153,.419,.255],[-.037,.36,.342],[.109,.274,.402],[.264,.185,.356],[.37,.056,.24],[.409,-.051,.181]],
-  [[-.119,.451,.205],[.101,.389,.286],[.282,.315,.259],[.406,.162,.176],[.464,-.052,.095]],
-  [[-.123,.429,.231],[-.223,.313,.311],[-.304,.195,.288],[-.382,.101,.235],[-.407,-.042,.153]]
+  [[-.144,.348,.176],[-.061,.321,.334],[.109,.263,.402],[.264,.185,.356],[.37,.056,.24],[.409,-.051,.181]],
+  [[-.094,.36,.15],[.108,.332,.286],[.282,.273,.259],[.406,.162,.176],[.464,-.052,.095]],
+  [[-.123,.354,.162],[-.194,.31,.308],[-.304,.195,.288],[-.382,.101,.235],[-.407,-.042,.153]]
 ];
 for(let j=0;j<fringe.length;j++){
-  taper(face,j===1?'chestnut':'copper',fringe[j],[.044,.107,.088,.069,.008],.96,11,24);
+  lock(j===1?'chestnut':'copper',fringe[j],[.021,.073,.097,.073,.008],.96,[j===2?-.5:.42,0,1]);
 }
-line(face,'amber',[[-.076,.416,.36],[.028,.353,.431],[.159,.276,.463],[.278,.186,.426],[.355,.089,.324]],.01);
-line(face,'amber',[[-.157,.406,.332],[-.234,.307,.408],[-.325,.188,.352],[-.398,.08,.282]],.009);
 for(const s of [-1,1]){
-  const path=[[s*.354,.27,.071],[s*.443,.055,.135],[s*.419,-.149,.194],
+  const path=[[s*.285,.31,.028],[s*.402,.193,.101],[s*.443,.055,.135],[s*.419,-.149,.194],
     [s*.474,-.305,.216],[s*.51,-.402,.159],[s*.462,-.519,.101],[s*.417,-.487,.11]];
-  taper(face,'chestnut',path,[.112,.088,.065,.066,.05,.028,.004],.85,10,24);
-  taper(face,'copper',[[s*.406,.132,-.187],[s*.468,-.128,-.17],[s*.497,-.365,-.179],
+  lock('chestnut',path,[.02,.09,.088,.065,.066,.05,.028,.004],.85,[s,0,.38]);
+  lock('copper',[[s*.243,.322,-.129],[s*.393,.142,-.187],[s*.468,-.128,-.17],[s*.497,-.365,-.179],
     [s*.44,-.583,-.169],[s*.51,-.782,-.203],[s*.572,-.815,-.296],[s*.584,-.764,-.312]],
-    [.13,.148,.109,.101,.072,.045,.005],1,12,26);
-  // Strings of pearls pin the swept hair clear of the brow.
-  for(let j=0;j<7;j++){
-    const a=.61+.136*j;
-    ball(face,'ivory',s*sin(a)*.466,.276-.165*(j/6),cos(a)*.469,.023+.006*sin(j*1.17),undefined,undefined,8);
+    [.018,.124,.148,.109,.101,.072,.045,.005],1,[s,0,.27]);
+  // Lay each pearl on the actual swept surface at its temple.
+  face.updateWorldMatrix(true,true);
+  const locks=face.children.filter(o=>o.material===M.copper||o.material===M.chestnut);
+  for(let j=0;j<5;j++){
+    const a=.69+.127*j,y=.246-.023*j;
+    const start=face.localToWorld(vec(s*sin(a),y,cos(a)));
+    const direction=face.localToWorld(vec(0,y,0)).sub(start).normalize();
+    const hit=new THREE.Raycaster(start,direction).intersectObjects(locks,false)[0];
+    if(hit){
+      const p=face.worldToLocal(hit.point.addScaledVector(direction,-.009));
+      ball(face,'ivory',p.x,p.y,p.z,.015+.003*j,undefined,undefined,12);
+    }
   }
   const pin=group(face,s*.448,.116,.15);
   pin.rotation.y=s*1.05;
@@ -1311,8 +1357,6 @@ for(const s of [-1,1]){
   ball(pin,'pearl',0,-.022,.047,.031);
 }
 // A coronet of overlapping golden waves with pearl finials and a central sea stone.
-const crown=group(face,0,.399,-.012);
-crown.rotation.x=.067;
 profile(crown,'gold',[[.013,.323],[.117,.343],[.117,.318],[.013,.3],[.013,.323]],64);
 profile(crown,'petrol',[[.0595,.334],[.1025,.343]],64);
 rim(crown,'lightGold',0,.023,0,.329,.018,44);
@@ -1478,10 +1522,17 @@ function emblem(w) {
     if(remaining>=0)ctx.restore();
     map.needsUpdate=true;
   }
-  // A fine leader ties a displaced medallion to the near edge of its pool.
-  const leader=mesh(scene,new THREE.CylinderGeometry(.009,.009,1,6),
-    new THREE.MeshBasicMaterial({color:C[w.glint],transparent:true,opacity:.82,depthWrite:false}));
-  leader.castShadow=leader.receiveShadow=false;
+  // A bead and a two-tone thread keep a displaced emblem tied to its rim.
+  const leader=group(scene);
+  for(const [color,width,order] of [['lagoon',2.1,16],[w.glint,1.05,18]]){
+    const mat=new THREE.MeshBasicMaterial({color:C[color],transparent:true,
+      depthWrite:false,depthTest:false,toneMapped:false});
+    const thread=mesh(leader,new THREE.CylinderGeometry(width,width,1,8),mat);
+    const bead=ball(leader,mat,0,-.5,0,width+1.9);
+    for(const o of [thread,bead]){
+      o.castShadow=o.receiveShadow=false;o.renderOrder=order;
+    }
+  }
   return {badge,draw,leader};
 }
 const surfaceMaps=[M.silkMap,M.shellMap,M.floorMap];
@@ -1641,8 +1692,8 @@ function shimmer(t){
   for(const attr of Object.values(grains.attributes)) attr.needsUpdate=true;
   grains.setDrawRange(0,count);
 }
-// Project badges with the same geometry used by the picker. Slide a badge
-// down to the rim before it covers the skirt, head or crown.
+// Project badges with the same geometry used by the picker. At shallow
+// angles use a side of the pool rather than dropping below the stage.
 const up=vec(0,1,0);
 function locateEmblems(t){
   camera.updateMatrixWorld();
@@ -1684,6 +1735,15 @@ function locateEmblems(t){
         x=max(r,min(2*W-r,x));
       }
     }
+    // On the outer aisle the nearest visible part of a hidden pool is
+    // its lateral rim. Follow it gradually as the apron disappears.
+    const covered=smooth((pt.depth-feet.depth-.16)/1.4)*smooth(1.28-dx/(extent+r));
+    const flank=w.i===0?-1:1;
+    if(covered>0&&inFront){
+      const rimX=max(r,min(2*W-r,feet.x+flank*(extent+r)));
+      x+=(rimX-x)*covered;
+      y+=(pt.y-y)*covered*covered;
+    }
     for(const prev of placed){
       const space=r+prev.r;
       if(Math.hypot(x-prev.x,y-prev.y)<space){
@@ -1692,7 +1752,7 @@ function locateEmblems(t){
       }
     }
     // Suppress a distant marker seen through the head in extreme close-up.
-    if(!focused&&((abs(x-feet.x)<faceWidth+r&&y<feet.y-r&&y>top-r)||y>2*H-r||
+    if(!focused&&((covered<.75&&abs(x-feet.x)<faceWidth+r&&y<feet.y-r&&y>top-r)||y>2*H-r||
       placed.some(b=>Math.hypot(x-b.x,y-b.y)<r+b.r-1)))continue;
     placed.push({x,y,r});
     const pos=badge.position;
@@ -1700,13 +1760,25 @@ function locateEmblems(t){
     badge.visible=true;
     badge.scale.setScalar(diameter*pt.depth/f);
     w.hitRadius=max(23,diameter*.5);
-    const end=vec(w.x,.14,w.z);
+    const end=vec(w.x,.12,w.z);
     const d=vec(camera.position.x-w.x,0,camera.position.z-w.z).normalize();
-    end.addScaledVector(d,inFront?1.1:0);
+    if(covered>0){
+      const right=vec().setFromMatrixColumn(camera.matrixWorld,0);
+      d.multiplyScalar(1-.57*covered).addScaledVector(right,flank*covered).normalize();
+    }
+    if(inFront||focused){
+      end.addScaledVector(d,1.12);
+      end.y+=.16*(1-covered);
+    }
+    const pin=screen(end);
     const axis=pos.clone().sub(end);
-    if(axis.length()>.12&&pt.depth>2.6){
+    if(Math.hypot(x-pin.x,y-pin.y)>r-5&&pt.depth>2.6&&
+        pin.x>=0&&pin.x<=2*W&&pin.y>=0&&pin.y<=2*H){
       leader.position.copy(end).lerp(pos,.5);
-      leader.scale.y=axis.length();
+      const unit=pin.depth/f;
+      leader.scale.set(unit,axis.length(),unit);
+      for(const bead of [leader.children[1],leader.children[3]])
+        bead.scale.y=bead.scale.x*unit/axis.length();
       leader.quaternion.setFromUnitVectors(up,axis.normalize());
       leader.visible=true;
     }
@@ -1921,21 +1993,20 @@ function move(dt){
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
 const ground=new THREE.Plane(vec(0,1,0),-.075);
 function pick(x,y){
+  if(victory)return null;
   const rect=canvas.getBoundingClientRect();
   ndc.set(2*(x-rect.left)/rect.width-1,1-2*(y-rect.top)/rect.height);
   camera.updateMatrixWorld();
-  if(!victory){
-    let best=null,nearest=Infinity;
-    for(const w of wells){
-      if(!w.badge.visible)continue;
-      const point=w.badge.position.clone().project(camera);
-      const d=.5*Math.hypot((point.x-ndc.x)*rect.width,(point.y-ndc.y)*rect.height);
-      if(point.z>=-1&&point.z<=1&&d<w.hitRadius&&d<nearest){
-        best=w;nearest=d;
-      }
+  let best=null,nearest=Infinity;
+  for(const w of wells){
+    if(!w.badge.visible)continue;
+    const point=w.badge.position.clone().project(camera);
+    const d=.5*Math.hypot((point.x-ndc.x)*rect.width,(point.y-ndc.y)*rect.height);
+    if(point.z>=-1&&point.z<=1&&d<w.hitRadius&&d<nearest){
+      best=w;nearest=d;
     }
-    if(best)return best;
   }
+  if(best)return best;
   ray.setFromCamera(ndc,camera);
   const p=ray.ray.intersectPlane(ground,vec());
   if(!p||Math.hypot(p.x,p.z)>5.52)return null;
@@ -2020,7 +2091,15 @@ function reframe(dt){
     ).add(controls.target);
     if(ending>7.5)cinema=false;
   }
-  controls.update(dt);
+  // A scripted orbit must not be mistaken for a drag while a finger rests.
+  if(cinema&&gesture){
+    const held=gesture;
+    gesture=null;
+    controls.update(dt);
+    gesture=held;
+    gesture.angle=controls.getAzimuthalAngle();
+    gesture.tilt=controls.getPolarAngle();
+  }else controls.update(dt);
   cutaway(controls.getAzimuthalAngle(),p);
   // Distant silhouettes must stay beyond the eye even on narrow screens.
   for(const {island,extent} of islands)
@@ -2105,7 +2184,9 @@ function finishVigil(){
   }
   quiet();
   bell(492,.34,6.8);
-  keys.clear();cancelRoute();
+  // Commit the final seal before handing the route to the return walk.
+  // OrbitControls still owns its pointer IDs until the fingers lift.
+  clearSteering();cancelRoute();
   cinema=true;
   glide({x:0,z:0});autoHome=true;
   for(const w of wells)w.flare=1;
@@ -2162,10 +2243,13 @@ function fillGuide(){
     sealed+' of 3 sealed. The clock is paused.';
   element('resume').textContent=victory?'Play again':running?'Resume':'Enter chapel';
 }
-function stopInput(){
-  tap=null;keys.clear();
+function clearSteering(){
+  tap=gesture=null;keys.clear();
   hover=null;
   canvas.style.cursor='';
+}
+function stopInput(){
+  clearSteering();
   previous=undefined;
 }
 function pause(value){
@@ -2282,7 +2366,7 @@ canvas.addEventListener('pointerleave',()=>{hover=null;canvas.style.cursor=''});
 canvas.addEventListener('pointercancel',e=>{touches.delete(e.pointerId);tap=null});
 canvas.addEventListener('pointerup',e=>{
   touches.delete(e.pointerId);
-  if(tap?.id===e.pointerId&&!frozen()&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<=7){
+  if(!victory&&tap?.id===e.pointerId&&!frozen()&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<=7){
     const goal=pick(e.clientX,e.clientY);
     if(goal){
       cancelRoute();keys.clear();cinema=false;glide(goal);
