@@ -35,7 +35,7 @@
   svg {fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.65; overflow:visible; display:block}
   summary svg {width:56px; height:56px}
   #reset {right:0; top:0}
-  #sound {right:60px; top:0}
+  #sound {right:18px; top:17px; width:44px; height:44px}
   #sound svg {width:22px; height:22px}
   #sound[aria-pressed=true] .muted,#sound[aria-pressed=false] .waves {display:none}
   #guide {width:48px;height:48px;position:fixed;z-index:2;border:none;box-shadow:none;
@@ -45,14 +45,6 @@
   #guide svg {width:46px;height:46px}
   #guide .stone {fill:var(--shade85);stroke-width:1.7}
   #guide:hover .stone {fill:var(--ink)}
-  #status {position:absolute; left:75px; top:6px; text-shadow:0 2px 5px var(--ink),0 1px 2px var(--ink)}
-  #place {font:normal 24px/1.18 Georgia,serif;letter-spacing:-.02em}
-  #hint {display:flex;gap:5px;align-items:center;color:var(--paper);font-size:12px;font-weight:550;line-height:22px}
-  #hint::before {content:'';width:6px;height:6px;background:var(--champagne);transform:rotate(45deg);margin:0 3px 0 1px;box-shadow:0 0 7px var(--amber)}
-  .gust #hint::before {background:var(--coral)}
-  #status::before {content:'';position:absolute;inset:-50px -55px -34px -90px;z-index:-1;
-    background:radial-gradient(ellipse at center,var(--shade65),transparent 71%)}
-  #journal[open] ~ #status {display:none}
   #failure {position:fixed; inset:0; z-index:5; margin:auto; width:min(90%,380px); height:max-content;
     padding:24px; text-align:center; background:#171e31; color:#fff0ce; border-radius:18px}
   #failure a {color:inherit; display:block; margin-top:1em}
@@ -71,7 +63,7 @@
     overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--edge) transparent;
     background:var(--panel); border-radius:22px; padding:21px 22px 19px; border-color:var(--edge); font-size:13px}
   .eyebrow {font-weight:650; font-size:10px; letter-spacing:.21em; text-transform:uppercase; color:var(--champagne)}
-  h1 {font:normal 34px/1.1 Georgia,"Times New Roman",serif; letter-spacing:-.03em; margin:4px 0 14px}
+  h1 {padding-right:48px; font:normal 34px/1.1 Georgia,"Times New Roman",serif; letter-spacing:-.03em; margin:4px 0 14px}
   .row,dl {display:flex; align-items:center; justify-content:space-between; gap:6px}
   dl {margin:0 0 13px; font-variant-numeric:tabular-nums}
   dt {font-size:11px; color:var(--mistText)}
@@ -88,10 +80,7 @@
     summary,#compass {width:52px; height:52px}
     summary svg,#compass svg {width:48px; height:48px}
     #reset,#sound {width:44px; height:44px}
-    #sound {right:52px}
-    #status {top:4px;left:61px}
-    #place {font-size:20px}
-    #hint {font-size:11px}
+    #sound {right:14px;top:13px}
     .sheet {top:62px; max-height:calc(100% - 62px); padding:16px 18px}
     h1 {font-size:29px}
   }
@@ -99,8 +88,10 @@
     .sheet {left:65px;top:0; max-height:100%}
   }
   @media(max-width:365px){
-    #sound {right:0;top:52px}
-    #place {font-size:18px}
+    .sheet {padding:15px 13px}
+    .eyebrow {letter-spacing:.13em}
+    h1 {font-size:26px}
+    dd {font-size:13px}
   }
 </style>
 </head>
@@ -115,13 +106,6 @@
 <canvas id="world" tabindex="0" aria-label="Frostvale. Move with WASD, arrows, or a tap. Drag to orbit and pinch or scroll to zoom. Open the lantern for your journal."></canvas>
 <div class="veil"></div>
 <main>
-  <button id="sound" aria-label="Sound" aria-pressed="true" title="Toggle sound">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M3 9h4l5-4v14l-5-4H3Z"/>
-      <path class="waves" d="M15.5 8.7a4.7 4.7 0 0 1 0 6.6M18.5 5.5a9 9 0 0 1 0 13"/>
-      <path class="muted" d="m16 10 5 5m0-5-5 5"/>
-    </svg>
-  </button>
   <button id="reset" aria-label="Restart with new weather" title="Restart with new weather">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.7 10A8.5 8.5 0 1 1 5 17M3.7 4.6V10H9"/></svg>
   </button>
@@ -152,6 +136,14 @@
       </svg>
     </summary>
     <section class="sheet">
+      <button id="sound" aria-label="Sound" aria-pressed="true" title="Toggle sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+          <path class="waves" d="M15.5 8.7a4.7 4.7 0 0 1 0 6.6M18.5 5.5a9 9 0 0 1 0 13"/>
+          <path class="muted" d="m16 10 5 5m0-5-5 5"/>
+        </svg>
+      </button>
+
       <div class="eyebrow" id="label">Lamplighter’s journal</div>
       <h1 id="title">Frostvale</h1>
       <div id="message" role="status"></div>
@@ -165,8 +157,8 @@
       <div class="row"><strong id="district"></strong><span id="condition"></span></div>
       <p id="goal"></p>
       <p><b>Glide</b> with WASD or arrows, or tap the snow or a floating star. Stay in a ring until it fills. Four lanterns wake a chalet and unlock the next blue district.</p>
-      <p><b>Squalls</b> can put out earlier lights. Shelter a flickering lamp inside its ring or return to a rose star to relight it. Either way it becomes windproof.</p>
-      <p><b>Look around</b> by dragging. Pinch or scroll to zoom. The compass points to a star. Tap it for an overhead view. Home restores the view. The clock pauses here.</p>
+      <p><b>Squalls</b> can put out earlier lights. A broken halo marks a lamp in danger. Stay in its ring until the wind passes or return to a rose star to relight it. Either way it becomes windproof.</p>
+      <p><b>Look around</b> by dragging. Pinch or scroll to zoom. The compass points to a star. Tap it for an overhead view. Use Q and E to turn, + and − to zoom, and Home to reset the view. Esc cancels a trip. Opening this journal pauses the clock.</p>
     </section>
   </details>
   <button id="guide" hidden aria-label="Glide to the next star" title="Glide to the next star">
@@ -176,10 +168,6 @@
       <g id="guideArrow"><path d="m19 7 5-4 5 4" stroke-width="2.3"/></g>
     </svg>
   </button>
-  <div id="status">
-    <div id="place" aria-live="polite"></div>
-    <div id="hint"></div>
-  </div>
 </main>
 <script type="module">
 const THREE=embeddedThree();
@@ -427,7 +415,7 @@ function greedyMesh(grid,label) {
 }
 
 const acres=new Grid(127,-4,78,STEP);
-const range=new Grid(138,-3,38,1);
+const range=new Grid(222,-3,38,1);
 const homes=[
   // centre, foundation, wall half-width and depth, eave, facing
   {x:18,z:-8,g:6,w:19,d:16,e:19,turn:0},
@@ -487,8 +475,17 @@ function mountains(){
     const close=clamp(1-abs(distance-56)/17)*(3+10*noise(x/16,z/15));
     let h=max(far,mid,close)*(0.46+.54*ramp(.001,.063,valley))+rock+1;
     h=mix(.15,h,ramp(25,44,max(abs(x),abs(z))));
+    // The walking limit sits inside a belt of snowy foothills. Use
+    // broader terraces as they recede, without raising the sunset pass.
+    const outer=max(abs(x),abs(z));
+    const shelf=ramp(130,157,outer);
+    if(shelf>0){
+      const u=floor(x/3)*3,v=floor(z/3)*3;
+      h=mix(h,1+noise(u/25,v/23)*8+noise(u/7,v/9)*2,shelf);
+    }
     const height=round(h);
-    const snow=height>12+noise(x*.14,z*.14)*5 || r<58;
+    const snow=height>12+noise(x*.14,z*.14)*5 || r<58 ||
+      outer>119 && noise(x/13,z/13)+ramp(119,152,outer)>.93;
     const base=r>89?M.ridge:M.crag;
     g.land(x,z,height,snow?(height>19?M.rime:M.summit):base,snow&&height>18?M.summit:base,base);
   }
@@ -677,15 +674,20 @@ homes.forEach(chalet);
 
 // Snow fences, square lanterns, split firewood and rocks along the bank.
 function fence(x,z,count,dx,dz){
-  const along=(a,y,b,len,h,width,id)=>acres.box(a,y,b,a+len-1,y+h-1,b+width-1,id);
+  // Fit both rails between the two-cell posts, leaving each joint solid.
+  // On the downhill side a post may need to reach up to the higher span.
+  const bases=Array.from({length:count},(_,i)=>acres.ground(x+i*dx,z+i*dz));
+  const levels=bases.slice(1).map((y,i)=>round((y+bases[i])/2));
   for(let i=0;i<count;i++,x+=dx,z+=dz){
-    const y=acres.ground(x,z);
-    along(x,y-2,z,2,9,2,M.beam);
-    along(x,y+7,z,2,1,2,M.drift);
-    if(i===count-1) continue;
-    const h=round((y+acres.ground(x+dx,z+dz))/2);
-    for(const offset of [2,5]) along(x,h+offset,z,dx+1,1,dz+1,M.rail);
-    along(x,h+6,z,dx+1,1,dz+1,M.powder);
+    const y=bases[i], top=max(y+6,(levels[i-1]??y)+6,(levels[i]??y)+6);
+    acres.box(x,y-2,z,x+1,top,z+1,M.beam);
+    acres.box(x,top+1,z,x+1,top+1,z+1,M.drift);
+    if(i===count-1) break;
+    const span=(offset,material)=>{
+      const h=levels[i]+offset;
+      acres.box(x+(dx?2:0),h,z+(dz?2:0),x+max(0,dx-1),h,z+max(0,dz-1),material);
+    };
+    span(2,M.rail);span(5,M.rail);span(6,M.powder);
   }
 }
 fence(12,23,5,0,8);
@@ -732,14 +734,19 @@ for(let i=0;i<5;i++) for(let j=0;j<3;j++){
   acres.box(x-1,y+2,z,x+4,y+2,z+1,M.powder);
 }
 // Reserve built columns with a cell of breathing room for the trim.
-acres.verge=new Uint8Array(acres.heights.length);
-for(let z=-125;z<=125;z++) for(let x=-125;x<=125;x++){
-  for(let y=acres.ground(x,z);y<acres.high;y++){
-    if(!acres.voxels[acres.index(x,y,z)]) continue;
-    for(let j=-1;j<=1;j++) acres.verge.fill(1,acres.column(x-1,z+j),acres.column(x+1,z+j)+1);
-    break;
+function reserveColumns(grid){
+  const n=grid.half;
+  grid.verge=new Uint8Array(grid.heights.length);
+  for(let z=-n;z<=n;z++) for(let x=-n;x<=n;x++){
+    for(let y=grid.ground(x,z);y<grid.high;y++){
+      if(!grid.voxels[grid.index(x,y,z)]) continue;
+      for(let j=max(-n,z-1);j<=min(n,z+1);j++)
+        grid.verge.fill(1,grid.column(max(-n,x-1),j),grid.column(min(n,x+1),j)+1);
+      break;
+    }
   }
 }
+reserveColumns(acres);
 // Tiered conifers. Each tier has a broken, drooping skirt of needles under
 // a scalloped cap. The lower boughs hide most of the trunk but leave air gaps.
 const forest=[];
@@ -791,12 +798,18 @@ for(let i=0;i<840;i++){
   pine(x,z,round(12+random()*(limit-12)));
 }
 
+// A boulder carries snow on its shoulders. Reserve the full extent of
+// the finished forest too, including the columns beneath the boughs.
+reserveColumns(acres);
 for(let i=0;i<143;i++){
   const x=round(random()*147-75),z=round(random()*120-49),y=acres.ground(x,z);
   if(pondEdge(x,z)<1 || pathDistance(x,z)<6 || homes.some(h=>abs(h.x-x)<h.w+7 && abs(h.z-z)<h.d+7)) continue;
   const s=1+floor(random()*2.4);
   const stone=pick(rocks);
-  if(acres.verge[acres.column(x,z)]) continue;
+  let clear=true;
+  for(let j=z-s;j<=z+s && clear;j++) for(let i=x-s;i<=x+s;i++)
+    if(acres.verge[acres.column(i,j)]){clear=false;break}
+  if(!clear) continue;
   acres.box(x-s,y-3,z-s,x+s,y+s-2,z+s,stone);
   acres.box(x-s,y+s-1,z-s,x+s,y+s-1,z+s,M.drift);
   if(s>1) acres.box(x-s+1,y+s,z-s+1,x+s-1,y+s,z+s-1,M.drift);
@@ -886,11 +899,49 @@ function makeLightAtlas(){
 }
 const paletteUniforms=names=>Object.fromEntries(names.split(' ').map(name=>['c_'+name,{value:colors[name]}]));
 const declarations=table=>Object.keys(table).map(name=>'uniform vec3 '+name+';').join('\n');
-const terrainPalette=paletteUniforms('contact firelight iceLight frost haze alpenglow rose duskGlass unlit flame coral honey mint amber');
+const terrainPalette=paletteUniforms('contact firelight iceLight frost haze alpenglow rose duskGlass unlit flame coral honey mint amber lilac iris peach night spruce');
+// Five small panoramas of the real ridge line, indexed by chalet and
+// reflected azimuth. RG stores peak slope and inverse horizontal range.
+// The remaining channels trace the closer foothills and outlying firs.
+function skylineMap(){
+  const width=512, rows=8, data=new Uint8Array(width*rows*4);
+  homes.forEach((home,row)=>{
+    const y=(home.g+home.e*.6)*STEP;
+    for(let i=0;i<width;i++){
+      const a=((i+.5)/width-.5)*2*PI, dx=sin(a), dz=cos(a);
+      const best=[-Infinity,-Infinity];
+      for(let d=16;d<160;d++){
+        const x=round(home.x*STEP+d*dx),z=round(home.z*STEP+d*dz);
+        const h=range.ground(x,z);
+        if(!h) continue;
+        let top=h;
+        while(top<range.high && range.voxels[range.index(x,top,z)]) top++;
+        const layer=hypot(x,z)<65?1:0, slope=(top-y)/d;
+        if(slope<=best[layer]) continue;
+        best[layer]=slope;
+        const p=(row*width+i)*4+2*layer;
+        data[p]=round(255*top/d);
+        data[p+1]=round(255*16/d);
+      }
+    }
+  });
+  // Filter across adjacent bearings, including the azimuth wrap. This
+  // smooths single-column spikes on the move, preserving the larger peaks.
+  const filtered=data.slice();
+  for(let j=0;j<homes.length;j++) for(let i=0;i<width;i++) for(let k=0;k<4;k++){
+    const at=t=>data[(j*width+(i+t+width)%width)*4+k];
+    filtered[(j*width+i)*4+k]=round((at(-2)+4*at(-1)+6*at(0)+4*at(1)+at(2))/16);
+  }
+  const tex=new THREE.DataTexture(filtered,width,rows);
+  tex.magFilter=tex.minFilter=THREE.LinearFilter;
+  tex.wrapS=THREE.RepeatWrapping;
+  tex.needsUpdate=true;
+  return tex;
+}
 const reflected={value:0};
 const viewport={value:new THREE.Vector2()};
 const sunlight={value:new THREE.Vector3(-sin(sunAzimuth)*cos(sunElevation),sin(sunElevation),-cos(sunAzimuth)*cos(sunElevation))};
-const maps={radiance:{value:radiance},carry,wind,runClock,wave,lighting:{value:makeLightAtlas()},occ:{value:contactTexture},mirrored:{value:reflection.texture},reflected,viewport,sunlight};
+const maps={skyline:{value:skylineMap()},dawn,radiance:{value:radiance},carry,wind,runClock,wave,lighting:{value:makeLightAtlas()},occ:{value:contactTexture},mirrored:{value:reflection.texture},reflected,viewport,sunlight};
 const noiseGLSL=`
   float random2(vec2 p){
     vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -931,7 +982,8 @@ function worldMaterial(distant){
       varying float slot, power;
       uniform vec3 sunlight;
       uniform vec2 viewport;
-      uniform sampler2D lighting, occ, mirrored;
+      uniform sampler2D lighting, occ, mirrored, skyline;
+      uniform float dawn;
       ${declarations(terrainPalette)}
       ${noiseGLSL}
       float lightSlice(vec2 uv,float layer){
@@ -942,6 +994,33 @@ function worldMaterial(distant){
         vec2 uv=clamp((pos.xz*2.5+64.5)/128.,.004,.996);
         float h=clamp(pos.y*2.5,0.,30.99);
         return mix(lightSlice(uv,floor(h)),lightSlice(uv,floor(h)+1.),fract(h));
+      }
+      vec3 windowGlass(vec3 ray,vec3 wall){
+        vec3 r=reflect(ray,wall);
+        float a=atan(r.x,r.z)/6.2831853+.5;
+        vec4 ridge=texture2D(skyline,vec2(a,(slot+.5)/8.));
+        vec2 line=ridge.xz-point.y*ridge.yw/16.;
+        float elevation=r.y/max(.01,length(r.xz));
+        float west=pow(max(0.,dot(r,sunlight)),10.);
+        vec3 sky=mix(c_peach,c_lilac,smoothstep(.015,.15,r.y));
+        sky=mix(sky,c_iris,smoothstep(.11,.24,r.y));
+        sky=mix(sky,c_night,smoothstep(.18,.42,r.y));
+        sky+=c_honey*(.36*west+1.9*(1.-smoothstep(.032,.055,length(r-sunlight))));
+        vec3 far=mix(c_haze,c_rose,.16+.46*west);
+        far+=c_frost*.24*smoothstep(line.x-.065,line.x,elevation);
+        vec3 field=mix(c_iceLight*.59,c_spruce,smoothstep(-.30,.04,r.y));
+        float snowline=line.y-.045-.021*sin(a*181.);
+        field+=mix(c_lilac,c_rose,.25+.48*west)*.48*smoothstep(snowline-.085,snowline+.04,elevation);
+        field+=c_frost*.17*smoothstep(line.y-.035,line.y,elevation);
+        float blur=.013+.018*(1.-abs(dot(ray,wall)));
+        vec3 view=mix(far,sky,smoothstep(line.x-blur,line.x+blur,elevation));
+        view=mix(field,view,smoothstep(line.y-blur,line.y+blur,elevation));
+        float grazing=pow(1.-clamp(abs(dot(ray,wall)),0.,1.),3.);
+        float shine=.33+.48*grazing;
+        // A shallow glaze picks up the last rose light even under the eaves.
+        float rimlight=smoothstep(-.12,.19,r.y);
+        vec3 backing=mix(c_duskGlass*.37,c_lilac*.18,rimlight);
+        return mix(backing,view*(.86+.35*dawn-.36*wind),shine);
       }
       vec3 frozenLake(vec3 base,vec3 viewDir){
         vec2 uv=gl_FragCoord.xy/viewport;
@@ -975,6 +1054,8 @@ function worldMaterial(distant){
           float mist=smoothstep(25.,157.,dist)*(1.-.64*smoothstep(.65,.96,abs(ray.y)));
           outgoingLight=mix(outgoingLight,haze,.19+.62*mist);
           outgoingLight+=c_rose*west*mist*.125;
+          float veil=smoothstep(174.,221.,max(abs(point.x),abs(point.z)));
+          outgoingLight=mix(outgoingLight,c_haze,veil);
         `:`
           vec2 ao=texture2D(occ,point.xz/51.+.5).rg;
           float contact=ao.x*(1.-smoothstep(.08,1.5,point.y-ao.y*10.2));
@@ -1011,10 +1092,7 @@ function worldMaterial(distant){
             outgoingLight=mix(c_amber*.13,diffuseColor.rgb*1.78,facet*(1.-.91*bezel));
           }
           if(slot>=0. && slot<4.5){
-            float reflectSky=smoothstep(1.,9.,point.y);
-            vec3 pane=mix(c_duskGlass*.68,c_rose*.46,reflectSky*.57);
-            float streak=fract(point.y*1.32+.53*(point.x+point.z));
-            pane+=c_iceLight*.085*smoothstep(.64,.97,streak);
+            vec3 pane=windowGlass(ray,inverseTransformDirection(normal,viewMatrix));
             vec3 glow=diffuseColor.rgb*surface*(.86+.14*sin(point.y*3.6+slot));
             outgoingLight=mix(pane,glow,power);
           }
@@ -1048,7 +1126,7 @@ scene.add(horizon,hamlet);
 // Dusk skydome. The sun, cloud terraces and stars are all directional, so
 // their bearings stay fixed while the viewer orbits the pond.
 const time={value:0};
-const skyPalette=paletteUniforms('night iris lilac rose peach apricot sun cirrus cloudShade starlight mint polar violet');
+const skyPalette=paletteUniforms('night iris lilac rose peach apricot sun cirrus cloudShade starlight mint polar violet haze');
 const sky=new THREE.Mesh(new THREE.SphereGeometry(232,48,24),new THREE.ShaderMaterial({
   side:THREE.BackSide, depthWrite:false, depthTest:false,
   uniforms:{...skyPalette,sunlight,time,dawn,wind,aurora},
@@ -1114,6 +1192,8 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(232,48,24),new THREE.ShaderMat
           sky+=aurora*silk*veil*(1.25+.47*sin(4.*phase+j));
         }
       }
+      // The horizon dissolves into the same blue mist below the peaks.
+      sky=mix(c_haze,sky,smoothstep(-.12,.005,h));
       gl_FragColor=vec4(sky,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -1266,6 +1346,65 @@ function figure(grid,label){
   mesh.frustumCulled=false;
   return mesh;
 }
+
+// Give the hand lantern its own glass. The luminous core sits behind
+// the rim, so it shifts a little in the opening as the lantern swings.
+function handMaterial(){
+  const metal=new THREE.MeshLambertMaterial({vertexColors:true});
+  const palette=paletteUniforms('honey flame amber brass firelight iceLight');
+  metal.onBeforeCompile=p=>{
+    Object.assign(p.uniforms,palette,{time});
+    p.vertexShader=`
+      attribute float kind;
+      varying vec3 local, eye;
+      varying float finish;
+    `+p.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      finish=kind;
+      local=position/${unit};
+      eye=(cameraPosition-(modelMatrix*vec4(position,1.)).xyz)*mat3(modelMatrix);
+    `);
+    p.fragmentShader=`
+      varying vec3 local, eye;
+      varying float finish;
+      uniform float time;
+      ${declarations(palette)}
+    `+p.fragmentShader.replace('#include <opaque_fragment>',`
+      float face=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      bool side=abs(local.x)>abs(local.z);
+      float across=side?local.z:local.x;
+      if(finish>0.){
+        vec2 uv=vec2(across/1.5,(local.y+5.)*.5);
+        float bevel=smoothstep(.78,.985,max(abs(uv.x),abs(uv.y)));
+        vec3 dir=normalize(eye);
+        vec2 core=uv-vec2(side?dir.z:dir.x,dir.y)*vec2(.43,.31);
+        core.x+=.048*sin(4.6*time+core.y*3.);
+        core.y+=.08+.035*cos(5.2*time);
+        float spark=abs(core.x)*1.9+abs(core.y)*1.21;
+        float aa=clamp(fwidth(spark),.025,.35);
+        float wick=1.-smoothstep(.65-aa,.65+aa,spark);
+        float warmth=exp(-1.7*dot(core,core));
+        vec3 glass=mix(c_firelight*.47,c_honey*1.35,warmth);
+        glass=mix(glass,c_flame*2.15,wick);
+        glass*=.5+.5*face;
+        float sheen=1.-smoothstep(.025,.12,abs(uv.x+.63-.15*uv.y));
+        glass+=c_iceLight*.26*sheen*smoothstep(-.24,.6,uv.y);
+        outgoingLight=mix(glass,c_amber*.25,.78*bevel);
+      }else{
+        // Negative material codes describe finishes, never negative light.
+        float rim=pow(1.-face,3.);
+        float seam=1.-smoothstep(.0,.115,abs(fract(local.y+.5)-.5));
+        // Keep both cutoffs between voxel planes where seam is zero.
+        // On a face, interpolation noise would toggle a whole highlight.
+        float trim=step(-8.25,local.y)*step(local.y,-1.75);
+        outgoingLight=outgoingLight*.87+diffuseColor.rgb*.15+
+          c_honey*(.035+.21*rim+.22*seam*trim);
+      }
+      #include <opaque_fragment>
+    `);
+  };
+  return metal;
+}
 function makePrincess(){
   const g=new Grid(17,0,42,unit), dot=(x,y,z,c)=>g.set(x,y,z,M[c]);
   const bar=(x,y,z,X,Y,Z,c)=>g.box(x,y,z,X,Y,Z,M[c]);
@@ -1355,35 +1494,42 @@ function makePrincess(){
   const hand=new Grid(6,-10,2,unit);
   const band=(y,w,c)=>hand.box(-w,y,-w,w,y,w,M[c]);
   hand.box(0,-3,0,0,0,0,M.iron);
-  band(-2,1,'brass'); band(-3,2,'gilding');
+  band(-2,1,'brass'); band(-3,2,'iron');
   for(let y=-4;y>=-7;y--) band(y,2,y===-7?'honey':'flame');
   for(const i of [-2,2]) for(const j of [-2,2]) hand.box(i,-7,j,i,-4,j,M.brass);
-  band(-8,2,'brass'); band(-9,1,'gold');
-  const lantern=figure(hand,'Hand lantern');
-  lantern.position.set(12*unit,13*unit,5*unit);
+  band(-8,2,'iron'); band(-9,1,'brass');
+  const lantern=new THREE.Mesh(greedyMesh(hand,'Hand lantern').geo,handMaterial());
+  // Sink the pin into the glove, away from its coplanar front face.
+  lantern.position.set(11.95*unit,12.85*unit,4.48*unit);
   root.add(lantern);
   const halo=new THREE.Mesh(baseQuad,new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending, uniforms:{tint:{value:colors.honey}},
+    transparent:true,depthWrite:false, uniforms:{tint:{value:colors.halo}},
     vertexShader:`varying vec2 p;
       void main(){
-        vec4 a=modelViewMatrix*vec4(0.,-.42,0.,1.);
-        a.xy+=position.xy*1.92;
-        a.z+=.28;
+        vec4 a=modelViewMatrix*vec4(0.,-.39,0.,1.);
+        a.xyz*=1.-min(.5,.36/max(.01,-a.z));
+        a.xy+=position.xy*2.04;
         p=position.xy*2.;
         gl_Position=projectionMatrix*a;
       }`,
     fragmentShader:`varying vec2 p; uniform vec3 tint;
       void main(){
-        gl_FragColor=vec4(tint,.38*pow(max(0.,1.-length(p)),3.));
+        float radius=length(p);
+        float air=smoothstep(.13,.33,radius)*(1.-smoothstep(.22,1.,radius));
+        gl_FragColor=vec4(tint,.16*air);
         #include <colorspace_fragment>
       }`
   }));
   halo.frustumCulled=false;
   lantern.add(halo);
   scene.add(root);
-  return {root,body,lantern};
+  return {root,body,lantern,discs:[...sweepVoxels(g,body.position,sway.body),
+    ...sweepVoxels(hand,lantern.position,sway.rest+sway.pendulum)]};
 }
+const sway={body:.018,pendulum:.115,rest:.12};
 const princess=makePrincess();
+const footprint=princess.discs;
+const sweepRadius=max(...footprint.map(d=>d.radius));
 // Show a warm silhouette through foreground cover without cutting holes in
 // the roofs. The actual figure and the landscape still write their depth.
 const echo=new THREE.Mesh(princess.body.geometry,new THREE.MeshBasicMaterial({
@@ -1432,13 +1578,72 @@ function surfaces(grid){
 const villageTop=surfaces(acres), rangeTop=surfaces(range);
 function heightAt(x,z,glide=false){
   const radius=max(abs(x),abs(z));
-  const sample=(u,v)=>max(radius<27?villageTop(u,v,glide)*(1-ramp(25,27,radius)):0,
-    radius>23?rangeTop(u,v,glide):0);
-  let h=sample(x,z);
-  if(glide) for(const [a,b] of offsets) h=max(h,sample(x+a,z+b)-.12);
+  if(!glide) return max(radius<25.5?villageTop(x,z,false):0,rangeTop(x,z,false));
+  // The camera can anticipate the edge but the ground never fades out
+  // beneath the character.
+  return max(0,rangeTop(x,z,true),villageTop(x,z,true)-2.5*max(0,radius-25.4));
+}
+
+// Enclose every occupied column throughout its sway. Split at different
+// bottom heights so the train and the hand can pass over a low snowdrift.
+// Each tier has both a turning circle and a tighter, oriented footprint.
+function sweepVoxels(grid,pivot,angle){
+  const tiers=new Map(), tilt=sin(angle), dip=1-cos(angle);
+  for(let z=-grid.half;z<=grid.half;z++) for(let x=-grid.half;x<=grid.half;x++){
+    let lo=grid.high, hi=grid.low;
+    for(let y=grid.low;y<grid.high;y++) if(grid.voxels[grid.index(x,y,z)]){
+      lo=min(lo,y);hi=y+1;
+    }
+    if(lo>=hi) continue;
+    // Bounds on x*cos(a)-y*sin(a), x*sin(a)+y*cos(a) for |a|<=angle.
+    const X=(abs(x)+.5)*unit, Y=max(abs(lo),abs(hi))*unit;
+    const cx=pivot.x+x*unit, cz=pivot.z+z*unit;
+    const w=unit*.5+X*dip+Y*tilt;
+    const base=pivot.y+lo*unit-X*tilt-max(0,lo*unit)*dip;
+    const key=min(lo,2);
+    if(!tiers.has(key)) tiers.set(key,{left:Infinity,right:-Infinity,back:Infinity,front:-Infinity,base,radius:0});
+    const d=tiers.get(key);
+    d.left=min(d.left,cx-w);d.right=max(d.right,cx+w);
+    d.back=min(d.back,cz-unit*.5);d.front=max(d.front,cz+unit*.5);
+    d.radius=max(d.radius,hypot(abs(cx)+w,abs(cz)+unit*.5));
+    d.base=min(d.base,base);
+  }
+  return [...tiers.values()];
+}
+function glideHeight(x,z,yaw){
+  let h=0;
+  // Distance to the nearest point on the solid square, never its centre.
+  // At this slope no column beyond the finite search can raise the glider.
+  // An extra half diagonal covers the square corners of a rotating
+  // voxel even when tested with its world-aligned bounding box.
+  const margin=unit*Math.SQRT1_2;
+  const slope=3.16, c=cos(yaw), a=sin(yaw);
+  for(const grid of [acres,range]){
+    const s=grid.step,n=grid.half,r=sweepRadius+margin+(grid.high*s+.1)/slope+s*.5;
+    const pad=s*.5*(abs(c)+abs(a));
+    const left=max(-n,ceil((x-r)/s)),right=min(n,floor((x+r)/s));
+    const back=max(-n,ceil((z-r)/s)),front=min(n,floor((z+r)/s));
+    for(let j=back;j<=front;j++){
+      const dz=max(0,abs(j*s-z)-s*.5);
+      let k=grid.column(left,j);
+      for(let i=left;i<=right;i++,k++){
+        const top=grid.top[k];
+        if(top+.01<=h) continue;
+        const dx=max(0,abs(i*s-x)-s*.5), dist=sqrt(dx*dx+dz*dz);
+        if(top+.01-h<slope*(dist-sweepRadius-margin)) continue;
+        const u=c*(i*s-x)-a*(j*s-z),v=a*(i*s-x)+c*(j*s-z);
+        for(const d of footprint){
+          const radial=max(0,dist-d.radius-margin);
+          const gap=max(0,d.left-u,u-d.right,d.back-v,v-d.front)-pad-margin;
+          // Start rising before a tight turn. The two bounds are both
+          // conservative, so touching either obstacle always clears its top.
+          h=max(h,top-d.base-slope*max(radial,min(radial+.31,gap)));
+        }
+      }
+    }
+  }
   return h;
 }
-const offsets=Array.from({length:8},(_,i)=>[.57*cos(i*PI/4),.57*sin(i*PI/4)]);
 // Stars are world-space targets, never fixed labels. Keep them tappable even
 // when the next street is on the other side of a chalet.
 const lamplight=paletteUniforms('gilding flame amber brass ink coral garnet mint');
@@ -1480,12 +1685,23 @@ const starMaterial=new THREE.ShaderMaterial({
       // chosen star while the princess travels toward it.
       float ring=1.-smoothstep(.014,.051,abs(r-.755-.048*flicker));
       float corners=1.-smoothstep(.055,.138,min(q.x,q.y));
-      if(attention>.5 && charge<=0.){
+      if(attention>.5 && charge<=0. && mode<1.5){
         float guide=ring*mix(.19,corners,attention>1.5?1.:.62);
         color=mix(color,rim,guide);
         fade=max(fade,guide*(.58+.42*flicker));
       }
       float angle=fract(.5+atan(-p.x,-p.y)/6.283185);
+      // Eight bright dashes distinguish an impending loss from a repair,
+      // even with motion paused or when the colours are hard to separate.
+      if(mode>1.5){
+        float dash=1.-smoothstep(.28,.39,abs(fract(angle*8.)-.5));
+        float signal=dash*(1.-smoothstep(.055,.11,abs(r-.78)));
+        float outline=1.-smoothstep(.09,.14,abs(r-.78));
+        fade=max(fade,outline*.59);
+        color=mix(color,c_ink,outline);
+        color=mix(color,mix(c_coral,c_flame,.32+.26*flicker),signal);
+        fade=max(fade,signal);
+      }
       float arc=1.-smoothstep(.026,.055,abs(r-.78));
       if(charge>.0 && angle<charge){ color=mix(color,c_flame,arc); fade=max(fade,arc); }
       gl_FragColor=vec4(color,fade);
@@ -1732,7 +1948,7 @@ function resetGame(){
   }
   radiance.fill(0);
   for(let i=0;i<radiance.length;i++) maps.lighting.value.switchLight(i,false);
-  Object.assign(hero,{x:startX,z:startZ,y:heightAt(startX,startZ,true),yaw:-.14});
+  Object.assign(hero,{x:startX,z:startZ,y:glideHeight(startX,startZ,-.14),yaw:-.14});
   wind.value=dawn.value=aurora.value=0;
   wave.value=-1;
   document.body.classList.remove('won','gust');
@@ -1856,8 +2072,8 @@ function stepGame(dt){
     hero.x=clamp(hero.x+dx/len*travel,-137,137);
     hero.z=clamp(hero.z+dz/len*travel,-137,137);
     const turn=Math.atan2(dx,dz)-hero.yaw;
-    hero.yaw+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-10*dt));
-    const h=heightAt(hero.x,hero.z,true);
+    hero.yaw+=clamp(Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-10*dt)),-5*dt,5*dt);
+    const h=glideHeight(hero.x,hero.z,hero.yaw);
     hero.y=max(h,hero.y-dt*max(4,speed*2.8));
     cue('glide');
     run.trail+=travel;
@@ -1868,7 +2084,7 @@ function stepGame(dt){
     if(travel>=allowed) destination=null;
   }else{
     destination=null;
-    hero.y=max(heightAt(hero.x,hero.z,true),hero.y-4*dt);
+    hero.y=max(glideHeight(hero.x,hero.z,hero.yaw),hero.y-4*dt);
   }
   for(const p of posts){
     if(!available(p)) continue;
@@ -1882,8 +2098,8 @@ function updateFigure(dt){
   const t=time.value;
   princess.root.position.set(hero.x,hero.y+.08+.048*sin(t*2.5),hero.z);
   princess.root.rotation.y=hero.yaw;
-  princess.body.rotation.z=.018*sin(t*1.89);
-  princess.lantern.rotation.z=.12+.115*sin(t*2.22);
+  princess.body.rotation.z=sway.body*sin(t*1.89);
+  princess.lantern.rotation.z=sway.rest+sway.pendulum*sin(t*2.22);
   carry.value.copy(princess.root.position);
   carry.value.y+=1.32;
 }
@@ -1971,6 +2187,10 @@ function drawMap(){
     ctx.beginPath(); ctx.arc(px(p.x),py(p.z),3.4,0,PI*2);
     ctx.lineWidth=1.5; ctx.strokeStyle=color(tone);
     ctx.fillStyle=color(p.lit?tone:'ink');ctx.fill();ctx.stroke();
+    if(p.threat){
+      ctx.beginPath();ctx.arc(px(p.x),py(p.z),6.5,0,PI*2);
+      ctx.setLineDash([3,2]);ctx.stroke();ctx.setLineDash([]);
+    }
   }
   const x=clamp(px(hero.x/STEP),10,302),y=clamp(py(hero.z/STEP),10,155);
   ctx.beginPath(); ctx.moveTo(x-5,y+4);ctx.lineTo(x-7,y-4);ctx.lineTo(x-2.7,y-1);
@@ -1987,6 +2207,7 @@ function updateJournal(){
   byId('elapsed').textContent=displayTime(run.elapsed);
   byId('best').textContent=displayTime(best);
   byId('district').textContent=district?(run.district+1)+' · '+district.name:run.won?'All five districts':'Last repairs';
+  byId('message').textContent=run.threats.length?'Shelter a lamp within '+ceil(run.impact-run.elapsed)+'s.':'';
   byId('condition').textContent=run.won?'Clear skies':run.gustEnd>run.elapsed?'Squall passing':'Squall in '+ceil(run.impact-run.elapsed)+'s';
   byId('goal').textContent=run.won?'All lanterns are burning together. Use the restart arrow for a new night and a different storm pattern.':
     (district?'Follow the gold stars. '+district.lamps.filter(p=>p.lit).length+' of 4 lit here. ':'')+
@@ -2125,7 +2346,10 @@ function updateView(dt){
     const center=run.started||manualView;
     follow=mix(follow,center?1:0,1-Math.exp(-dt*3));
     homeFocus().lerp(carry.value,follow);
-    if(overview && max(abs(hero.x),abs(hero.z))<=24) viewGoal.set(0,3,-2);
+    if(overview){
+      const away=ramp(21,33,max(abs(hero.x),abs(hero.z)));
+      viewGoal.set(0,3,-2).lerp(carry.value,away);
+    }
     focus.lerp(viewGoal,1-Math.exp(-dt*(overview?4:9)));
   }
   const dist=27*zoom,horizontal=dist*cos(pitch);
@@ -2141,17 +2365,6 @@ function updateView(dt){
   mirrorCamera.position.y*=-1;
   mirrorCamera.lookAt(focus.x,-focus.y,focus.z);
 }
-function updateStatus(){
-  const district=districts[run.district];
-  const place=run.won?'Frostvale alight':district?.name??'Last repairs';
-  const litHere=district?.lamps.filter(p=>p.lit).length;
-  const hint=run.won?displayTime(run.elapsed)+(run.record?'  ·  New best':'  ·  20 lit'):
-    !run.started?'Tap a gold star':
-    run.threats.length?'Shelter  ·  '+ceil(run.impact-run.elapsed)+'s':
-    (district?litHere+' / 4 here':'Relight')+'  ·  '+run.lit+' / 20';
-  if(byId('place').textContent!==place) byId('place').textContent=place;
-  if(byId('hint').textContent!==hint) byId('hint').textContent=hint;
-}
 // An off-screen goal keeps its world bearing. Use the same destination
 // and charge rules as tapping the projected star.
 const guide=byId('guide');
@@ -2165,7 +2378,7 @@ function indicate(next,bearing){
   const w=innerWidth,h=innerHeight;
   const padX=w/2-32, padY=h/2-(h>510?101:58);
   guided=null;
-  if(next && !overview && !run.won && padX>0 && padY>0){
+  if(next && !run.won && padX>0 && padY>0){
     const p=next.screen;
     if(!next.star.visible || abs(p.x)*w>w-38 || abs(p.y)*h>h-38){
       const a=next.star.visible?Math.atan2(p.x*w,p.y*h):bearing;
@@ -2181,7 +2394,6 @@ function indicate(next,bearing){
   guide.hidden=!guided;
 }
 function updateMarkers(){
-  updateStatus();
   const next=destination?.post??nearestStar();
   for(const p of posts){
     const show=available(p)||p.threat;
@@ -2195,7 +2407,7 @@ function updateMarkers(){
     const pxPerUnit=innerHeight/(2*Math.tan(camera.fov*PI/360)*max(.1,depth));
     const size=clamp(pxPerUnit*1.17,overview?39:48,84)*(p===next||p.threat?1.16:1);
     u.size.value=size/pxPerUnit;
-    u.mode.value=p.damaged||p.threat?1:0;
+    u.mode.value=p.threat?2:p.damaged?1:0;
     u.charge.value=p.charge;
     u.attention.value=p===destination?.post?2:p===next||p.threat?1:0;
     p.star.visible=depth>.65;
@@ -2220,6 +2432,11 @@ function starAt(x,y){
   }
   return bestHit;
 }
+function cancelTrip(){
+  destination=null;
+  cue('cancel');
+  spray(hero.x,hero.y+.16,hero.z,8,'iceLight',.55,.76);
+}
 function tap(x,y){
   if(run.won) return;
   const bestHit=starAt(x,y);
@@ -2231,7 +2448,7 @@ function tap(x,y){
     ray.ray.at(d,p);
     if(max(abs(p.x),abs(p.z))>138) continue;
     if(p.y>heightAt(p.x,p.z)) continue;
-    if(p.distanceTo(carry.value)<1.2){destination=null;cue('cancel');return}
+    if(p.distanceTo(carry.value)<1.2){cancelTrip();return}
     for(const l of posts) if((available(l)||l.threat) && hypot(l.wx-p.x,l.wz-p.z)<1){
       flyTo(l.wx,l.wz,l);return;
     }
@@ -2249,7 +2466,9 @@ canvas.addEventListener('pointerdown',e=>{
   if(e.button!==0 || journal.open) return;
   enableBell();
   canvas.style.cursor='';
-  canvas.setPointerCapture(e.pointerId);
+  // A pointer can already have ended by the time a queued event arrives.
+  try{canvas.setPointerCapture(e.pointerId)}
+  catch(error){if(error.name!=='NotFoundError') throw error}
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,drag:false});
   if(pointers.size>1) for(const p of pointers.values()) p.drag=true;
 });
@@ -2306,8 +2525,9 @@ compass.addEventListener('click',()=>{
 document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(k==='escape'){
-    if(destination && !journal.open) cue('cancel');
-    journal.open=false; destination=null;return;
+    if(journal.open){journal.open=false;return}
+    if(destination) cancelTrip();
+    return;
   }
   if(e.ctrlKey||e.altKey||e.metaKey||journal.open) return;
   if(!e.repeat && ['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d','q','e','+','=','-','home'].includes(k)) enableBell();
@@ -2328,8 +2548,19 @@ window.addEventListener('blur',releaseControls);
 document.addEventListener('visibilitychange',()=>{
   releaseControls();
   previous=performance.now();
+  if(journal.open && !document.hidden) redrawPaused();
 });
-window.addEventListener('resize',resize);
+window.addEventListener('resize',()=>{
+  resize();
+  // Resizing clears the drawing buffer even while the journal pauses time.
+  if(journal.open && !document.hidden) redrawPaused();
+});
+function redrawPaused(){
+  if(overview) zoom=targetZoom;
+  updateView(0);
+  updateMarkers();
+  render();
+}
 function render(){
   // Drop submerged fragments and disconnect the mirror sampler while
   // drawing into its own target. Only the static landscape casts shadows.
