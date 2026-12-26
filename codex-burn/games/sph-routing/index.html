@@ -83,10 +83,7 @@ details p{margin:5px 0 8px}
 #pause svg{width:17px}
 #urgent{color:var(--glint);background:var(--ruby);justify-content:center;flex:1;line-height:1.14}
 #close{position:static;margin-left:auto;height:40px;width:40px;flex-shrink:0}
-#book.holding svg:first-child{display:none}
-#countdown{font:600 18px Georgia,serif;color:var(--butter)}
-#book.stopped svg:first-child{display:none}
-#book.stopped::after{content:"Ⅱ";font-size:22px;font-weight:700;position:static;width:auto;height:auto;border:none;background:none}
+#book.holding{color:var(--butter);box-shadow:0 0 0 1px var(--brass),0 0 18px var(--butter)}
 @media(max-height:540px){
  :root{--base:max(8px,env(safe-area-inset-bottom))}
  #journal{bottom:calc(var(--base) + 64px);max-height:calc(100dvh - var(--base) - 72px - env(safe-area-inset-top));width:min(332px,calc(100vw - 2 * var(--edge)))}
@@ -97,6 +94,21 @@ details p{margin:5px 0 8px}
 }
 @media(max-width:520px) and (min-height:541px){
  #journal{max-height:min(65dvh,calc(100dvh - var(--base) - 92px - env(safe-area-inset-top)))}
+ #journal:has(details:not([open])){padding:0 14px 10px;font-size:12px}
+ #journal:has(details:not([open])) header{display:none}
+ .toolbar{padding-block:6px;margin-bottom:0}
+ #hint{border-top:0;padding-block:5px}
+ #levels{gap:4px;padding-block:6px}
+ .level svg{width:21px;height:21px}
+ .info b{font-size:14px}
+ .meter{height:5px;margin-top:2px}
+ .stats{padding-block:4px}
+ .dial{width:54px;height:54px}
+ .dial small{font-size:8px}
+ .dial b{font-size:14px}
+ details{margin-top:4px}
+ .tools{padding:0}
+ .tools button{min-height:40px;display:flex;align-items:center;gap:5px}
 }
 @media(prefers-reduced-motion:reduce){* ,*::before{animation:none!important;transition:none!important}}
 </style>
@@ -108,6 +120,7 @@ details p{margin:5px 0 8px}
 <symbol id="repair" viewBox="0 0 24 24"><path d="M21 8a6 6 0 0 1-7.6 6.1l-6.8 6.8a2.5 2.5 0 1 1-3.5-3.5l6.8-6.8A6 6 0 0 1 16 3l-4 4 5 5z"/></symbol>
 <symbol id="locked" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
 <symbol id="guide" viewBox="0 0 24 24"><path d="M2 4.5q5-1 10 2 5-3 10-2V19q-5-1-10 2-5-3-10-2zM12 6.5V21M5.5 9l3 .7M5.5 13l3 .7"/><path d="M17 8q-4.5 6 0 6.5Q21.5 14 17 8" fill="currentColor" stroke-width=".6"/></symbol>
+<symbol id="stopped" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
 <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3h12v5c0 9-12 9-12 0zM6 5H2q0 7 5 6m11-6h4q0 7-5 6m-5 4v5m-5 1h10"/></symbol>
 <symbol id="crown" viewBox="0 0 24 24"><path d="M3 7l5 4 4-7 4 7 5-4-2 10H5zM6 20h12"/></symbol>
 <symbol id="rose" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M9 6c0-5 6-5 6 0 5-3 8 2 4 6 4 4 1 9-4 6 0 5-6 5-6 0-5 3-8-2-4-6-4-4-1-9 4-6z"/></symbol>
@@ -119,7 +132,6 @@ details p{margin:5px 0 8px}
 <button id="act" aria-label="Turn a nearby wheel or seal a pipe"><svg viewBox="0 0 24 24"><use href="#wheel"/></svg></button>
 <button id="book" class="ready" aria-label="Open the water keeper’s guide" aria-controls="journal" aria-expanded="false">
 <svg viewBox="0 0 24 24"><use href="#guide"/></svg>
-<b id="countdown" hidden></b>
 <svg class="rim" viewBox="0 0 60 60"><circle id="rim" cx="30" cy="30" r="27.5" pathLength="100" stroke-dasharray="0 100"/></svg>
 </button>
 </nav>
@@ -289,7 +301,7 @@ function pump(){
 }
 // A quarter turn drives a vertical rack. The first and last few degrees
 // take up the overlap between the blade and its seat. Reverse in place.
-const stroke=.15*PI/2, bladeTop=g=>.242-stroke*g.travel;
+const pitchRadius=.15, stroke=pitchRadius*PI/2, bladeTop=g=>.242-stroke*g.travel;
 function actuate(){
   let reroute=false;
   for(const g of gates){
@@ -855,15 +867,83 @@ function finish(c){
   }
   return mats[c];
 }
+// The garden lies outside the high-resolution fountain shadow map.
+// Project each group's solid outlines onto a separate patch of lawn.
+// Bake once, then draw all 56 patches in one call with the same cutaway
+// as the branches, flowers and arcade. No marks remain on the ground.
+function gardenShadows(){
+  const groups=new Map(),light=sun.position.clone().divideScalar(sun.position.y);
+  function silhouette(points){
+    points.sort((a,b)=>a.x-b.x||a.z-b.z);
+    const hull=[];
+    for(let pass=0;pass<2;pass++){
+      const start=hull.length;
+      for(const p of points){
+        while(hull.length>=start+2){
+          const a=hull.at(-2),b=hull.at(-1);
+          if((b.x-a.x)*(p.z-a.z)>(b.z-a.z)*(p.x-a.x))break;
+          hull.pop();
+        }
+        hull.push(p);
+      }
+      hull.pop();points.reverse();
+    }
+    return hull;
+  }
+  for(const {g,list,anchors} of bank.values()){
+    if(!anchors.length)continue;
+    const pos=g.attributes.position;
+    list.forEach((m,i)=>{
+      const anchor=anchors.slice(4*i,4*i+4),key=anchor.join();
+      if(!groups.has(key))groups.set(key,{anchor,parts:[],bounds:new T.Box3()});
+      const {parts,bounds}=groups.get(key);
+      const pts=[];
+      for(let j=0;j<pos.count;j++){
+        const p=new V().fromBufferAttribute(pos,j).applyMatrix4(m);
+        p.addScaledVector(light,.03-p.y);bounds.expandByPoint(p);pts.push(p);
+      }
+      // A torus is concave. Keep the opening under each arch.
+      if(g===arch){
+        const n=g.parameters.tubularSegments;
+        for(let j=0;j<n;j++)parts.push(silhouette(pts.filter((_,k)=>k%(n+1)===j||k%(n+1)===j+1)));
+      }else parts.push(silhouette(pts));
+    });
+  }
+  const map=document.createElement('canvas'),cells=Math.ceil(Math.sqrt(groups.size)),tile=192;
+  map.width=map.height=tile*cells;
+  const ctx=map.getContext('2d'),list=[],anchors=[],uv=[];
+  ctx.fillStyle='white';
+  for(const {anchor,parts,bounds} of groups.values()){
+    const col=list.length%cells,row=Math.floor(list.length/cells);
+    bounds.expandByScalar(.146);
+    const mid=bounds.getCenter(new V()),s=bounds.getSize(new V());
+    for(const path of parts){
+      ctx.beginPath();
+      for(const p of path)ctx.lineTo(tile*(col+(p.x-bounds.min.x)/s.x),tile*(row+(p.z-bounds.min.z)/s.z));
+      ctx.fill();
+    }
+    anchors.push(...anchor);uv.push(col,cells-row-1);
+    list.push(new T.Matrix4().makeRotationX(-PI/2).scale(s.set(s.x,s.z,1)).setPosition(mid.x,.034,mid.z));
+  }
+  const g=new T.PlaneGeometry();
+  g.setAttribute('tileUV',new T.InstancedBufferAttribute(new Float32Array(uv),2));
+  const shade=new T.MeshBasicMaterial({map:new T.CanvasTexture(map),color:C.shade,
+    transparent:true,opacity:.285,depthWrite:false,toneMapped:false});
+  bank.set('shade',{g,list,anchors,shade,cells});
+}
 function install(parent,scenery){
-  for(const {g,c,list,anchors} of bank.values()){
-    const garden=anchors.length>0,mat=garden?finish(c).clone():finish(c);
+  if(scenery)gardenShadows();
+  for(const {g,c,list,anchors,shade,cells} of bank.values()){
+    const garden=anchors.length>0,mat=shade||(garden?finish(c).clone():finish(c));
     const shape=garden?g.clone():g;
     if(garden){
-      mat.transparent=true;mat.depthWrite=true;
+      mat.transparent=true;
       shape.setAttribute('plant',new T.InstancedBufferAttribute(new Float32Array(anchors),4));
       mat.onBeforeCompile=shader=>{
         shader.uniforms.walker={value:actor.position};
+        if(shade)shader.vertexShader='attribute vec2 tileUV;\n'+shader.vertexShader.replace(
+          '#include <uv_vertex>',`#include <uv_vertex>
+          vMapUv=(tileUV+uv)/${cells}.0;`);
         shader.vertexShader='uniform vec3 walker; attribute vec4 plant; varying float veil;\n'+shader.vertexShader;
         shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
           #include <project_vertex>
@@ -890,6 +970,7 @@ function install(parent,scenery){
       };
     }
     const group=new T.InstancedMesh(shape,mat,list.length);
+    if(shade)group.renderOrder=-1;
     list.forEach((m,i)=>group.setMatrixAt(i,m));
     group.castShadow=scenery&&!garden;group.receiveShadow=true;
     parent.add(group);
@@ -939,10 +1020,14 @@ for(const s of [-1,1]){
 frame.multiply(new T.Matrix4().makeTranslation(0,1.731,.032))
      .multiply(new T.Matrix4().makeRotationY(.21))
      .multiply(new T.Matrix4().makeRotationX(-.144));
-put(orb,'hair',0,.058,-.087,.438,.461,.418);
+put(orb,'hair',0,.05,-.069,.438,.382,.409);
 put(new T.SphereGeometry(1,24,16),'skin',0,0,.046,.367,.37,.347);
-put(orb,'curl',0,.366,-.285,.261,.25,.252);
-for(let j=0;j<12;j++)put(orb,'gold',.209*cos(j*turn/2),.283+.155*sin(j*turn/2),-.419,.028,.028,.028);
+put(orb,'curl',0,.206,-.365,.251,.204,.221);
+// A hair comb follows the back of the chignon below the diadem.
+for(let j=0;j<11;j++){
+  const a=j*PI/10;
+  put(orb,'gold',.204*cos(a),.206+.166*sin(a),-.484,.026,.026,.026);
+}
 for(const s of [-1,1]){
   put(orb,'hair',s*.271,-.245,-.194,.167,.383,.218,.22,0,.15*s);
   put(orb,'curl',.334*s,.016,.117,.094,.263,.122,-.25,0,.12*s);
@@ -954,9 +1039,24 @@ for(const s of [-1,1]){
   put(orb,'blush',s*.191,-.093,.329,.053,.025,.013,.21,.49*s);
 }
 put(new T.TorusGeometry(.056,.009,6,10,PI*.68),'lip',0,-.092,.382,1,.79,1,.37,0,1.16*PI);
-band('gold',.227,.418,.032);
-round(point,'gold',8,.216,.5,.069,.18,.069,0,.25);
-round(jewel,'gem',8,.24,.587,.03,.045,.03);
+// Dress the hair to a flat seat in head space. The band rests flush on
+// this ledge, even at the rear where the loose bun used to crest the gold.
+frame.multiply(new T.Matrix4().makeTranslation(0,0,-.054));
+lathe('hair',[[.286,.322],[.249,.39],[.22,.435],[.171,.435],[.116,.459],[0,.472]],32);
+lathe('gold',[[.181,.435],[.224,.435],[.24,.447],[.242,.487],
+              [.229,.496],[.196,.496],[.181,.475],[.181,.435]],48);
+band('gold',.231,.449,.014);
+band('gold',.236,.487,.012);
+round(jewel,'gem',8,.242,.468,.024,.016,.009,PI/8);
+const finial=new T.CylinderGeometry(.019,.071,1,8);
+for(let j=0;j<8;j++){
+  const a=j*PI/4,h=j%2?.087:.123;
+  const stud=(g,c,r,y,xs,ys,zs,tilt=0)=>put(g,c,r*sin(a),y,r*cos(a),xs,ys,zs,tilt,a);
+  stud(finial,'gold',.22+.09*h,.491+h/2,1,h,.61,.18);
+  stud(orb,'gold',.22+.18*h,.49+h,.032,.022,.031);
+  stud(jewel,'gem',.22+.18*h,.514+h,.035,.05,.034);
+  stud(jewel,'pearl',.26,.523,.012,.021,.01,-.14);
+}
 frame.identity();
 install(actor,false);
 
@@ -1137,28 +1237,72 @@ function water(){
 // on the garden walk is the place to stand when operating it.
 const hoop=new T.TorusGeometry(1,.118,7,32), line=new T.TorusGeometry(1,.034,6,48);
 const plate=new T.CylinderGeometry(1,1,1,28), newRim=new T.TorusGeometry(1,.008,6,96);
+// Involute pinion with short teeth. At zero twist a gap faces the
+// horizontal centreline of the first rack tooth. A quarter turn takes
+// exactly three pitches, in either direction, without re-indexing.
+const shaftX=.34,shaftY=.128,shaftZ=.272,slideZ=.138;
+const toothPitch=stroke/3, pitchX=shaftX-pitchRadius;
+function gearPair(){
+  const angle=25*PI/180,base=pitchRadius*cos(angle),add=.0125,root=.133;
+  const inv=a=>Math.tan(a)-a;
+  const edge=r=>PI/24+inv(angle)-inv(Math.acos(base/r));
+  const outline=new T.Shape();
+  for(let i=0;i<12;i++){
+    const a=(i+.5)*PI/6;
+    const vertex=(r,b,start=false)=>outline[start?'moveTo':'lineTo'](r*cos(a+b),r*sin(a+b));
+    vertex(root,-edge(base),i===0);
+    for(const side of [-1,1]){
+      for(let j=0;j<=8;j++){
+        const r=base+(pitchRadius+add-base)*(side===-1?j:8-j)/8;
+        vertex(r,side*edge(r));
+      }
+    }
+    vertex(root,edge(base));
+    vertex(root,PI/12);
+  }
+  const rack=new T.Shape(),back=-.016;
+  const half=x=>toothPitch/4-x*Math.tan(angle);
+  rack.moveTo(back,-half(back));
+  for(let i=0;i<4;i++){
+    const y=i*toothPitch;
+    if(i)rack.lineTo(back,y-half(back));
+    rack.lineTo(add,y-half(add));rack.lineTo(add,y+half(add));
+    rack.lineTo(back,y+half(back));
+  }
+  rack.lineTo(-.039,stroke+half(back));rack.lineTo(-.039,-half(back));
+  const cut=s=>new T.ExtrudeGeometry(s,{depth:.028,bevelEnabled:false}).translate(0,0,-.014);
+  return [cut(outline),cut(rack)];
+}
+const [pinion,rack]=gearPair();
 for(const g of gates){
-  const a=g.angle,r=R[g.k],h=Y[g.k],X=.32;
+  const a=g.angle,r=R[g.k],h=Y[g.k];
   g.channel=new T.Matrix4().makeRotationY(PI/2-a).setPosition(r*cos(a),h,r*sin(a));
   frame.copy(g.channel);
   // Open trough with a transverse slot, a guide at each side and a
   // below-lip pocket for the retracted blade.
-  put(box,'teal',0,.009,.016,.296,.054,.15);
-  put(box,'gold',0,.016,.164,.302,.04,.092);
-  put(box,'bronze',0,-.104,.132,.318,.24,.027);
-  put(box,'teal',0,-.105,.151,.238,.165,.02);
+  // Both walls, rails and sills stop at the slot (z .113 to .163).
+  // The channel remains open through the caps to the foot of the pocket.
+  put(box,'teal',0,.011,.034,.296,.058,.158);
+  put(box,'gold',0,.02,.19,.302,.04,.054);
+  put(box,'bronze',0,-.116,.179,.326,.248,.032);
+  put(box,'bronze',0,-.127,.098,.326,.226,.03);
+  put(box,'bronze',0,-.248,slideZ,.338,.016,.114);
+  put(box,'teal',0,-.115,.2,.238,.176,.013);
   for(const s of [-1,1]){
-    put(box,'bronze',s*.153,.054,.075,.04,.33,.238);
-    put(box,'gold',s*.151,.22,.074,.048,.021,.242);
-    put(rod,'copper',s*.14,.082,.118,.016,.3,.016);
-    put(orb,'gold',s*.151,.223,.195,.032,.032,.032);
+    for(const [z,d] of [[.034,.158],[.19,.054]]){
+      put(box,'bronze',s*.153,-.013,z,.04,.454,d);
+      put(box,'gold',s*.151,.222,z,.048,.016,d);
+    }
+    put(orb,'gold',s*.151,.224,.195,.023,.023,.023);
+    put(rod,'copper',s*.148,.02,.218,.014,.382,.014);
+    put(orb,'gold',s*.103,-.117,.208,.009,.009,.006);
   }
-  g.face=g.channel.clone().multiply(new T.Matrix4().makeTranslation(X,.128,.227));
+  g.face=g.channel.clone().multiply(new T.Matrix4().makeTranslation(shaftX,shaftY,shaftZ));
   g.hub=new V().setFromMatrixPosition(g.face);
   frame.copy(g.face);
-  put(plate,'bronze',0,0,-.197,.087,.202,.087,PI/2);
-  put(plate,'grip',0,0,-.108,.132,.034,.132,PI/2);
-  put(plate,'copper',0,0,-.052,.051,.166,.051,PI/2);
+  put(plate,'bronze',0,0,-.26,.087,.197,.087,PI/2);
+  put(plate,'copper',0,0,-.067,.051,.191,.051,PI/2);
+  put(plate,'brass',0,0,-.108,.082,.026,.082,PI/2);
   put(hoop,'gold',0,0,.018,.161,.161,.161);
   put(line,'bronze',0,0,.018,.136,.136,.136);
   frame.makeRotationY(PI/2-a).setPosition(g.x,.039,g.z);
@@ -1176,6 +1320,11 @@ for(const g of gates){
     for(let i=0;i<6;i++)put(orb,'gold',.094*cos(i*turn),.019,.094*sin(i*turn),.071,.023,.049,0,-i*turn);
   }
 }
+// The seal's shoulder bears on the flat gold land at mouth height. Its
+// 32 flats line up with the seat and leave the six bolts outside the lip.
+const plug=new T.LatheGeometry([[0,-.028],[.101,-.028],[.107,-.02],[.107,0],
+  [.124,0],[.124,.012],[.115,.024],[.101,.028],[0,.028]].map(p=>new T.Vector2(...p)),32);
+const capRing=new T.TorusGeometry(.099,.006,6,32);
 // Eight short bronze pipe elbows are set into the garden's two walks.
 for(const p of pipes){
   frame.makeRotationY(PI/2-p.angle).setPosition(p.x,p.id%2?.032:.024,p.z);
@@ -1269,22 +1418,25 @@ function adorn(seconds,near){
   for(const g of gates){
     const selected=near===g && phase!=='won', F=g.face;
     const warning=g.slipped && !g.open;
+    g.suggested=g===suggest;
     const turning=g.travel>0 && g.travel<1;
     const gem=turning?'butter':warning?'coral':g.travel===1?'waterline':locked(g)?'grout':'ruby';
     const top=bladeTop(g),D=g.channel;
-    mark(box,'bronze',32,0,top-.115,.105,.278,.23,.028,0,0,0,D,true);
-    mark(box,'gold',96,0,top-.01,.106,.28,.021,.037,0,0,0,D,true);
+    mark(box,'bronze',32,0,top-.125,slideZ,.296,.21,.028,0,0,0,D,true);
+    mark(box,'gold',96,0,top-.01,slideZ,.302,.02,.036,0,0,0,D,true);
+    // The strap is fastened across the blade and the rack web, in
+    // the same plane as the sliding cap, clear of both pairs of guides.
+    mark(box,'brass',48,.142,top-.051,slideZ,.058,.063,.038,0,0,0,D,true);
+    for(const x of [.124,.16])mark(orb,'gold',96,x,top-.051,slideZ+.019,.008,.008,.004,0,0,0,D,true);
+    mark(rack,'brass',12,pitchX,shaftY-g.twist*pitchRadius,slideZ,1,1,1,0,0,0,D,true);
+    mark(pinion,'copper',12,shaftX,shaftY,slideZ,1,1,1,0,0,g.twist,D,true);
+    for(let j=0;j<6;j++){
+      const a=g.twist+j*turn;
+      mark(orb,'gold',96,.107*cos(a),.107*sin(a),slideZ-shaftZ+.014,.009,.009,.005,0,0,0,F,true);
+    }
     if(g.aperture>0 && !raw && weights[g.id*slices+1]>.015){
       const y=.12+.078*(1-g.aperture),h=.058*g.aperture;
       mark(orb,'flow',96,0,y,.116,.071,h,.086,0,0,0,D,true);
-    }
-    mark(box,'brass',48,.163,top-.004,.105,.019,.313,.033,0,0,0,D,true);
-    mark(jewel,'gold',96,.163,top+.15,.105,.024,.044,.027,0,0,0,D,true);
-    // Twelve teeth advance three pitches per quarter turn.
-    for(let j=0;j<5;j++)mark(box,'copper',256,.176,top+.145-j*stroke/3,.105,.025,.034,.029,0,0,0,D,true);
-    for(let j=0;j<12;j++){
-      const a=g.twist+(j+.5)*PI/6;
-      mark(box,'copper',256,.14*cos(a),.14*sin(a),-.122,.029,.038,.035,0,0,a,F,true);
     }
     for(let j=0;j<3;j++)mark(box,'gold',96,0,0,.018,.038,.316,.022,0,0,g.twist+j*turn,F,true);
     for(let j=0;j<6;j++){
@@ -1298,11 +1450,16 @@ function adorn(seconds,near){
     if(selected || warning || g===suggest){
       const color=warning?'coral':g===suggest?'butter':'ice';
       const size=.212+.024*beat;
+      if(warning || g===suggest){
+        mark(line,'ink',24,0,0,.041,size+.009,size+.009,size,0,0,0,F);
+      }
       mark(line,color,48,0,0,.044,size,size,size,0,0,0,F);
       mark(line,color,48,g.x,.075,g.z,.38+.028*beat,.38+.028*beat,.35,PI/2);
       if(warning || g===suggest){
-        mark(jewel,color,96,0,.36+.045*beat,0,.079,.118,.079,0,t*1.8,0,F);
-        mark(jewel,warning?'ruby':'gold',96,0,.36+.045*beat,.051,.044,.079,.037,0,t*1.8,0,F);
+        const y=.36+.045*beat;
+        mark(jewel,warning?'ruby':'ink',96,0,y,-.012,.1,.14,.063,0,0,0,F);
+        mark(jewel,color,96,0,y,.023,.082,.117,.063,0,0,0,F);
+        mark(jewel,warning?'ruby':'gold',96,0,y,.072,.043,.066,.033,0,t*1.8,0,F);
       }
     }
   }
@@ -1318,9 +1475,10 @@ function adorn(seconds,near){
   for(const p of pipes){
     const H=p.mouth;
     if(!p.active){
-      mark(plate,'teal',16,p.x,H-.003,p.z,.11,.046,.11,0,0,0,null,true);
-      mark(orb,'jade',16,p.x,H+.016,p.z,.103,.046,.103,0,0,0,null,true);
-      mark(jewel,'gold',96,p.x,H+.058,p.z,.052,.02,.043,0,p.angle,0,null,true);continue;
+      mark(plug,'teal',8,p.x,H,p.z,1,1,1,0,PI/2-p.angle,0,null,true);
+      mark(capRing,'gold',8,p.x,H+.028,p.z,1,1,1,PI/2,PI/2-p.angle,0,null,true);
+      mark(orb,'jade',16,p.x,H+.021,p.z,.103,.049,.103,0,PI/2-p.angle,0,null,true);
+      mark(jewel,'gold',96,p.x,H+.068,p.z,.042,.023,.057,0,PI/2-p.angle,0,null,true);continue;
     }
     mark(line,'coral',48,p.x,H-.018,p.z,.19+.034*beat,.19+.034*beat,.28,PI/2);
     mark(rod,'flow',16,p.x,H+.033,p.z,.066,.196,.066);
@@ -1430,11 +1588,17 @@ function route(a,b){
   return path;
 }
 const motionKeys=['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
+// A short tap that starts and ends between two physics steps still
+// produces one step. Never carry it across a pause, new route or blur.
+const taps=new Set();
 function sendTo(point,action=null){
   if(paused)return;
+  taps.clear();
   start();cancelShot();
   const {x,z}=point;
-  if(action?.pipe && dist(princess,action)<=1.32){destination=null;interact(action);return}
+  if(action && dist(princess,action)<=(action.pipe?1.32:1.03)){
+    destination=null;interact(action);return;
+  }
   const goal=action?.pipe ? {x:x*(1-1.075/radiusOf(point)),z:z*(1-1.075/radiusOf(point))} :
     constrain({x,z});
   const path=route(princess,goal);
@@ -1443,9 +1607,10 @@ function sendTo(point,action=null){
 }
 function move(seconds){
   const b=princess,ox=b.x,oz=b.z;
-  const pressed=(a,d)=>+(keys.has(a)||keys.has(d));
+  const pressed=(a,d)=>+(keys.has(a)||keys.has(d)||taps.has(a)||taps.has(d));
   const side=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
   const toward=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp');
+  taps.clear();
   let stride=SPEED*seconds;
   if(side||toward){
     destination=null;
@@ -1474,7 +1639,35 @@ function move(seconds){
   b.glide+=((moved?1:0)-b.glide)*(1-Math.exp(-11*seconds));
 }
 let yaw=-.09,pitch=.284,zoom=1,shot=null;
-const focus=new V(.3,1.67,0),targetFocus=new V();
+const focus=new V(.3,1.67,0),targetFocus=new V(),aim=new V();
+// Conservative cylinders include the sill, handwheels and finials.
+const obstructions=[[2.46,.69],[1.79,1.99],[1.27,3.18]];
+function clearSight(b){
+  const eye=camera.position,dx=eye.x-b.x,dz=eye.z-b.z;
+  const len=Math.hypot(dx,dz)||.0001,along=-(b.x*dx+b.z*dz)/len;
+  aim.copy(focus);
+  if(along<=0)return;
+  const across=Math.abs(b.x*dz-b.z*dx)/len,feet=.12;
+  let rise=eye.y-feet;
+  for(const [r,h] of obstructions){
+    // Find the first intersection on the *segment* to the keeper.
+    // Ease into the lift outside the silhouette, including at tangency.
+    const extra=radiusOf(b)*.14;
+    if(across>r+extra)continue;
+    const root=Math.sqrt(Math.max(.04,r*r-across*across));
+    const near=along-root;
+    if(near>=len+.8 || near<=0)continue;
+    const ease=smooth((r+extra-across)/extra)*smooth((len+.8-near)/.8);
+    rise=Math.max(rise,(h-feet)*len/near*ease);
+  }
+  if(rise<=eye.y-feet)return;
+  // Pull the raised eye back along that same clear ray. This preserves
+  // the shot scale and keeps the camera inside the surrounding hills.
+  const scale=Math.hypot(len,eye.y-feet)/Math.hypot(len,rise);
+  eye.set(b.x+dx*scale,feet+rise*scale,b.z+dz*scale);
+  aim.x=b.x+(focus.x-b.x)*scale;
+  aim.z=b.z+(focus.z-b.z)*scale;
+}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function beginShot(){
   const angle=Math.atan2(princess.x,princess.z);
@@ -1522,12 +1715,36 @@ function view(seconds){
   const lateral=focus.x*cos(yaw)-focus.z*sin(yaw);
   const distance=Math.min(desired,(Math.sqrt(18**2-lateral*lateral)-forward)/cos(pitch));
   camera.zoom=Math.min(1,camera.aspect/1.29)/Math.sqrt(zoom)*distance/desired;
-  camera.updateProjectionMatrix();
   camera.position.set(focus.x+distance*cos(pitch)*sin(yaw),focus.y+distance*sin(pitch),
                       focus.z+distance*cos(pitch)*cos(yaw));
   const range=radiusOf(camera.position);
   camera.position.y=Math.max(camera.position.y,1.45+2.08*smooth((3.72-range)/2));
-  camera.lookAt(focus);camera.updateMatrixWorld();
+  clearSight(b);
+  // At the inner rail a close reverse view needs room below the hem
+  // for the wheel. Bias the aim gently towards the basin during the lift.
+  const r=radiusOf(b),inward=-(b.x*sin(yaw)+b.z*cos(yaw))/r;
+  const lead=.53*smooth((4.65-r)/1.42)*smooth((.83-zoom)/.45)*smooth(inward/.8);
+  // Move along the boom and taper off at the zenith. Crossing the
+  // vertical here would flip the screen axes during a close overhead pan.
+  const shift=Math.min(lead*smooth((1.49-pitch)/.37),dist(camera.position,aim)*.35);
+  aim.x+=shift*sin(yaw);aim.z+=shift*cos(yaw);
+  camera.lookAt(aim);camera.updateMatrixWorld();
+  // Include the hem and crown when a low, close orbit foreshortens
+  // the distance to the player. Also covers the lag during a fast pan.
+  const m=camera.matrixWorldInverse.elements;
+  const x=m[0]*b.x+m[8]*b.z+m[12],y=m[1]*b.x+m[9]*b.z+m[13],z=m[2]*b.x+m[10]*b.z+m[14];
+  for(const [h,r] of [[.12,.68],[1.26,.53],[2.5,.32]]){
+    const edge=Math.max((Math.abs(x)+r)/camera.aspect,Math.abs(y+m[5]*h)+r*Math.abs(m[6]));
+    camera.zoom=Math.min(camera.zoom,.31*(-z-m[6]*h-r*Math.abs(m[5]))/edge);
+  }
+  if(lead>0)for(const g of gates){
+    const blend=smooth((1.48-dist(b,g))/.45)*smooth(lead/.24);
+    if(!blend)continue;
+    const p=plot.copy(g.hub).applyMatrix4(camera.matrixWorldInverse);
+    const fit=.29*(-p.z-.2)/Math.max((Math.abs(p.x)+.24)/camera.aspect,Math.abs(p.y)+.24);
+    camera.zoom+=blend*Math.min(0,fit-camera.zoom);
+  }
+  camera.updateProjectionMatrix();
 }
 
 // World-anchored enamel markers for calls to repair. Clamp them to the
@@ -1562,7 +1779,7 @@ function placePins(){
   const shown=[];
   for(const pin of pins){
     const {obj:o,type,icon:s}=pin;
-    const behind=o.x*back+o.z*right<-.7 && Math.abs(o.x*right-o.z*back)<2.33 && pitch<.83;
+    const behind=o.x*back+o.z*right<-.7 && Math.abs(o.x*right-o.z*back)<2.33 && camera.position.y<3.18;
     s.visible=type==='repair'?o.active:type==='wheel'?o.slipped&&!o.open:behind && !shot;
     if(!s.visible)continue;
     if(type==='wheel')plot.copy(o.hub).y+=.52;
@@ -1612,8 +1829,9 @@ function tap(X,Y){
   for(const p of pipes)if(p.active) for(let j=0;j<4;j++)test(p,p.x,.36+j*.39,p.z,.48,24);
   if(phase!=='won')for(const g of gates){
     const h=g.hub;
-    if((camera.position.x-h.x)*h.x+(camera.position.z-h.z)*h.z+.45*(camera.position.y-h.y)>0)
+    if(dist(princess,g)<=1.03 || (camera.position.x-h.x)*h.x+(camera.position.z-h.z)*h.z+.45*(camera.position.y-h.y)>0)
       test(g,h.x,h.y,h.z,.255,17);
+    if(g.suggested || g.slipped)test(g,h.x,h.y+.38,h.z,.145,18);
     if(g.x*sin(yaw)+g.z*cos(yaw)>-1.7 || pitch>.48 || Math.abs(g.x*cos(yaw)-g.z*sin(yaw))>2.18)
       test(g,g.x,.083,g.z,.316,14);
   }
@@ -1660,6 +1878,9 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false});
 
 const book=get('book'), journal=get('journal'), act=get('act');
+const rules=journal.querySelector('details');
+if(innerWidth<=520)rules.open=false;
+rules.querySelector('summary').addEventListener('click',()=>strike(rules.open?580:680,.052,.11,0,'triangle',rules.open?.76:1.21));
 const rows=names.map((name,k)=>{
   const row=document.createElement('div');row.className='level';
   row.innerHTML='<svg viewBox="0 0 24 24"><use href="#'+name.toLowerCase()+'"/></svg>'+
@@ -1706,17 +1927,14 @@ function panel(near){
   const icon=near?.pipe?'repair':near&&locked(near)?'locked':'wheel';
   act.classList.toggle('near',!!near && !won);
   act.classList.toggle('repair',!!near?.pipe);
-  setIcon(act,icon);setIcon(book,won?'cup':'guide');
+  setIcon(act,icon);setIcon(book,paused?'stopped':won?'cup':'guide');
   act.setAttribute('aria-label',paused?'Resume':won?'View result':!near?'Open instructions':near.pipe?'Seal pipe':
     locked(near)?'Rose wheels locked':(near.open?'Close ':'Open ')+names[near.k]+' gate');
   book.classList.toggle('ready',(phase==='ready'||won||paused)&&journal.hidden);
   book.classList.toggle('alarm',!!count || gates.some(g=>g.slipped));
   book.classList.toggle('won',won);
-  book.classList.toggle('stopped',paused);
   const holding=!!sustained&&!won&&!paused;
   book.classList.toggle('holding',holding);
-  get('countdown').hidden=!holding;
-  if(holding)get('countdown').textContent=Math.floor(sustained/90)+'s';
   get('rim').setAttribute('stroke-dasharray',progress+' 100');
   if(journal.hidden)return;
   const urgent=get('urgent'),tripped=gates.some(g=>g.slipped);
@@ -1741,7 +1959,7 @@ function panel(near){
   });
 }
 function togglePause(value){
-  paused=value;keys.clear();previous=performance.now();
+  paused=value;keys.clear();taps.clear();previous=performance.now();
   get('pause').setAttribute('aria-pressed',paused);
   get('pause').querySelector('span').textContent=paused?'Resume':'Pause';
   get('pause').querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8z':'M8 5v14M16 5v14');
@@ -1781,11 +1999,16 @@ get('sound').onclick=function(){
   if(audio)master.gain.setTargetAtTime(muted||paused?0:.46,audio.currentTime,.025);
 };
 addEventListener('pointerdown',enableAudio,{capture:true});
+// On touch devices the release can be the first gesture allowed to
+// resume a suspended audio context. Do it before dispatching the tap.
+addEventListener('pointerup',enableAudio,{capture:true});
+addEventListener('click',enableAudio,{capture:true});
 addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   enableAudio();
   if(motionKeys.includes(e.code)){
     e.preventDefault();if(paused)return;
+    if(!keys.has(e.code))taps.add(e.code);
     keys.add(e.code);start();destination=null;cancelShot();
   }else if(!e.repeat){
     if(e.code==='KeyE'||e.code==='Space'){
@@ -1797,7 +2020,7 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>keys.delete(e.code));
-addEventListener('blur',()=>{keys.clear();pointers.clear()});
+addEventListener('blur',()=>{keys.clear();taps.clear();pointers.clear()});
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden && phase==='playing' && !paused)togglePause(true);
   previous=performance.now();
