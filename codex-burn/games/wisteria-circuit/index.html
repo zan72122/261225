@@ -301,9 +301,9 @@ function basis(dir,normal){
 const subject={value:new THREE.Vector4()};
 const screened=Object.fromEntries(Object.entries(finish).map(([name,material])=>[name,screenGarden(material)]));
 const batches=new Map(), records={};
-const hills=[];
+const columns=[];
+const soil=-.085;
 function put(g,p,s,k,mat='matte',q=I,parent=scene,tag='',cast=true){
-  if(k==='hill'||k==='mountain')hills.push({p,w:s.x,h:s.y,d:s.z});
   const id=[parent.id,g.id,mat,tag,+cast].join('/');
   let b=batches.get(id);
   if(!b){b={g,mat,parent,tag,cast,transforms:[],colors:[]};batches.set(id,b)}
@@ -312,7 +312,9 @@ function put(g,p,s,k,mat='matte',q=I,parent=scene,tag='',cast=true){
 }
 function flush(){
   for(const b of batches.values()){
-    const n=b.colors.length/3,mesh=new THREE.InstancedMesh(b.g,(b.parent===scene?screened:finish)[b.mat],n);
+    // Only foliage can soften near the lens. Masonry, ironwork and floors stay solid.
+    const foliage=b.parent===scene && /^(wisteria|rose|ivy|meadow)\./.test(b.tag);
+    const n=b.colors.length/3,mesh=new THREE.InstancedMesh(b.g,(foliage?screened:finish)[b.mat],n);
     mesh.instanceMatrix.array.set(b.transforms);
     mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(b.colors),3);
     mesh.receiveShadow=true;
@@ -322,23 +324,62 @@ function flush(){
     if(b.tag) records[b.tag]=(records[b.tag]||0)+mesh.count;
   }
   batches.clear();
+  flushRibbons();
 }
 function beam(a,b,r,k,mat='matte',parent=scene,g=rod,tag='',cast=true){
   const dir=b.clone().sub(a),len=dir.length();
   if(len<.00001)return;
   Q.setFromUnitVectors(Y,dir.normalize());
-  put(g,a.clone().lerp(b,.5),V(r,len,r),k,mat,Q,parent,tag,cast);
+  put(g,a.clone().lerp(b,.5),V(r,len+min(.008,r*.21),r),k,mat,Q,parent,tag,cast);
 }
 const block=(x,y,z,w,h,d,k,mat='matte',q=I,parent=scene,cast=true)=>put(boxGeo,V(x,y,z),V(w,h,d),k,mat,q,parent,'',cast);
 const ball=(p,w,h,d,k,mat='matte',parent=scene,q=I,g=round,cast=true)=>put(g,p,V(w,h,d),k,mat,q,parent,'',cast);
-function pathTube(points,r,k,mat='matte',parent=scene,steps=points.length*2,tag=''){
-  const curve=new THREE.CatmullRomCurve3(points);
-  let a=points[0];
-  for(let j=1;j<=steps;j++){
-    const b=curve.getPoint(j/steps);
-    beam(a,b,typeof r==='function'?r((j-.5)/steps):r,k,mat,parent,rod,tag);
-    a=b;
+// A swept section shares its vertices at bends. Batch each set of continuous
+// strands together so locks, hems and wirework can have closed ends cheaply.
+const sweeps=new Map();
+function ribbon(path,r,k,mat,parent){
+  const key=parent.id+'/'+mat;
+  if(!sweeps.has(key))sweeps.set(key,{parent,mat,v:[],f:[],colors:[]});
+  const {v,f,colors}=sweeps.get(key),segments=path.length-1;
+  const loop=path[0].distanceToSquared(path[segments])<1e-10;
+  const n=loop?segments:path.length,m=typeof r==='function'?10:8;
+  const start=v.length/3;
+  const add=p=>{v.push(p.x,p.y,p.z);colors.push(...color(k).toArray())};
+  let tangent,normal;
+  for(let i=0;i<n;i++){
+    const a=path[loop?(i+n-1)%n:max(0,i-1)],b=path[loop?(i+1)%n:min(n-1,i+1)];
+    const axis=b.clone().sub(a).normalize();
+    if(loop)normal=V().crossVectors(axis,Y).normalize();
+    else if(i===0)normal=V().crossVectors(axis,abs(axis.y)>.86?X:Y).normalize();
+    else normal.applyQuaternion(Q.setFromUnitVectors(tangent,axis)).normalize();
+    tangent=axis;
+    const bin=V().crossVectors(axis,normal);
+    const radius=typeof r==='function'?r(i/segments):r;
+    const p=start+i*m,q=start+(i+1)%n*m;
+    for(let j=0;j<m;j++){
+      const u=TAU*j/m,l=(j+1)%m;
+      add(path[i].clone().addScaledVector(normal,radius*cos(u)).addScaledVector(bin,radius*sin(u)));
+      if(i<n-1||loop)f.push(p+j,p+l,q+l,p+j,q+l,q+j);
+    }
   }
+  if(!loop){
+    const e=start+(n-1)*m;
+    for(let j=1;j<m-1;j++)f.push(start,start+j+1,start+j,e,e+j,e+j+1);
+  }
+}
+function flushRibbons(){
+  for(const {parent,mat,v,f,colors} of sweeps.values()){
+    const geo=triangles(v,f);
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    const coat=finish[mat].clone();coat.vertexColors=true;
+    const mesh=new THREE.Mesh(geo,coat);
+    mesh.castShadow=parent===scene;mesh.receiveShadow=true;
+    parent.add(mesh);
+  }
+  sweeps.clear();
+}
+function pathTube(points,r,k,mat='matte',parent=scene,steps=points.length*2){
+  ribbon(new THREE.CatmullRomCurve3(points).getPoints(steps),r,k,mat,parent);
 }
 function triangles(vertices,indices){
   const geo=new THREE.BufferGeometry();
@@ -381,8 +422,8 @@ function shade(x,z,w,d,y=.016,parent=scene,angle=0){
 // A limestone walk. The tiled apron opens into a little bay for the spring.
 const fx=-1.73,fz=-2.13;
 const paving=rng(408),sideSigns=[-1,1];
-block(0,-.20,0,140,.23,140,'turf','matte',I,scene,false);
-block(0,-.053,-2,3.46,.085,48,'joint','matte',I,scene,false);
+block(0,-.20,0,236,.23,236,'turf','matte',I,scene,false);
+block(0,-.053,-2,3.46,.101,48,'joint','matte',I,scene,false);
 const flagShape=new THREE.Shape();
 for(const [i,[x,y]] of [[-.46,-.5],[.46,-.5],[.5,-.455],[.5,.455],[.46,.5],[-.46,.5],[-.5,.455],[-.5,-.455]].entries())
   i?flagShape.lineTo(x,y):flagShape.moveTo(x,y);
@@ -399,17 +440,17 @@ for(let row=-42;row<=32;row++){
     x+=length;
   }
   for(const s of sideSigns){
-    if(s===-1&&abs(z-fz)<1.49) continue;
+    if(z< -22.73||z>15.98||(s===-1&&abs(z-fz)<1.49)) continue;
     block(1.62*s,.003,z,.068,.035,.59,'clay');
     block(1.73*s,.035,z,.133,.118,.59,paving.pick(stoneNames));
     put(diamond,V(1.62*s,.024,z),V(.036,.008,.093),row%2?'brass':'champagne','foil',I,scene,'',false);
   }
 }
-put(disc,V(fx,-.039,fz),V(1.42,.093,1.42),'sand');
-put(disc,V(fx,.010,fz),V(1.315,.025,1.315),'biscuit');
+put(disc,V(fx,-.056,fz),V(1.42,.096,1.42),'sand');
+put(disc,V(fx,-.005,fz),V(1.315,.018,1.315),'biscuit');
 for(let i=0;i<36;i++){
   const a=i*TAU/36;
-  block(fx+1.36*sin(a),.020,fz+1.36*cos(a),.222,.066,.153,i%2?'champagne':'travertine','matte',euler(0,a,0));
+  block(fx+1.36*sin(a),-.021,fz+1.36*cos(a),.222,.046,.153,i%2?'champagne':'travertine','matte',euler(0,a,0));
 }
 const archR=2.55, spring=2.56, crown=1.76, bay=2.64;
 const arches=Array.from({length:14},(_,i)=>1.93+(4-i)*bay);
@@ -449,12 +490,12 @@ function lantern(side,z){
 for(const [index,z] of arches.entries()){
   for(const s of sideSigns){
     const x=s*archR;
-    block(x,1.33,z,.169,2.68,.169,'railing');
+    block(x,1.28,z,.169,2.78,.169,'railing');
     block(x-s*.091,1.44,z,.022,2.09,.056,'brass','foil');
-    for(const [y,w,h,c] of [[.05,.49,.17,'sand'],[.18,.39,.23,'travertine'],[.335,.43,.073,'champagne'],
+    for(const [y,w,h,c] of [[.012,.49,.246,'sand'],[.18,.39,.23,'travertine'],[.333,.43,.082,'champagne'],
       [.395,.30,.052,'bronze'],[.48,.223,.037,'brass'],[2.42,.22,.065,'brass'],[2.515,.268,.092,'patina'],[2.614,.316,.05,'brass']])
       block(x,y,z,w,h,w,c);
-    if(abs(z)<10) shade(x,z,.67,.56,-.076);
+    shade(x,z,.67,.56,soil+.006);
     for(let i=0;i<16;i++){
       const a=i*PI/32,b=(i+1)*PI/32;
       beam(arch(s,a,z),arch(s,b,z),.081,'railing');
@@ -490,14 +531,14 @@ function turned(x,y,z,profile,k,mat='matte',segments=32,parent=scene){
   put(g,V(x,y,z),V(1,1,1),k,mat,I,parent);
 }
 const basin=(profile,k,mat)=>turned(fx,0,fz,profile,k,mat);
-shade(fx,fz,1.41,1.37,.029);
-basin([[0,.024],[.93,.024],[.96,.078],[.92,.126],[.81,.141],[.805,.306],[.88,.36],[.87,.402],[.766,.39],[.744,.31],[0,.31]],'champagne');
+shade(fx,fz,1.41,1.37,.009);
+basin([[0,-.006],[.93,-.006],[.96,.078],[.92,.126],[.81,.141],[.805,.306],[.88,.36],[.87,.402],[.766,.39],[.744,.31],[0,.31]],'champagne');
 basin([[.814,.143],[.836,.17],[.835,.2],[.806,.218]],'sand');
 basin([[.864,.326],[.904,.348],[.904,.373],[.874,.385]],'brass','foil');
-basin([[.17,.34],[.255,.425],[.254,.479],[.165,.53],[.108,.654],[.134,.714],[.174,.765],
+basin([[0,.287],[.202,.287],[.202,.319],[.217,.333],[.255,.425],[.254,.479],[.165,.53],[.108,.654],[.134,.714],[.174,.765],
        [.314,.794],[.463,.936],[.467,.98],[.399,.98],[.321,.914],[0,.914]],'porcelain');
 basin([[.437,.90],[.49,.929],[.49,.96],[.467,.972]],'brass','foil');
-basin([[.147,.96],[.179,1.044],[.087,1.118],[.085,1.24],[.22,1.3],[.264,1.37],[.195,1.38],[0,1.337]],'champagne');
+basin([[0,.893],[.154,.893],[.154,.934],[.147,.96],[.179,1.044],[.087,1.118],[.085,1.24],[.22,1.3],[.264,1.37],[.195,1.38],[0,1.337]],'champagne');
 basin([[.245,1.33],[.275,1.35],[.262,1.391],[.21,1.394]],'brass','foil');
 for(const [y,r] of [[.37,.759],[.966,.429],[1.375,.228]])
   put(disc,V(fx,y,fz),V(r,.014,r),'pool','pond',I,scene,'',false);
@@ -557,6 +598,7 @@ function grow(species,seed,origin,axiom,rules,passes,draw){
         d.copy(to).normalize().lerp(upLight,c).normalize();
         const q=p.clone().addScaledVector(d,to.length());
         beam(p,q,b,e,'matte',scene,rod,species+'.stem');
+        if(b>.06)put(round,q,V(b,b,b),e,'matte',I,scene,species+'.node');
         stat.segments++;p=q;break;
       }
       case 'F': {
@@ -622,14 +664,26 @@ function wisteria(side,z,seed){
   const turns=10,steps=12;
   const r0=rng(seed+511),phase=r0.range(0,TAU);
   const colors=r0.pick([cultivars[0],cultivars[0],cultivars[1],cultivars[2]]);
-  const root=V(side*archR,.06,z);
+  // The lowest turn goes around the square plinth. Each short chord
+  // clears even the post's diagonal plus the radius of the trunk.
+  function coil(u){
+    const a=phase+u*TAU*1.75,y=soil-.04+(spring-soil+.04)*u;
+    const r=y<.39?.445:y<.65?.445-(y-.39)*.79:y>2.32?.24+.32*(y-2.32):.24;
+    return V(side*archR+r*sin(a),y,z+r*cos(a));
+  }
+  const root=coil(0);
   const rules={
     W(r,i){
       const u=(i+1)/turns,a=phase+u*TAU*1.75;
-      const goal=V(side*archR+.165*sin(a),.06+(spring-.06)*u,z+.172*cos(a));
-      const out=[['Toward',goal,.082-.021*u,.042,r.pick(['bark','wood'])]];
+      const bark=r.pick(['bark','wood']),out=[];
+      for(let j=1;j<=4;j++){
+        const v=(i+j/4)/turns;
+        out.push(['Toward',coil(v),.082-.021*v,0,bark]);
+      }
       if(i>=2&&r()<.69){
         const dir=unit(side*r.range(-.4,1),r.range(.24,1.1),r.pick(sideSigns));
+        const normal=unit(sin(a),0,cos(a));
+        dir.addScaledVector(normal,max(0,.52-dir.dot(normal))).normalize();
         out.push(...fork(['Aim',dir],['S',r.pick([2,3]),.245,false,.5]));
       }
       out.push(i<turns-1?['W',i+1]:['A',0]);return out;
@@ -703,7 +757,7 @@ function roseBush(x,z,seed,size){
       return out;
     }
   };
-  grow('rose',seed,V(x,-.065,z),['B'],rules,5,(op,p,d,r,l)=>{
+  grow('rose',seed,V(x,soil-.032,z),['B'],rules,5,(op,p,d,r,l)=>{
     if(op==='L'){
       const a=r.range(0,TAU);
       for(const b of [a,a+2.96])frond(p,angleDir(b,r.range(-.68,.26)),r,l,'rose.leaf',roseGreens,false);
@@ -744,7 +798,8 @@ function ivyPatch(x,z,seed){
       return out;
     }
   };
-  grow('ivy',seed,V(x,.023,z),['I'],rules,7,(op,p,d,r,l)=>{
+  beam(V(x,soil-.022,z),V(x,.014,z),.012,'ivy','matte',scene,rod,'ivy.stem');
+  grow('ivy',seed,V(x,.014,z),['I'],rules,7,(op,p,d,r,l)=>{
     if(op!=='H')return;
     const a=d.clone();a.y=r.range(.12,.67);
     const q=basis(a,Y);
@@ -772,7 +827,7 @@ function meadow(x,z,seed){
       return tokens;
     }
   };
-  grow('meadow',seed,V(x,-.072,z),['G'],rules,1,(op,p,d,r,l)=>{
+  grow('meadow',seed,V(x,soil-.014,z),['G'],rules,1,(op,p,d,r,l)=>{
     if(op==='Blade')leaf(p,d,l,l,r.pick(['moss','lime','olive','sage','laurel']),'meadow.leaf',Y,grassGeo,false);
     if(op==='Daisy'){
       for(let j=0;j<7;j++){
@@ -786,6 +841,17 @@ function meadow(x,z,seed){
 for(let i=0;i<720;i++){
   const z=paving.range(-16,9),x=paving.pick(sideSigns)*(i<420?paving.range(1.8,2.023):paving.range(2.9,7.4));
   if((z-fz)**2+(x-fx)**2>1.80)meadow(x,z,6700+i);
+}
+// The late-flowering border continues past the last arch to the south landing.
+const border=rng(31081);
+for(const s of sideSigns){
+  for(let i=0;i<9;i++){
+    const z=8.12+.88*i;
+    roseBush(s*border.range(2.07,2.36),z,9420+i+s*20,border.range(.84,1.1));
+    if(i===2||i===7)roseBush(s*3.27,z,9660+i+s*20,1.2);
+  }
+  for(let i=0;i<14;i++)ivyPatch(s*border.range(1.89,2.33),10.6+i*.37,9720+i+s*20);
+  for(let j=0;j<95;j++)meadow(s*border.range(1.79,2.24),border.range(9.03,15.63),9921+j+s*120);
 }
 // Broad masses of distant foliage are terminals of a smaller branching grammar.
 function tree(x,z,h,seed,cypress){
@@ -827,7 +893,7 @@ for(const s of sideSigns){
   for(let i=0;i<7;i++)
     tree(s*(2.4+i*2.37),paving.range(-32,-25.69),paving.range(3.8,7),8200+(s+1)*20+i,i%3!==1);
   // Low balustrade beyond the planting.
-  block(s*4.61,.045,-3,.39,.25,45,'sand');
+  block(s*4.61,.033,-3,.39,.28,45,'sand');
   block(s*4.61,.683,-3,.36,.11,45,'champagne');
   for(let i=0;i<91;i++){
     const z=19-i*.50;
@@ -840,18 +906,57 @@ for(let i=0;i<32;i++){
   ball(V(d*cos(a),-1,d*sin(a)),paving.range(6,13),paving.range(3,9),8,i%2?'mountain':'hill','matte',scene,I,round,false);
 }
 function pavilion(z){
-  turned(0,0,z,[[0,0],[2.46,0],[2.46,.13],[2.18,.13],[2.18,.29],[1.93,.29],[1.93,.44],[0,.44]],'travertine');
+  // A paved landing surrounds each stair, level with the main walk.
+  block(0,-.057,z,8.95,.112,6.62,'travertine','matte',I,scene,false);
+  for(const side of sideSigns){
+    for(let j=0;j<5;j++){
+      block(side*(1.94+j*.56),-.001,z,.545,.002,6.56,j%2?'biscuit':'champagne','matte',I,scene,false);
+    }
+  }
+  turned(0,0,z,[[0,-.096],[2.46,-.096],[2.46,.13],[2.18,.13],[2.18,.29],[1.93,.29],[1.93,.44],[0,.44]],'travertine');
   turned(0,0,z,[[0,3.06],[1.85,3.06],[1.9,3.23],[2.03,3.28],[1.96,3.38],[0,3.38]],'champagne');
   turned(0,0,z,[[1.96,3.36],[1.6,3.58],[1.46,3.88],[1.15,4.26],[.75,4.52],[.26,4.73],[.097,5.13],[0,5.37]],'patina','matte',16);
   for(let i=0;i<8;i++){
     const a=TAU*(i+.5)/8,x=sin(a),w=cos(a);
+    columns.push({x:x*1.6,z:z+w*1.6});
     beam(V(x*1.6,.41,z+w*1.6),V(x*1.6,3.14,z+w*1.6),.125,'porcelain');
-    for(const y of [.55,3.012])put(disc,V(x*1.6,y,z+w*1.6),V(.216,.165,.216),'champagne');
+    for(const y of [.55,3.012])put(disc,V(x*1.6,y,z+w*1.6),V(.197,.222,.197),'champagne');
     pathTube([V(x*1.98,3.38,z+w*1.98),V(x*1.46,3.95,z+w*1.46),V(x*.78,4.53,z+w*.78),V(x*.18,4.87,z+w*.18)],.036,'gold','foil');
   }
   put(diamond,V(0,5.33,z),V(.156,.455,.156),'gold','foil');
 }
 pavilion(-25.2);pavilion(18.7);
+// Finish the two landings with an inlaid compass rose and a return rail.
+for(const z of [-25.2,18.7]){
+  const end=z+Math.sign(z)*3.11;
+  for(const [y,w,h,k] of [[.02,.38,.26,'sand'],[.69,.32,.13,'champagne']])
+    block(0,y,end,9.52,h,w,k);
+  for(let i=-10;i<=10;i++){
+    block(i*.455,.394,end,.124,.56,.124,'travertine');
+    put(diamond,V(i*.455,.396,end),V(.13,.246,.13),'champagne');
+  }
+  for(const s of sideSigns){
+    const from=z>0?19.5:-25.5,span=abs(from-end);
+    block(s*4.61,.032,(from+end)/2,.39,.28,span,'sand');
+    block(s*4.61,.683,(from+end)/2,.36,.11,span,'champagne');
+    for(let j=0;j<6;j++){
+      const t=from+(end-from)*j/6;
+      block(s*4.61,.406,t,.124,.55,.124,'travertine');
+      put(diamond,V(s*4.61,.396,t),V(.13,.246,.13),'champagne');
+    }
+  }
+  for(let j=0;j<16;j++){
+    const a=TAU*j/16;
+    put(diamond,V(.52*cos(a),.441,z+.52*sin(a)),V(.46,.005,.087),j%2?'brass':'patina','foil',euler(0,-a,0));
+    put(diamond,V(1.125*cos(a),.441,z+1.125*sin(a)),V(.066,.004,.066),'brass','foil');
+  }
+  for(const r of [1.23,1.28,1.86])
+    trimBorder(r,z);
+}
+function trimBorder(r,z){
+  const path=Array.from({length:65},(_,j)=>V(r*cos(TAU*j/64),.44,z+r*sin(TAU*j/64)));
+  ribbon(path,.008,'brass','foil',scene);
+}
 // Loose petals catch in the paving joints and collect against the curbs.
 for(let i=0;i<1120;i++){
   const x=paving.pick(sideSigns)*(i%4?paving.range(1.05,1.691):paving.range(0,1.55));
@@ -884,11 +989,8 @@ function surface(parent,rows,k,fn,n=48,from=-PI,to=PI,mat='cloth'){
 }
 function ellipse([y,rx,rz,offset=0],a){return V(rx*sin(a),y,offset+rz*cos(a))}
 function trim(parent,fn,k,r,n=36,from=-PI,to=PI,mat='foil'){
-  let p=fn(from);
-  for(let j=1;j<=n;j++){
-    const q=fn(from+(to-from)*j/n);
-    beam(p,q,r,k,mat,parent);p=q;
-  }
+  const path=Array.from({length:n+1},(_,i)=>fn(from+(to-from)*i/n));
+  ribbon(path,r,k,mat,parent);
 }
 function dressPoint([y,r],a,extra=0){
   const depth=(1-y)*(.033*cos(14*a+.28*y)+.012*cos(28*a));
@@ -940,7 +1042,16 @@ for(const s of sideSigns){
   pathTube([V(0,.956,-.17),V(s*.14,.804,-.28),V(s*.25,.653,-.436),V(s*.20,.424,-.548)],.038,'aqua','cloth',skirt,14);
 }
 gem(skirt,V(0,.92,-.226),.073,.076,.041,'gold');
-for(const s of sideSigns)ball(V(s*.124,.069,.114),.093,.058,.159,'brass','foil',skirt);
+// Independent feet are siblings of the swaying gown, with a real sole at y=0.
+const feet=sideSigns.map(side=>{
+  const foot=group(princess);
+  put(disc,V(0,.011,0),V(.086,.022,.152),'bronze','foil',I,foot);
+  ball(V(0,.053,0),.088,.049,.155,'brass','foil',foot,I,oval);
+  ball(V(0,.084,.084),.057,.02,.044,'gold','foil',foot);
+  beam(V(0,.06,-.038),V(0,.42,-.057),.056,'porcelain','cloth',foot);
+  return {side,foot,plant:V(),from:V(),angle:0,lift:0};
+});
+
 surface(figure,[[.893,.156,.143],[.949,.143,.123],[1.032,.157,.130],[1.135,.206,.154],[1.192,.208,.137],[1.219,.17,.118]],'silk',ellipse);
 surface(figure,[[1.18,.189,.122],[1.215,.194,.112],[1.261,.107,.080],[1.295,.067,.067],[1.391,.074,.072]],'skin',ellipse,32);
 surface(figure,[[.896,.158,.149],[.918,.161,.144],[.964,.154,.131]],'brass',ellipse,40,-PI,PI,'foil');
@@ -1003,10 +1114,16 @@ function hairShell(t,a){
 surface(head,[0,.11,.22,.34,.5,.65,.8,.93,1],'chestnut',hairShell,42);
 ball(V(0,.191,-.138),.164,.151,.134,'copper','cloth',head,I,oval);
 for(let i=-3;i<=3;i++){
+  const a=i*.32;
+  bead(head,V(.154*sin(a),.155-.052*cos(a),-.142-.12*cos(a)),i===0?.021:.013,i===0?'gold':'pearl','foil');
+}
+gem(head,V(0,.048,-.275),.029,.048,.014,'gold');
+gem(head,V(0,.048,-.289),.017,.033,.011,'gem','cloth');
+for(let i=-3;i<=3;i++){
   const x=i*.055;
   const lock=[V(x,.052,-.156),V(x*1.22,-.165,-.185),V(x*1.41,-.355,-.136),
     V(x*1.34+.047,-.502,-.225),V(x*1.67,-.667+.012*i*i,-.218)];
-  pathTube(lock,t=>.088*pow(1-t*.94,.46),i%2?'chestnut':'copper','cloth',head,19);
+  pathTube(lock,t=>.087*pow(1-t*.994,.49),i%2?'chestnut':'copper','cloth',head,19);
 }
 for(const s of sideSigns){
   for(let i=0;i<3;i++){
@@ -1042,7 +1159,7 @@ function wingGeometry(tones){
   }
   function spot(x,z,r,k){
     for(const s of sideSigns){
-      const y=s*.012;
+      const y=s*.005;
       for(let i=0;i<6;i++){
         const point=a=>[x+r*cos(a),y,z+r*sin(a)];
         face([x,y,z],point(i*PI/3),point((i+1)*PI/3),k);
@@ -1056,6 +1173,12 @@ function wingGeometry(tones){
       const a=inset(points[j-1],1),b=inset(points[j],1);
       const c=inset(points[j-1],.76),d=inset(points[j],.76);
       face(center,c,d,tones[j%3]);
+      const vein=[mixWing(c[0],d[0]),0,mixWing(c[2],d[2])];
+      function mixWing(x,y){return x+(y-x)*.086}
+      for(const sign of sideSigns){
+        const lifted=p=>[p[0],sign*.0025,p[2]];
+        face(lifted(center),lifted(c),lifted(vein),'bronze');
+      }
       face(a,b,d,'lash');face(a,d,c,'lash');
       if(j>1&&j<points.length-1)spot((a[0]+b[0])*.437,(a[2]+b[2])*.437+.126*z0,.033,'pearl');
     }
@@ -1066,6 +1189,7 @@ function wingGeometry(tones){
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
   g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  g.computeVertexNormals();
   return g;
 }
 const wings=[
@@ -1075,12 +1199,18 @@ const wings=[
   ['peach','rose','blush','wine']
 ].map(wingGeometry);
 const wingFinish=new THREE.MeshLambertMaterial({
-  color:C.pearl,vertexColors:true,side:THREE.DoubleSide,emissive:C.sherbet,emissiveIntensity:.17
+  color:C.pearl,vertexColors:true,side:THREE.DoubleSide,emissive:C.ink,emissiveIntensity:.26
 });
+// Diffuse light transmitted by the membrane keeps the patterned reverse
+// legible in shadow without turning its dark margin into a luminous stripe.
+wingFinish.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight = outgoingLight*.78 + .48*diffuseColor.rgb;\n#include <opaque_fragment>');
+};
 const flight=rng(9301);
 const butterflies=Array.from({length:13},(_,i)=>{
   const body=group(),halves=[];
-  const scale=i?flight.range(.075,.127)*(i<7?1.26:1):.131;
+  const scale=i?flight.range(.075,.127)*(i<7?1.32:1):.145;
   body.scale.setScalar(scale);
   for(const s of sideSigns){
     const half=new THREE.Mesh(wings[i%4],wingFinish);
@@ -1090,7 +1220,7 @@ const butterflies=Array.from({length:13},(_,i)=>{
   }
   ball(V(),.076,.072,.39,'lash','matte',body);
   ball(V(0,.02,.32),.101,.092,.097,'hairRoot','matte',body);
-  return {body,halves,phase:flight.range(0,TAU),rate:flight.range(.45,.91),
+  return {body,halves,scale,depart:V(),flightTime:0,phase:flight.range(0,TAU),rate:flight.range(.45,.91),
     x:i%2?-1.46:1.38,y:flight.range(1.03,1.79),z:[0,-1.87,-2.61,1.53,.66,-5.8,-8.16,-7.4,3.8,5.5,-11,-13,-15][i]};
 });
 
@@ -1207,6 +1337,12 @@ function refreshGoal(){
   if(state==='won')goal.set(fx,0,fz);
   else goal.copy(lights[route()[step]]);
   remaining=limit[roundIndex];
+  for(const [i,f] of butterflies.entries()){
+    if(i===0)continue;
+    f.depart.copy(f.body.position);
+    f.flightTime=state==='ready'||reduced?0:.62+.049*i+.063*f.depart.distanceTo(goal);
+    f.flightStart=elapsed;
+  }
   const count=route().length;
   const arc=TAU*23.6/count;
   $('leaves').innerHTML=route().map((_,i)=>{
@@ -1259,13 +1395,27 @@ function bell(hz,level,duration,delay=0){
   }
 }
 
+// Short, quiet impulses distinguish steps and camera adjustments from
+// the longer checkpoint bells. Limit repeat rates for wheels and drags.
+let lastTick=-1,lastStep=-1;
+function tickSound(hz,level=.021){
+  unlockSound();
+  if(audioCtx && audioCtx.currentTime-lastTick>.11){
+    bell(hz,level,.21);lastTick=audioCtx.currentTime;
+  }
+}
+function walkSound(){
+  if(!soundOn||!audioCtx||audioCtx.currentTime-lastStep<.135)return;
+  lastStep=audioCtx.currentTime;
+  bell(support?146:126,.022,.099);
+}
 function clearInput(){
   keys.clear();pointers.clear();joy.set(0,0);drive.set(0,0);
   stick.hidden=true;walkingTo=null;pace=0;
 }
 function reset(){
   const old=routes.map(path=>path.join()).join('/');
-  originArch=-1;
+  originArch=-1;markedAt=-10;
   seed=(Math.random()*4294967296)>>>0;
   do{
     seed=(seed+1)>>>0;
@@ -1282,7 +1432,7 @@ function reset(){
   player.copy(start);princess.rotation.y=heading=-.31;
   roundIndex=step=checkpoint=clock=lapStart=mistakes=fades=returning=0;
   eventAge=10;eventType='';state='ready';splits=[];cinematic=newRecord=false;
-  readyBlend=finale=walkPhase=0;
+  readyBlend=finale=walkPhase=0;resetFeet();
   for(const row of gardens)row.root.visible=false;
   fountainFlowers.root.visible=false;
   saved.copy(start);lastGate.copy(saved);
@@ -1346,20 +1496,25 @@ function rewind(i){
   recall.copy(player);returning=reduced?.34:1.12;
   clearInput();refreshGoal();
 }
+function tickLimit(dt){
+  remaining-=dt;
+  if(remaining<=0){
+    const span=limit[roundIndex],expired=1+Math.floor(-remaining/span);
+    remaining+=expired*span;
+    fades+=expired;clock+=expired*penalty;
+    eventAt('fade',goal);bell(288,.046,1.16);
+  }
+}
 function advanceRun(dt){
   clock+=dt;
   if(returning>0){
     returning=max(0,returning-dt);
     const u=reduced?(returning>0?0:1):smooth(0,1,1-returning/1.12);
     player.copy(recall).lerp(saved,u);
-    player.y+=sin(u*PI)*.43;
+    player.y=elevation(player.x,player.z);
     return;
   }
-  remaining-=dt;
-  if(remaining<=0){
-    fades++;clock+=penalty;remaining=limit[roundIndex];
-    eventAt('fade',goal);bell(288,.046,1.16);
-  }
+  tickLimit(dt);
   for(const [i,p] of lights.entries()){
     if(isSpent(i))continue;
     const wanted=i===route()[step];
@@ -1372,12 +1527,51 @@ function advanceRun(dt){
 
 // An enamel cup at each arch cradles a nectar drop. Only the active cup
 // opens. Rings on the stones show the actual extent of each trigger.
+// Saturated edges stay readable against pale limestone, even at noon.
 const unlit=new THREE.MeshBasicMaterial({color:C.blush});
+const enamel=(k,opacity=1)=>new THREE.MeshBasicMaterial({color:color(k),toneMapped:false,
+  side:THREE.DoubleSide,transparent:opacity<1,opacity,depthWrite:opacity===1});
+const roseEdge=enamel('wine'),roseLine=enamel('blush'),roseFill=enamel('rose',.22);
+const goldEdge=enamel('bronze'),goldFill=enamel('pollen',.25);
+// An amber core, internal reflection and small window of sunlight.
+// Keep the rim darker than the paving, even when the halo passes behind it.
+const nectar=new THREE.ShaderMaterial({
+  uniforms:{shadow:{value:C.bronze},amber:{value:C.tangerine},lit:{value:C.lemon},sun:{value:C.sun}},
+  vertexShader:`
+    varying vec3 norm,eye;
+    void main(){
+      vec4 p=modelViewMatrix*vec4(position,1.);
+      norm=normalMatrix*normal;eye=-p.xyz;
+      gl_Position=projectionMatrix*p;
+    }`,
+  fragmentShader:`
+    uniform vec3 shadow,amber,lit,sun;
+    varying vec3 norm,eye;
+    void main(){
+      vec3 n=normalize(norm),v=normalize(eye);
+      float edge=max(0.,dot(n,v));
+      float glow=pow(max(0.,dot(n,normalize(vec3(.25,-.56,1.)))),4.);
+      float point=pow(max(0.,dot(n,normalize(vec3(-.49,.40,1.)))),58.);
+      vec3 c=mix(shadow,mix(amber,lit,glow),smoothstep(.04,.60,edge));
+      gl_FragColor=vec4(mix(c,sun,smoothstep(.16,.72,point)),1.);
+      #include <colorspace_fragment>
+    }`
+});
+function annulus(inner,outer,n){
+  const v=[],f=[];
+  for(let i=0;i<n;i++){
+    const a=TAU*i/n,b=i*2,c=(b+2)%(n*2);
+    for(const r of [inner,outer])v.push(r*cos(a),r*sin(a),0);
+    f.push(b,b+1,c+1,b,c+1,c);
+  }
+  return triangles(v,f);
+}
+
 const rimMetal=new THREE.MeshStandardMaterial({color:C.gold,metalness:.46,roughness:.24,emissive:C.brass,emissiveIntensity:.22});
-const honeyGlass=new THREE.MeshBasicMaterial({color:C.sun.clone().multiplyScalar(2)});
+const honeyGlass=new THREE.MeshBasicMaterial({color:C.gold,toneMapped:false});
 const savedGlass=new THREE.MeshBasicMaterial({color:C.aqua});
-const padGeo=new THREE.TorusGeometry(1,.024,5,56);
-const petalRing=new THREE.TorusGeometry(.29,.009,6,48);
+const padGeo=new THREE.TorusGeometry(1,.027,7,80);
+const petalRing=new THREE.TorusGeometry(.29,.012,8,56);
 const seedGeo=new THREE.LatheGeometry([[0,-.175],[.054,-.164],[.097,-.126],[.115,-.071],[.107,-.016],[.072,.061],[.03,.144],[0,.234]].map(([x,y])=>new THREE.Vector2(x,y)),16);
 function ornament(parent,g,material){
   const o=new THREE.Mesh(g,material);parent.add(o);return o;
@@ -1390,7 +1584,11 @@ const lamps=lights.map(()=>{
   const catchLight=ornament(cup,diamond,honeyGlass);
   catchLight.position.set(0,.31,0);catchLight.scale.set(.035,.08,.035);
   const pad=ornament(root,padGeo,unlit);
-  pad.rotation.x=-PI/2;pad.position.y=.021;
+  pad.rotation.x=-PI/2;pad.position.y=.035;
+  const backing=ornament(root,annulus(.941,1.055,80),roseEdge);
+  backing.rotation.x=-PI/2;backing.position.y=.029;
+  const stain=ornament(root,annulus(0,.965,80),roseFill);
+  stain.rotation.x=-PI/2;stain.position.y=.026;
   const glint=halo(V(0,0,0),.8,'rim',.67,root);
   // The gold sepals, seen from the two ends of the walk.
   for(let j=0;j<6;j++){
@@ -1398,23 +1596,29 @@ const lamps=lights.map(()=>{
     const p=V(.024*cos(a),-.189,.024*sin(a));
     put(peaGeo,p,V(.087,.193,.082),j%2?'brass':'gold','foil',basis(angleDir(a,.58),Y),cup);
   }
-  return {root,cup,gem,loop,pad,glint,catchLight};
+  return {root,cup,gem,loop,pad,backing,stain,glint,catchLight};
 });
 flush();
 
-const poolLight=halo(V(),1,'pollen',1.2);
-const flowerGlow=halo(V(),1.35,'rim',.65);
+const poolLight=halo(V(),1,'pollen',.1);
+const flowerGlow=halo(V(),1.35,'rim',.1);
 const softSpot=new THREE.Mesh(radialGeo,shadeMat.clone());
-softSpot.material.blending=THREE.AdditiveBlending;
 softSpot.material.uniforms.shade.value=C.pollen;
 softSpot.rotation.x=-PI/2;scene.add(softSpot);
+const seal=group();
+for(let i=0;i<12;i++){
+  const a=TAU*i/12,x=sin(a),z=cos(a);
+  put(diamond,V(.616*x,.04,.616*z),V(.022,.008,i%3?.044:.061),'bronze','foil',euler(0,a,0),seal);
+  put(diamond,V(.616*x,.047,.616*z),V(.014,.006,i%3?.032:.049),'edge','glass',euler(0,a,0),seal);
+}
+flush();
 const rays=group();
 // Slowly counter-rotating filigree and grains of light frame the open drop.
 for(let i=0;i<8;i++){
   const a=TAU*i/8;
-  const loop=ornament(rays,new THREE.TorusGeometry(1,.018,4,26),rimMetal);
+  const loop=ornament(rays,new THREE.TorusGeometry(1,.036,6,32),rimMetal);
   loop.position.set(.29*sin(a),.29*cos(a),0);
-  loop.scale.set(.084,.174,1);loop.rotation.z=-a;
+  loop.scale.set(.084,.174,.17);loop.rotation.z=-a;
   const pin=ornament(rays,diamond,honeyGlass);
   pin.position.set(.474*sin(a),.474*cos(a),0);
   pin.scale.set(.016,i%2?.031:.053,.016);pin.rotation.z=-a;
@@ -1433,6 +1637,10 @@ function stamp(mesh,id,x,y,z,s,t=s,h=s,a=0,b=0,c=0){
   mesh.setMatrixAt(id,pivot.matrix);
 }
 function animateLights(t){
+  const age=t-markedAt;
+  pointerMark.visible=age>=0&&age<.52;
+  pointerMark.scale.setScalar(.075+.43*age);
+  pointerMark.material.opacity=.99*(1-smooth(.15,.52,age));
   const won=state==='won', active=won?-1:route()[step];
   const ratio=remaining/limit[roundIndex];
   const flicker=ratio<.27?.11*sin(16*t):0;
@@ -1446,37 +1654,50 @@ function animateLights(t){
     o.root.position.copy(p);
     o.cup.position.y=h;
     const size=spent?.36:on?.63+.46*power:.52;
-    o.cup.scale.setScalar(size);
-    o.cup.rotation.set(.08*sin(t+i),on?view.yaw:t*.42+i,.06*wave,'YXZ');
-    o.gem.material=spent?savedGlass:on?honeyGlass:unlit;
+    const distance=Math.hypot(p.x-camera.position.x,h-camera.position.y,p.z-camera.position.z);
+    const nearLens=smooth(.35,1.12,distance);
+    const lensXZ=Math.hypot(camera.position.x-p.x,camera.position.z-p.z);
+    const inFront=1-smooth(.6,1.26,Math.hypot(p.x-player.x,p.z-player.z));
+    const foreground=1-smooth(1.08,2.38,lensXZ);
+    const quiet=won?1-smooth(0,.77,finale)*(1-smooth(5.8,7.6,finale)):1;
+    const clear=nearLens*(on?1:quiet*(1-.84*foreground)*(1-.56*inFront)*smooth(.29,.74,lensXZ));
+    o.cup.visible=o.glint.visible=clear>.002;
+    o.cup.scale.setScalar(size*clear);
+    const pitch=Math.atan2(camera.position.y-h,Math.hypot(camera.position.x-p.x,camera.position.z-p.z));
+    o.cup.rotation.set(.08*sin(t+i)-(on?.8:0)*pitch,on?view.yaw:t*.42+i,.06*wave,'YXZ');
+    o.gem.material=spent?savedGlass:on?nectar:unlit;
     o.loop.visible=!spent;
     o.catchLight.visible=on;
     o.glint.position.y=h;
     o.glint.scale.setScalar(spent?.35:on?.99:.48);
     o.glint.material.uniforms.hue.value=spent?C.mint:on?C.gold:C.rose;
-    o.glint.material.uniforms.power.value=spent?.29:on?power*1.67:.76;
-    o.pad.visible=!spent;
-    o.pad.material=on?honeyGlass:unlit;
+    o.glint.material.uniforms.power.value=clear*(spent?.14:on?power*.17:.31);
+    // Ornament culling must never change the visible footprint of a live trigger.
+    o.pad.visible=o.backing.visible=o.stain.visible=!spent;
+    o.pad.material=on?honeyGlass:roseLine;
+    o.backing.material=on?goldEdge:roseEdge;
+    o.stain.material=on?goldFill:roseFill;
     o.pad.scale.setScalar(on?gateSize:wrongSize);
-    // A gate behind the princess should never fill the camera lens.
-    const cx=p.x-camera.position.x,cz=p.z-camera.position.z;
-    o.root.visible=on || cx*cx+cz*cz>1.36;
+    o.backing.scale.copy(o.pad.scale);o.stain.scale.copy(o.pad.scale);
   }
-  poolLight.visible=flowerGlow.visible=softSpot.visible=rays.visible=flecks.visible=!won;
+  const room=won?0:smooth(.44,1.22,Math.hypot(goal.x-camera.position.x,height-camera.position.y,goal.z-camera.position.z));
+  poolLight.visible=flowerGlow.visible=rays.visible=flecks.visible=room>0;
+  softSpot.visible=seal.visible=!won;
   guide.visible=!won&&!returning&&depth>.78;
   if(!won){
     rays.position.copy(goal);rays.position.y=height;
-    rays.rotation.set(.12,view.yaw,t*.21,'YXZ');
-    rays.scale.setScalar((1+.05*wave)*(.64+.36*power));
+    rays.rotation.set(-.8*Math.atan2(camera.position.y-height,Math.hypot(camera.position.x-goal.x,camera.position.z-goal.z)),view.yaw,t*.21,'YXZ');
+    rays.scale.setScalar(room*(1+.05*wave)*(.72+.28*power));
     poolLight.position.copy(rays.position);
-    poolLight.material.uniforms.power.value=power*(.81+.13*wave);
+    poolLight.material.uniforms.power.value=room*power*(.118+.024*wave);
     flowerGlow.position.copy(goal);flowerGlow.position.y=1.46;
-    flowerGlow.material.uniforms.power.value=power*(.51+.09*wave);
+    flowerGlow.material.uniforms.power.value=room*power*(.085+.017*wave);
     softSpot.position.copy(goal);softSpot.position.y=.024;
-    softSpot.scale.setScalar(.74+.11*power);
+    softSpot.scale.setScalar(.65+.08*power);
+    seal.position.copy(goal);seal.rotation.y=.11*t;
     for(let j=0;j<flecks.count;j++){
       const f=(t*.38+j*.618)%1,a=j*2.4+t*1.9;
-      const r=.24+.33*sin(f*PI),s=.019*sin(f*PI)*(.6+.4*power);
+      const r=.24+.33*sin(f*PI),s=.019*room*sin(f*PI)*(.6+.4*power);
       stamp(flecks,j,goal.x+r*cos(a),.1+f*1.82,goal.z+r*sin(a),s,2.13*s,s,0,a);
     }
     flecks.instanceMatrix.needsUpdate=true;
@@ -1534,12 +1755,13 @@ function planting(id,water=false){
     for(const [n,radius,h,size] of [[35,.818,.414,.136],[22,.454,1.015,.118],[13,.243,1.424,.106],[9,.129,1.594,.139]]){
       for(let i=0;i<n;i++){
         const a=TAU*i/n;
-        add(V(fx+radius*cos(a),h+r.range(0,.051),fz+radius*sin(a)),angleDir(a,r.range(.6,1.93)),size*r.range(.88,1.22),r.pick(palettes));
+        const base=[.37,.95,1.35,1.36][[35,22,13,9].indexOf(n)];
+        add(V(fx+radius*cos(a),base,fz+radius*sin(a)),angleDir(a,r.range(.6,1.93)),size*r.range(.88,1.22),r.pick(palettes),h-base+r.range(0,.051));
       }
     }
     for(let i=0;i<26;i++){
       const a=TAU*i/26;
-      add(V(fx+1.07*cos(a),.06,fz+1.07*sin(a)),angleDir(a,1.52),.167,r.pick(palettes),.13);
+      add(V(fx+1.07*cos(a),.003,fz+1.07*sin(a)),angleDir(a,1.52),.167,r.pick(palettes),.13);
     }
   }else{
     for(const z of arches)for(const side of sideSigns){
@@ -1547,7 +1769,7 @@ function planting(id,water=false){
         const u=z+bay*((id+(j+r.range(.09,.91))/3)/6-.5);
         const x=side*r.range(1.515,1.83);
         if(Math.hypot(x-fx,u-fz)<1.36)continue;
-        add(V(x,.025,u),unit(-side*r.range(.18,.71),1,r.range(-.76,.76)),r.range(.084,.148),palettes[id],r.range(.21,.52));
+        add(V(x,soil-.009,u),unit(-side*r.range(.18,.71),1,r.range(-.76,.76)),r.range(.084,.148),palettes[id],r.range(.33,.64));
       }
     }
   }
@@ -1633,7 +1855,7 @@ function startFinale(){
 function endScene(){
   if(!cinematic)return;
   cinematic=false;player.copy(finalPlace);
-  princess.rotation.y=heading=-.51;
+  princess.rotation.y=heading=-.51;resetFeet();
 }
 function victory(dt){
   const before=finale;
@@ -1641,7 +1863,7 @@ function victory(dt){
   if(cinematic){
     const u=smooth(0,1.78,finale);
     player.copy(film.player).lerp(finalPlace,u);
-    player.y+=.14*sin(u*PI);
+    player.y=elevation(player.x,player.z);
     heading=film.heading+u*(angleDiff(-.51-film.heading)+(reduced?0:TAU));
     princess.rotation.y=heading;
   }
@@ -1658,9 +1880,9 @@ function celebration(t){
   fountainFlowers.tick(t);
   const f=state==='won'?finale-1.19:-3;
   const glow=smooth(-.59,.12,f)*(1-smooth(.12,2.05,f));
-  renderer.toneMappingExposure=1.08+glow*(reduced?.16:.79);
+  renderer.toneMappingExposure=1.08+glow*(reduced?.025:.085);
   heartLight.visible=f>-.59;
-  heartLight.material.uniforms.power.value=glow*2.74+.19;
+  heartLight.material.uniforms.power.value=glow*.245+.045;
   for(const [i,o] of glowRings.entries()){
     const u=(f-i*.24)/1.46;
     o.visible=u>0&&u<1;
@@ -1678,8 +1900,10 @@ function celebration(t){
       const h=1.49+v*u-1.61*u*u;
       const size=(.066+(j%13)*.004)*smooth(0,.11,u)*(1-smooth(1.92,4.6,u));
       const d=.14+(.62+.17*(j%12))*(1-Math.exp(-1.15*u));
-      const y=h<.14?.035+.05*abs(sin(j+u*4)):h;
-      stamp(shower,j,fx+d*sin(a+.49*u),y,fz+d*cos(a+.49*u),size*.84,size,size*.76,u*3+a,a,u*4);
+      const y=max(.035+.05*abs(sin(j+u*4)),h);
+      const x=fx+d*sin(a+.49*u),z=fz+d*cos(a+.49*u);
+      const k=size*smooth(.58,1.52,Math.hypot(x-camera.position.x,y-camera.position.y,z-camera.position.z));
+      stamp(shower,j,x,y,z,k*.84,k,k*.76,u*3+a,a,u*4);
     }
     shower.instanceMatrix.needsUpdate=true;
     for(let i=0;i<stars.count;i++){
@@ -1691,26 +1915,100 @@ function celebration(t){
   }
 }
 
-// The garden extends beyond both pavilions. The skirt clears the kerbs,
-// balustrades and basin without putting the princess on a rail.
+// Stone, turf and the three actual stair treads. The walking surface ends at
+// the kerbs and the two landings, inside the garden balustrade.
+const ends=[-25.2,18.7];
 function elevation(x,z){
-  const ax=abs(x),edgeZ=smooth(-23.55,-21.83,z)*(1-smooth(12.49,14.2,z));
-  const bed=smooth(1.2,2.34,ax)*(1-smooth(2.98,3.96,ax))*edgeZ;
-  const fence=(1-smooth(.26,.86,abs(ax-4.61)))*smooth(-26.3,-25.3,z)*(1-smooth(19,20,z));
-  const base= -.077*smooth(1.8,2.14,ax);
-  const d=Math.hypot(x-fx,z-fz);
-  let height=max(base+bed*.987,base+fence*.88,base+(1-smooth(.54,1.46,d))*.56+(1-smooth(.24,.91,d))*1.22);
-  for(const center of [-25.2,18.7]){
-    const gap=Math.hypot(x,z-center);
-    height=max(height,.44*(1-smooth(1.95,2.76,gap))-.077*smooth(2.6,2.9,gap));
+  // Use the lathe's regular 32-gon, including the chord between vertices.
+  const dz=z-(z<0?ends[0]:ends[1]);
+  const sector=TAU/32,angle=(Math.atan2(x,dz)+TAU)%sector-sector*.5;
+  const d=Math.hypot(x,dz)*cos(angle)/cos(sector*.5);
+  return d<=1.93?.44:d<=2.18?.29:d<=2.46?.13:
+    (Math.hypot(x-fx,z-fz)<1.315?.004:0);
+}
+function movePlayer(dx,dz){
+  const p=player;
+  p.z=clamp(p.z+dz,-27.8,21.3);
+  p.x=clamp(p.x+dx,-4,4);
+  // Resolve a corner on the side by which it was entered. Holding a
+  // diagonal against a boundary still slides along its free axis.
+  if(abs(p.x)>1.42 && p.z> -22.78 && p.z<15.95){
+    if(abs(p.x-dx)<=1.420001)p.x=Math.sign(p.x)*1.42;
+    else p.z=p.z<0?-22.78:15.95;
   }
-  if(x*x+z*z>19*19){
-    for(const h of hills){
-      const unit=((x-h.p.x)/(h.w+.57))**2+((z-h.p.z)/(h.d+.57))**2;
-      if(unit<1)height=max(height,h.p.y+(h.h+.18)*sqrt(1-unit));
+  function separate(x,z,r){
+    const vx=p.x-x,vz=p.z-z,d=Math.hypot(vx,vz);
+    if(d<r&&d>0){
+      p.x=x+vx*r/d;p.z=z+vz*r/d;
     }
   }
-  return height;
+  separate(fx,fz,1.54);
+  for(const c of columns)separate(c.x,c.z,.57);
+  // Follow the risers with the shoes. The pelvis eases over their edges.
+  const floor=elevation(p.x,p.z);
+  p.y+=clamp(floor-p.y,-.026,.026);
+}
+
+// One step per 0.53 m. A stance shoe stays in the same world-space print
+// while its partner passes it. The swing endpoint follows changes of course.
+const strideLength=.53;
+let support=0,progress=0,stationary=true,stepDistance=strideLength;
+function homeFoot(f,angle,forward=0){
+  return V(player.x+.117*f.side*cos(angle)+forward*sin(angle),0,
+           player.z-.117*f.side*sin(angle)+forward*cos(angle));
+}
+function resetFeet(){
+  support=0;progress=0;stationary=true;
+  for(const f of feet){
+    f.plant.copy(homeFoot(f,princess.rotation.y));
+    f.from.copy(f.plant);f.angle=princess.rotation.y;f.lift=0;
+  }
+}
+function stride(dx,dz,dist,dt){
+  if(dist<1e-6){
+    if(!stationary){
+      const moving=feet[1-support];
+      moving.lift=max(0,moving.lift-1.12*dt);
+      if(!moving.lift){stationary=true;progress=0}
+    }
+    for(const f of feet){
+      f.plant.lerp(homeFoot(f,princess.rotation.y),1-Math.exp(-19*dt));
+      f.angle+=angleDiff(princess.rotation.y-f.angle)*(1-Math.exp(-20*dt));
+    }
+    return;
+  }
+  if(stationary){
+    const reach=f=>(f.plant.x-player.x)*dx+(f.plant.z-player.z)*dz;
+    support=reach(feet[0])>reach(feet[1])?0:1;
+    feet[1-support].from.copy(feet[1-support].plant);
+    stepDistance=clamp(.267+reach(feet[support])/dist,.19,strideLength);
+    progress=0;stationary=false;
+  }
+  progress+=dist/stepDistance;
+  if(progress>=1){
+    progress=(progress-1)*stepDistance/strideLength;
+    stepDistance=strideLength;
+    feet[support].from.copy(feet[support].plant);
+    support=1-support;
+    feet[support].lift=0;
+    walkSound();
+  }
+  const swing=feet[1-support],u=smooth(0,1,progress);
+  const landing=homeFoot(swing,heading,min(.35,.265+(1-progress)*stepDistance));
+  swing.plant.copy(swing.from).lerp(landing,u);
+  swing.angle+=angleDiff(heading-swing.angle)*(1-Math.exp(-21*dt));
+  swing.lift=.079*sin(PI*progress);
+  walkPhase=PI*(progress+support);
+}
+function positionFeet(){
+  if(returning||cinematic||state==='ready')resetFeet();
+  const a=princess.rotation.y;
+  for(const f of feet){
+    const dx=f.plant.x-player.x,dz=f.plant.z-player.z;
+    const ground=elevation(f.plant.x,f.plant.z);
+    f.foot.position.set(dx*cos(a)-dz*sin(a),ground-player.y+f.lift,dx*sin(a)+dz*cos(a));
+    f.foot.rotation.y=f.angle-a;
+  }
 }
 function direction(){
   const side=+(keys.has('d')||keys.has('arrowright'))-+(keys.has('a')||keys.has('arrowleft'));
@@ -1725,6 +2023,7 @@ function simulate(dt){
   if(state==='won')victory(dt);
   if(cinematic||returning){
     if(returning)advanceRun(dt);
+    resetFeet();
     return;
   }
   direction();
@@ -1733,17 +2032,18 @@ function simulate(dt){
     if(drive.length()<.022){walkingTo=null;drive.set(0,0)}
     else drive.divideScalar(max(drive.length(),dt*speed));
   }
-  const magnitude=drive.length();
-  if(magnitude>.001){
+  const px=player.x,pz=player.z;
+  if(drive.lengthSq()>.000001){
     if(state==='ready')state='playing';
-    heading=Math.atan2(drive.x,drive.y);
-    player.x=clamp(player.x+drive.x*dt*speed,-57,57);
-    player.z=clamp(player.z+drive.y*dt*speed,-57,57);
-    walkPhase+=dt*7.63*magnitude;
-  }
-  player.y=elevation(player.x,player.z);
+    movePlayer(drive.x*speed*dt,drive.y*speed*dt);
+  }else movePlayer(0,0);
+  const dx=player.x-px,dz=player.z-pz,dist=Math.hypot(dx,dz);
+  const magnitude=min(1,dist/(speed*dt));
+  if(dist>1e-6)heading=Math.atan2(dx,dz);
+  if(walkingTo && magnitude<.005)walkingTo=null;
   pace=mix(pace,magnitude,1-Math.exp(-12*dt));
-  princess.rotation.y+=angleDiff(heading-princess.rotation.y)*(1-Math.exp(-12*dt));
+  princess.rotation.y+=clamp(angleDiff(heading-princess.rotation.y)*(1-Math.exp(-14*dt)),-10*dt,10*dt);
+  stride(dx,dz,dist,dt);
   if(state==='playing')advanceRun(dt);
   if(state!=='ready')readyBlend=min(1,readyBlend+dt*.91);
 }
@@ -1752,8 +2052,7 @@ function simulate(dt){
 function promenade(t){
   const step=walkPhase,x=player.x,z=player.z;
   castDress.position.set(x+.429,player.y+.019,z+.284);
-  const low=player.y<.15;
-  footShade.visible=castDress.visible=low;
+  positionFeet();
   figure.position.y=.008+.010*pace*(1-cos(step*2))+.002*sin(2*t);
   figure.rotation.z=.016*sin(step)*pace;
   skirt.rotation.y=.062*sin(step-.36)*pace+.018*sin(t);
@@ -1779,15 +2078,17 @@ function promenade(t){
       const won=state==='won',a=u*1.89+TAU*i/(won?12:6);
       const r=won?.71+.33*sin(t*.97+i):.55+.13*sin(u*2.57);
       const h=won?1.38+.55*sin(u*1.74):1.34+.35*sin(u*2.4)+.13*cos(u*.6);
-      const turn=eventType==='take'||eventType==='save'||eventType==='round';
-      const u0=turn&&!reduced?smooth(0,.74+.074*i,eventAge):1;
-      const sx=mix(lastGate.x,goal.x,u0),sz=mix(lastGate.z,goal.z,u0);
-      f.body.position.set(sx+r*cos(a),h+.4*sin(u0*PI),sz+r*.41*sin(a));
+      const u0=f.flightTime?smooth(0,f.flightTime,t-f.flightStart):1;
+      f.body.position.set(goal.x+r*cos(a),h+.37*sin(u0*PI),goal.z+r*.41*sin(a));
+      if(u0<1)f.body.position.lerp(f.depart,1-u0);
       f.body.rotation.set(.62+.29*sin(2.23*u),a+PI/2,.31*cos(2*u),'YXZ');
     }else{
       f.body.position.set(f.x+.58*sin(u),f.y+.24*sin(2*u)+.086*cos(4.1*u),f.z+.75*cos(u)+.29*sin(.73*u));
       f.body.rotation.set(.47+.38*sin(1.83*u),u+PI/2,.25*cos(1.5*u),'YXZ');
     }
+    const room=smooth(.39,1.12,camera.position.distanceTo(f.body.position));
+    f.body.scale.setScalar(f.scale*room);
+    f.body.visible=room>0;
     const flap=.48+.813*sin(t*(22+7*f.rate)+f.phase);
     f.halves[0].rotation.z=-flap;f.halves[1].rotation.z=flap;
   }
@@ -1813,7 +2114,7 @@ function animate(t){
     const f=(o.phase+t*o.speed)%1,a=TAU*f+o.phase*41;
     buoy.position.set(o.x+.41*cos(1.73*a),o.h*(1-f),o.z+.69*sin(a)+.17*cos(3*a));
     buoy.rotation.set(4*a,2*a,1.3*a);
-    buoy.scale.setScalar(o.size*min(1,f*9,(1-f)*18));
+    buoy.scale.setScalar(o.size*min(1,f*9,(1-f)*18)*smooth(.52,1.38,buoy.position.distanceTo(camera.position)));
     buoy.updateMatrix();confetti.setMatrixAt(i,buoy.matrix);
   }
   confetti.instanceMatrix.needsUpdate=true;
@@ -1853,13 +2154,65 @@ function resize(){
   dustMat.uniforms.height.value=canvas.height;
   requestFrame();
 }
+// Measure clearance along the whole boom, not just at the desired endpoint.
+// The extra space needed to extend it grows with distance, so skimming a
+// corner shortens the boom progressively, even between adjacent columns.
+function safeCamera(){
+  const eye=camera.position,dx=eye.x-focus.x,dz=eye.z-focus.z;
+  const want=Math.hypot(dx,dz);
+  if(want<.0001)return;
+  const ux=dx/want,uz=dz/want;
+  const lo=arches[13]-.70,hi=arches[0]+.70;
+  let reach=want;
+  const step=.064;
+  const slope=max(.032,min(.16,abs(ux)*.50),.16*smooth(1.42,1.65,abs(focus.x)));
+  const landing=focus.z-want<-21.0||focus.z+want>14.5;
+  const obstacles=landing?columns.filter(c=>abs(c.z-focus.z)<want+2.8):[];
+  for(let s=0;s<=reach+step;s+=step){
+    const x=focus.x+s*ux,z=focus.z+s*uz;
+    // Include a probe interval in the safety margin. A ray running
+    // down the walk parallel to a wall need not be pulled into the face.
+    const gap=max(1.74-abs(x),lo-z,z-hi);
+    reach=min(reach,s+max(0,gap-step)/slope);
+    for(const c of obstacles){
+      const dx=c.x-x,dz=c.z-z;
+      if(abs(dx)>2.8||abs(dz)>2.8)continue;
+      reach=min(reach,s+max(0,Math.hypot(dx,dz)-.377)*5);
+    }
+  }
+  reach=max(.05,reach);
+  eye.x=focus.x+ux*reach;eye.z=focus.z+uz*reach;
+  const north=Math.hypot(eye.x,eye.z-ends[0]),south=Math.hypot(eye.x,eye.z-ends[1]);
+  const veranda=min(north,south);
+  const roof=1-smooth(2.25,3.9,veranda);
+  const cover=smooth(lo-1.8,lo,eye.z)*(1-smooth(hi,hi+1.8,eye.z));
+  const ceiling=min(2.87+3*(1-roof)**2+12*(1-roof)**6,
+    3.65-.224*min(1.8,abs(eye.x))**2+3*(1-cover)**2+13*(1-cover)**6);
+  // Rise above the crown on a short side view and keep the basin intact.
+  const pressed=smooth(.02,1.06,want-reach);
+  const over=1-smooth(.66,1.46,reach);
+  const lift=max(over,pressed*(1-smooth(.82,2.6,reach)));
+  eye.y=mix(eye.y,max(eye.y,player.y+2.73),lift);
+  const d=Math.hypot(eye.x-fx,eye.z-fz);
+  const nearest=clamp((fx-focus.x)*ux+(fz-focus.z)*uz,0,reach);
+  const gap=Math.hypot(focus.x+ux*nearest-fx,focus.z+uz*nearest-fz);
+  const fountain=max(.62*(1-smooth(1.07,1.35,d)),1.28*(1-smooth(.66,.98,d)),
+     2.04*(1-smooth(.39,.81,d)),2.38*(1-smooth(.26,.91,gap)));
+  const floor=max(.31,fountain,.62*(1-smooth(2.48,2.95,veranda)),
+       1.02*max(smooth(4.04,4.36,abs(eye.x)),smooth(21.21,21.51,eye.z),1-smooth(-28.04,-27.73,eye.z)));
+  eye.y=clamp(eye.y,floor,ceiling);
+  const loss=1-smooth(1.18,4.25,eye.distanceTo(focus));
+  camera.fov+=loss*min(1,max(pressed,roof,cover*smooth(2.65,3.6,eye.y)))*19;
+}
+
 const eyeSubject=V();
 function frameCamera(){
   const narrow=1-smooth(.52,1.38,camera.aspect);
-  const r=(5.19+.69*narrow)*view.zoom;
+  const r=max(5.19+.69*narrow,2.77/max(.34,camera.aspect))*view.zoom;
   const close=1-smooth(1.46,5.0,r),side=sin(view.yaw)**2;
   const playing=smooth(0,1,readyBlend),track=max(close,side,smooth(1.16,3.5,abs(player.x)),.62*playing,.18*narrow);
-  const tx=mix(-.038,player.x,track);
+  const nearEnd=max(1-smooth(-22.85,-20.25,player.z),smooth(13.4,15.82,player.z));
+  const tx=mix(-.038,player.x,max(track,nearEnd,.88*playing*narrow));
   const mid=player.y+mix(1.55,1.12,playing)+close*(.27*playing-.19*(1-playing));
   const lift=clamp(view.lift+mix(-.014,.202,playing),-1.08,1.464);
   const h=max(.32,mid+sin(lift)*r);
@@ -1871,15 +2224,17 @@ function frameCamera(){
     const k=reduced?1:smooth(0,1.29,finale);
     const u=reduced?.63:smooth(0,5.85,finale);
     const settle=smooth(5.85,7.6,finale);
-    const distance=5.06+.92*narrow+.39*cos(u*PI);
-    const a=-.146+.26*u;
-    const point=V(-.83,1.21+.17*sin(PI*u),-1.89);
+    const portrait=1-smooth(.46,.92,camera.aspect);
+    const distance=max(5.06+.92*narrow,3.49/max(.35,camera.aspect))+.39*cos(u*PI);
+    const a=(-.146+.26*u)*(1-.8*portrait);
+    const point=V(-.83-.06*portrait,1.21+.17*sin(PI*u),-1.89);
     const eye=V(-.83+distance*sin(a),1.52+.57*sin(u*PI),-1.89+distance*cos(a));
     const natural=focus.clone(),position=camera.position.clone();
     focus.copy(film.focus).lerp(point,k).lerp(natural,settle);
     camera.position.copy(film.eye).lerp(eye,k).lerp(position,settle);
-    camera.fov=mix(mix(film.fov,42+9*narrow,k),camera.fov,settle);
+    camera.fov=mix(mix(film.fov,42+9*narrow+7*portrait,k),camera.fov,settle);
   }
+  safeCamera();
   sky.position.copy(camera.position);
   camera.updateProjectionMatrix();camera.lookAt(focus);camera.updateMatrixWorld();
   eyeSubject.copy(player);eyeSubject.y+=.98;eyeSubject.applyMatrix4(camera.matrixWorldInverse);
@@ -1888,28 +2243,31 @@ function frameCamera(){
   subject.value.set(eyeSubject.x,eyeSubject.y,min(-.31,eyeSubject.z),cover);
 }
 function faceGoal(){
-  endScene();
+  tickSound(761,.033);endScene();
   const dx=goal.x-player.x,dz=goal.z-player.z;
-  const yaw=Math.atan2(-dx,-dz)+.135;
+  const yaw=Math.atan2(-dx,-dz)+Math.sign(dx||1)*Math.asin(min(.78,.88/max(.1,Math.hypot(dx,dz))));
   target.yaw=view.yaw+angleDiff(yaw-view.yaw);
   target.lift=0;target.zoom=1;
   requestFrame();
 }
 function steer(dx,dy,factor=1){
-  endScene();
+  tickSound(factor===1?371:factor<1?590:460,.009);endScene();
   target.yaw-=dx*TAU/max(460,innerWidth*1.07);
   target.lift=clamp(target.lift+dy*1.92/innerHeight,-.88,1.48);
   target.zoom=clamp(target.zoom*factor,.254,2.84);
   requestFrame();
 }
 const picker=new THREE.Raycaster(),plane=new THREE.Plane(Y,0),ndc=V();
+const pointerMark=ornament(scene,annulus(.84,1,48),enamel('mint',.87));
+pointerMark.rotation.x=-PI/2;
+let markedAt=-10;
 function tapTo(x,y){
   endScene();
   if(returning)return;
   // A tap on a suspended light uses its footprint, never the sky behind it.
   let best=Infinity,point=null;
   for(const [i,light] of lamps.entries()){
-    if(!light.root.visible||isSpent(i))continue;
+    if(!light.cup.visible||isSpent(i)||state==='won')continue;
     ndc.copy(lights[i]);ndc.y=light.cup.position.y;ndc.project(camera);
     if(ndc.z>1||ndc.z<0)continue;
     const on=i===route()[step];
@@ -1922,9 +2280,20 @@ function tapTo(x,y){
     picker.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
     point=picker.ray.intersectPlane(plane,V());
     if(!point)return;
-    point.x=clamp(point.x,-57,57);point.z=clamp(point.z,-57,57);
+    if(picker.ray.direction.y<0){
+      for(const y of [.44,.29,.13]){
+        const t=(y-camera.position.y)/picker.ray.direction.y;
+        if(t<=0)continue;
+        const tread=picker.ray.at(t,V());
+        if(elevation(tread.x,tread.z)===y){point=tread;break}
+      }
+    }
+    point.x=clamp(point.x,-4,4);point.z=clamp(point.z,-27.8,21.3);
   }
   walkingTo=point;
+  tickSound(648);
+  pointerMark.position.copy(point);pointerMark.position.y=elevation(point.x,point.z)+.045;
+  markedAt=elapsed;
 }
 function pinch(){
   const [a,b]=pointers.values();
@@ -1955,6 +2324,7 @@ canvas.addEventListener('pointermove',e=>{
   else if(p.mode==='move'){
     if(returning)return;
     endScene();
+    if(stick.hidden)tickSound(228,.015);
     walkingTo=null;stick.hidden=false;
     stick.style.left=p.x0-44+'px';stick.style.top=p.y0-44+'px';
     joy.set(x,y).divideScalar(max(34,Math.hypot(x,y)));
@@ -1978,12 +2348,12 @@ canvas.addEventListener('wheel',e=>{
 
 function openBook(){
   if(panelOpen)return;
-  panelOpen=true;clearInput();previous=0;
+  tickSound(523,.033);panelOpen=true;clearInput();previous=0;
   updateBook();book.showModal();book.scrollTop=0;
 }
 function closeBook(){
   if(!panelOpen)return;
-  book.close();panelOpen=false;previous=0;canvas.focus();requestFrame();
+  tickSound(432,.033);book.close();panelOpen=false;previous=0;canvas.focus();requestFrame();
 }
 book.addEventListener('cancel',e=>{e.preventDefault();closeBook()});
 book.addEventListener('click',e=>{
@@ -1991,6 +2361,9 @@ book.addEventListener('click',e=>{
   const box=book.getBoundingClientRect();
   if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)closeBook();
 });
+for(const details of [$('controls'),$('times')]){
+  details.addEventListener('click',e=>{if(e.target.tagName==='SUMMARY')tickSound(472)});
+}
 journal.addEventListener('click',openBook);
 $('close').addEventListener('click',closeBook);
 $('resume').addEventListener('click',()=>{unlockSound();closeBook()});
@@ -2002,7 +2375,7 @@ $('sound').addEventListener('click',()=>{
   $('sound').textContent=soundOn?'Sound on':'Sound off';
   $('sound').setAttribute('aria-pressed',String(soundOn));
 });
-$('restart').addEventListener('click',()=>{unlockSound();reset();canvas.focus();requestFrame()});
+$('restart').addEventListener('click',()=>{unlockSound();bell(396,.043,.61);reset();eventAt('restart',player);canvas.focus();requestFrame()});
 aim.addEventListener('click',()=>{unlockSound();faceGoal();canvas.focus()});
 const motionKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright']);
 addEventListener('keydown',e=>{
@@ -2012,7 +2385,7 @@ addEventListener('keydown',e=>{
     if(!e.repeat){if(panelOpen)closeBook();else openBook()}
   }else if(panelOpen)return;
   else if(motionKeys.has(k)){
-    if(!returning&&!e.repeat){unlockSound();endScene();keys.add(k);walkingTo=null}
+    if(!returning&&!e.repeat){unlockSound();endScene();if(!keys.size)walkSound();keys.add(k);walkingTo=null}
   }else if(k==='home')faceGoal();
   else if(k==='+'||k==='=')steer(0,0,.89);
   else if(k==='-')steer(0,0,1/.89);
@@ -2058,8 +2431,10 @@ function frame(now){
     // Resolve crossings in short steps even on a slow display. A stall
     // still counts towards the score, without flinging the player ahead.
     if(state==='playing'&&dt>.5){
-      clock+=dt-.5;
-      remaining=max(0,remaining-(dt-.5));
+      const stall=dt-.5,held=min(stall,returning);
+      if(held)advanceRun(held);
+      clock+=stall-held;
+      tickLimit(stall-held);
     }
     for(let left=min(dt,.5);left>.0000001;){
       const d=min(1/60,left);
