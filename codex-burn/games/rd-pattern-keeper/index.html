@@ -73,9 +73,9 @@
   </div>
   <p id="state"></p>
   <p><b>Stand in a light circle</b> to grow its pattern. Fill the ring around its emblem to seal it forever. Seal all three as fast as you can.</p>
-  <p>The pearls around your feet last <b>12 seconds</b>. When they go dark, visit another circle to relight them. Even a sealed circle works.</p>
+  <p>The pearls around the emblem and at your feet count down <b>12 seconds</b>. When they go dark, visit another circle to relight them. Even a sealed circle works.</p>
   <p>Patterns fade while you’re away. Each seal speeds the ebb. Watch the rings and <b>return before they fade.</b></p>
-  <p class="controls">Tap an emblem or the floor to glide. Move with WASD or arrows. Drag to orbit. Pinch or scroll to zoom. The circular arrow starts a fresh run.</p>
+  <p class="controls">Tap an emblem or the floor to glide. Move with WASD or arrows. Drag to orbit. Pinch or scroll to zoom. P pauses, I opens this guide. The circular arrow starts a fresh run.</p>
   <footer><button id="audio" aria-pressed="true">Sound on</button><button id="resume">Return</button></footer>
 </aside>
 <script type="module">
@@ -182,31 +182,26 @@ scene.fog=new THREE.FogExp2(C.mist,.0125);
 const camera=new THREE.PerspectiveCamera(40,1,.09,250);
 const controls=new OrbitControls(camera,canvas);
 controls.enablePan=false;
-controls.enableDamping=true;
-controls.dampingFactor=.085;
+controls.enableDamping=false;
 controls.rotateSpeed=.58;
 controls.zoomSpeed=.8;
 controls.minPolarAngle=.035;
 controls.maxPolarAngle=1.535;
-const focusY=1.29, elevation=.36, azimuth=-.028;
+const focusY=1.36, elevation=.304, azimuth=-.028;
 let baseDistance=11.38;
 function placeCamera() {
   controls.target.set(0,focusY,0);
-  // Drain the previous gesture's inertial offset before setting the new view.
-  controls.enableDamping=false;
-  controls.update();
   camera.position.setFromSphericalCoords(baseDistance,PI*.5-elevation,azimuth).add(controls.target);
   controls.update();
-  controls.enableDamping=true;
 }
 function resize() {
   const aspect=innerWidth/Math.max(1,innerHeight);
   const zoom=camera.position.distanceTo(controls.target)/baseDistance;
-  baseDistance=11.38*max(1,1.06/aspect);
+  baseDistance=11.38*max(1,1.21/aspect);
   camera.aspect=aspect;
   camera.updateProjectionMatrix();
-  controls.minDistance=3.6;
-  controls.maxDistance=max(22,baseDistance*1.7);
+  controls.minDistance=4.1;
+  controls.maxDistance=max(22,baseDistance*1.52);
   camera.position.sub(controls.target).setLength(baseDistance*zoom).add(controls.target);
   renderer.setPixelRatio(min(devicePixelRatio,1.85,Math.sqrt(3400000/(innerWidth*innerHeight))));
   renderer.setSize(innerWidth,innerHeight,false);
@@ -309,7 +304,7 @@ class Tide {
       const b=source[2*(y*stride+x)+1];
       const idx=4*min(255,max(0,(510*b+.5)|0));
       // A ghost of the lace remains visible even when all dye washes out.
-      const depth=this.locked?1:.55+.45*min(1,pigment[j/4]*1.45);
+      const depth=this.locked?1:.43+.57*min(1,pigment[j/4]*1.5);
       for(let c=0;c<3;c++) pixels[j++]=Math.round(lut[c]+(lut[idx+c]-lut[c])*depth);
       pixels[j++]=255;
     }
@@ -352,7 +347,8 @@ function attend(w){
     other.charge=capacity;
     other.spent=false;
   }
-  if(!w.spent) bell(840,.065,.67);
+  bell(w.spent?320:w.field.locked?920:840,.065,.67);
+  w.entered=elapsed;
 }
 function tend(dt){
   if(!running||victory)return;
@@ -399,8 +395,34 @@ const finish=(color,roughness=.72,metalness=0,opts={})=>
 const M=Object.fromEntries(Object.keys(C).map(k=>[k,finish(k)]));
 for(const k of ['gold','bronze','lightGold']) M[k]=finish(k,.31,.39,{emissive:C[k],emissiveIntensity:.11});
 for(const k of ['ivory','porcelain','peach','salmon','foam','gem','iris','jade','gauze']) M[k]=finish(k,.31,.095);
-M.silkMap=finish('porcelain',.47,.065,{map:dressField.texture,flatShading:true});
-M.shellMap=finish('porcelain',.315,.105,{map:shellField.texture,side:THREE.DoubleSide});
+M.silkMap=finish('porcelain',.51,.058,{map:dressField.texture});
+// Fine warp and cross threads only contribute when the weave resolves.
+M.silkMap.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec2 thread=vMapUv*vec2(96.,104.);
+    vec2 weight=1.-smoothstep(vec2(.1),vec2(.48),fwidth(thread));
+    vec2 weave=sin(thread*6.283185)*weight;
+    float fold=.5+.5*cos(vMapUv.x*29.32153+.25*sin(vMapUv.y*3.14159));
+    diffuseColor.rgb *= .94+.105*fold+.052*weave.x+.031*weave.y;
+    diffuseColor.rgb += vec3(.006,.023,.021)*pow(fold,9.);
+  `);
+};
+M.shellMap=finish('porcelain',.32,.105,{map:shellField.texture});
+M.lining=finish('ivory',.34,.08);
+M.lining.onBeforeCompile=shader=>{
+  shader.vertexShader='varying float depthIn;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n depthIn=uv.y;');
+  shader.fragmentShader='varying float depthIn; uniform vec3 edgeRose,throat;\n'+
+    shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, edgeRose, smoothstep(.0,.32,depthIn)),
+        throat,smoothstep(.12,.87,depthIn));`);
+  shader.uniforms.edgeRose=uniform(C.salmon);
+  shader.uniforms.throat=uniform(C.wine);
+};
+M.frond=finish('leaf',.52,0,{side:THREE.DoubleSide});
+M.shoot=finish('stem',.58,0,{side:THREE.DoubleSide});
 M.floorMap=finish('porcelain',.39,.17,{map:floorField.texture});
 M.pearl=finish('porcelain',.2,.09,{emissive:C.mint,emissiveIntensity:.5});
 M.flame=finish('sun',.27,0,{emissive:C.lightGold,emissiveIntensity:2});
@@ -538,8 +560,8 @@ function contact(p,x,y,z,w,d,opacity=.45) {
   const o=add(p,new THREE.Mesh(quad,contactMaterials.get(opacity)),x,y,z);
   o.scale.set(w,d,1);o.rotation.x=-PI/2;return o;
 }
-function halo(p,x,y,z,size,color,opacity) {
-  const m=new THREE.SpriteMaterial({color:C[color],transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false});
+function halo(p,x,y,z,size,color,opacity,additive=true) {
+  const m=new THREE.SpriteMaterial({color:C[color],transparent:true,opacity,...(additive?{blending:THREE.AdditiveBlending}:{}),depthWrite:false});
   m.onBeforeCompile=shader=>{
     shader.uniforms.haloMask=uniform(mask);
     shader.fragmentShader='uniform sampler2D haloMask;\n'+shader.fragmentShader.replace(
@@ -599,18 +621,21 @@ const skyMat=new THREE.ShaderMaterial({
         float distanceToSea=(-.95-cameraPosition.y)/d.y;
         vec2 w=(cameraPosition+distanceToSea*d).xz;
         float nearFactor=smoothstep(.015,.33,-d.y);
-        float tide=time*.34;
-        vec2 a=w*vec2(.55,3.5);
+        float tide=time*.28;
+        vec2 a=w*vec2(.57,2.34);
         float slow=noise(.24*w+vec2(tide*.18,0.));
         float band=noise(a+vec2(tide,slow*4.+tide*.54));
         float fine=noise(a*2.2-vec2(tide*.7,tide));
         float ridge=band*.61+fine*.39;
         vec3 sea=mix(farSea,water,smoothstep(.0,.19,-d.y));
         sea=mix(sea,shoal,nearFactor*(.2+.73*slow));
-        sea*=.88+.25*band;
+        float detail=1.-smoothstep(17.,71.,distanceToSea);
+        sea*=.79+(.21+.16*detail)*band;
         float spec=pow(alignment,88.);
         sea=mix(sea,foam,smoothstep(.64,.76,ridge)*.54);
-        sea+=sun*(spec*(.11+smoothstep(.49,.76,ridge)*1.7)+smoothstep(.77,.86,ridge)*.58);
+        float dazzle=smoothstep(.54,.79,ridge)*(.58+.75*detail);
+        sea+=sun*(spec*(.075+dazzle)+smoothstep(.75,.87,ridge)*.36);
+        sea=mix(sea,mist,.23*(1.-detail));
         c=mix(mist,sea,smoothstep(.0,.037,-d.y));
       }
       gl_FragColor=vec4(c,1.);
@@ -622,9 +647,10 @@ const horizon=add(scene,new THREE.Mesh(new THREE.SphereGeometry(160,36,24),skyMa
 horizon.renderOrder=-10;
 
 // The far shore consists of broken limestone silhouettes, tiny trees and one beacon.
-const coast=group(scene);
+const coast=group(scene),islands=[];
 function headland(x,z,size,h,beacon=false) {
   const island=group(coast,x,-.96,z);
+  islands.push({island,extent:size*1.38+1.3});
   for(let i=-4;i<=4;i++){
     const ht=h*(1-.78*abs(i/4))*(.67+random()*.52);
     const loc=group(island,i*size*.22,0,random()*.45);
@@ -644,10 +670,28 @@ function headland(x,z,size,h,beacon=false) {
     cylinder(tower,'moulding',0,1,0,.46,.30,2.48,12);
     cylinder(tower,'clay',0,1.74,0,.36,.34,.28,12);
     cylinder(tower,'petrol',0,2.22,0,.44,.46,.1,12);
-    cylinder(tower,'lightGold',0,2.49,0,.25,.25,.49,8);
+    cylinder(tower,'flame',0,2.49,0,.25,.25,.49,8);
+    rim(tower,'petrol',0,2.4,0,.43,.021,12);
+    for(let i=0;i<8;i++){
+      const a=i*PI/4;
+      cylinder(tower,'bronze',.278*sin(a),2.5,.278*cos(a),.023,.02,.49,5);
+      cylinder(tower,'petrol',.43*sin(a),2.305,.43*cos(a),.022,.022,.22,5);
+    }
+    for(const s of [-1,1]){
+      for(let i=0;i<3;i++)box(tower,'petrol',0,.46+.46*i,s*(.419-.028*i),.104,.205,.044);
+      box(tower,'lagoon',.823,.304,s*.375+.2,.206,.47,.048);
+    }
     cylinder(tower,'clay',0,2.88,0,.43,.015,.36,12);
     box(tower,'limestone',.76,.37,.2,1,.84,.76);
     cylinder(tower,'clay',.76,.96,.2,.94,.06,.45,4).scale.z=.8;
+    for(const s of [-1,1])for(let i=0;i<3;i++){
+      const house=group(island,s*(1.44+.72*i),h*(.59-.147*i),.74+.34*cos(i*2));
+      house.rotation.y=s*(.14+.22*i);
+      const y=.59+.21*cos(i*4+s);
+      box(house,i%2?'moulding':'limestone',0,y*.5,0,.83,y,.84);
+      cylinder(house,'clay',0,y+.15,0,.803,.035,.44,4).rotation.y=PI*.25;
+      for(let j of [-1,1])for(let k of [-1,1])box(house,'petrol',.21*k,y-.195,.42*j,.137,.209,.034);
+    }
   }
 }
 headland(11.4,-29,4.5,1.87,true);
@@ -656,7 +700,7 @@ headland(-28,-23,6,1.8);
 headland(-3,-69,4,1.35);
 headland(34,-22,7,1.75);headland(32,17,8,3.3,true);
 headland(-29,28,10,4.1);headland(-15,54,12,3.7);
-bake(coast,false,false);
+for(const {island} of islands)bake(island,false,false);
 const gulls=[];
 for(let i=0;i<6;i++){
   const g=group(scene);
@@ -734,7 +778,8 @@ for(let i=0;i<24;i++){
 bake(floor,false);
 const footing=group(scene);
 contact(footing,0,.048,0,3.62,3.28,.62);
-contact(footing,0,.049,0,2.95,2.65,.72);
+contact(footing,0,.049,0,3.05,2.76,.79);
+contact(footing,0,.128,0,3.1,2.87,.4);
 
 
 // An octagonal arcade. Camera-side bays are cut away independently of the
@@ -842,7 +887,7 @@ for(let i=0;i<8;i++){
 
 // A logarithmic nautilus, with the generating section swelling along the
 // spiral. A flared outer lip surrounds a recessed, warm-coloured aperture.
-function nautilus(p) {
+function nautilus(p,side) {
   const end=TAU*2.37,rate=.156;
   function surface(u,v) {
     const a=(u-1)*end+.39, b=v*TAU;
@@ -853,25 +898,50 @@ function nautilus(p) {
     return [distance*cos(a),distance*sin(a),radius*1.51*sin(b)+.14*(1-u)];
   }
   // v = cross section, u = growth. At v=0 the section faces radially out.
-  grid(p,'shellMap',288,32,surface);
-  for(const side of [.19,.81]) {
-    line(p,'lightGold',Array.from({length:170},(_,i)=>surface(i/169,side)),.012,204,5);
+  const outer=grid(p,'shellMap',432,48,surface);
+  const uv=outer.geometry.attributes.uv;
+  if(side<0)for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+.173);
+  // The tangent to the final turn points out of the aperture. Wind the
+  // interior toward it, using one fan at the pole instead of collapsed quads.
+  const axis=vec(cos(.39)*.727,sin(.39)*.727,0),out=vec(-sin(.39),cos(.39),0);
+  function cup(u,v){
+    const pt=vec(...surface(1,u)).lerp(axis,v);
+    return pt.addScaledVector(out,-.245*v*(2-v)).toArray();
   }
-  // The open end is cupped, with flushes of colour just behind a rolled lip.
-  const edge=Array.from({length:48},(_,i)=>surface(1,i/48));
-  line(p,'ivory',edge,.046,60,8,true);
-  const axis=vec(cos(.39)*.727,sin(.39)*.727,0);
-  grid(p,'wine',48,12,(u,v)=>{
-    const point=vec(...surface(1,u)).lerp(axis,v);
-    const recess=.253*sqrt(v);
-    return [point.x+sin(.39)*recess,point.y-cos(.39)*recess,point.z];
+  const N=96,L=24,coords=[],tex=[],faces=[];
+  for(let j=0;j<=L;j++)for(let i=0;i<(j===L?1:N);i++){
+    coords.push(...cup(i/N,j/L));tex.push(i/N,j/L);
+    if(j===L)break;
+    const a=j*N+i,b=j*N+(i+1)%N;
+    if(j===L-1)faces.push(a,N*L,b);
+    else faces.push(a,a+N,b,b,a+N,b+N);
+  }
+  const bowl=new THREE.BufferGeometry();
+  bowl.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+  bowl.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
+  bowl.setIndex(faces);bowl.computeVertexNormals();mesh(p,bowl,'lining');
+  const lip=(v,m,r,offset=0)=>line(p,m,Array.from({length:N},(_,i)=>
+    vec(...cup(i/N,v)).addScaledVector(out,offset)),r,N,9,true);
+  lip(0,'ivory',.041);
+  lip(.012,'gold',.009,.047);
+  lip(.72,'lightGold',.012,.005);
+  for(const v of [.19,.81]){
+    const ribbon=Array.from({length:433},(_,i)=>surface(i/432,v));
+    // Wrap each inlay over the rolled edge and close it on the inner ring.
+    const radial=vec(...surface(1,v)).sub(axis).normalize();
+    for(let i=0;i<=12;i++){
+      const a=PI*i/12;
+      ribbon.push(vec(...surface(1,v)).addScaledVector(radial,.042*cos(a)).addScaledVector(out,.042*sin(a)));
+    }
+    for(let i=1;i<=18;i++)ribbon.push(vec(...cup(v,.05+.67*i/18)).addScaledVector(out,.006));
+    line(p,'lightGold',ribbon,.011,620,6);
+  }
+  // Seat the ivory cord on the raised crests of the fluting.
+  const whorl=Array.from({length:344},(_,i)=>{
+    const u=.06+.94*i/343,a=(u-1)*end+.39,r=.727*Math.exp(rate*(u-1)*end);
+    return vec(r*cos(a),r*sin(a),.764*r+.14*(1-u)+.004+.111*pow(u,86));
   });
-  const whorl=Array.from({length:208},(_,i)=>{
-    const u=.05+.95*i/207;
-    const a=(u-1)*end+.39,r=.727*Math.exp(rate*(u-1)*end);
-    return [r*cos(a),r*sin(a),r*.755+.14*(1-u)+.008];
-  });
-  line(p,'ivory',whorl,.023,224,7);
+  line(p,'ivory',whorl,.022,368,7);
   for(let i=0;i<21;i++){
     const u=.55+.425*i/20;
     const points=Array.from({length:10},(_,j)=>surface(u-.008*sin(PI*j/9),j/18));
@@ -879,45 +949,63 @@ function nautilus(p) {
   }
   ball(p,'pearl',0,0,.178,.093);
 }
-const altars=[], flames=[];
-let altarBase;
+const altars=[], flames=[], furnishings=[];
+function fixture(x,z,r,space){
+  furnishings.push({x,z,r,space});
+}
 function candle(p,x,y,z,r,height) {
+  fixture(x,z,r*1.52,.74);
   cylinder(p,'gold',x,y+.034,z,r*1.43,r*1.51,.066,14);
   cylinder(p,'ivory',x,y+height/2,z,r,r,height,14);
   rim(p,'butter',x,y+height,z,r*.88,r*.096,14);
-  const o=group(altarBase,x,y+height,z);
+  const o=group(p.parent,x,y+height,z);
   ball(o,'wick',0,.069,0,.036,.091,.036,8).rotation.z=-.14;
   ball(o,'flame',0,.045,.013,.024,.061,.026,8);
-  halo(o,0,.095,0,.71,'gold',.39);
+  halo(o,0,.095,0,.57,'gold',.21);
   flames.push(o);
-  contact(altarBase,x,.011,z,r*4.8,r*4.8,.45);
+  contact(p.parent,x,.011,z,r*4.8,r*4.8,.45);
 }
 function leaves(p,x,y,z,size) {
   const g=group(p,x,y,z);
   g.scale.setScalar(size);
+  fixture(x,z,.29*size,.73);
+  profile(g,'jade',[[0,.154],[.045,.19],[.115,.217],[.148,.205],[.165,.219]],20);
+  cylinder(g,'petrol',0,.15,0,.206,.212,.018,20);
+  for(let k=0;k<12;k++){
+    const a=TAU*k/12;
+    cutGem(g,'lightGold',.206*sin(a),.098,.206*cos(a),.022,.039,.016).rotation.y=a;
+  }
+  rim(g,'gold',0,.162,0,.215,.015,22);
+  rim(g,'bronze',0,.034,0,.184,.012,22);
   for(let i=0;i<16;i++) {
     const a=i*2.4,r=.18+random()*.36,h=.83-r+random()*.46;
     const leaf=group(g); leaf.rotation.y=a;
-    const mat=i%3?'leaf':'stem';
-    grid(leaf,mat,4,7,(u,v)=>{
+    const mat=i%3?'frond':'shoot';
+    grid(leaf,mat,6,10,(u,v)=>{
       const w=.09*pow(sin(PI*v),.7);
-      return [(u-.5)*2*w,h*v-.16*v*v*v,r*v*v+.15*v+w*sin(PI*u)*.39];
+      return [(u-.5)*2*w,.123+h*v-.16*v*v*v,r*v*v+.15*v+w*sin(PI*u)*.39];
     });
     if(i%4===0) {
-      const flower=group(leaf,0,h-.15,r+.15);
+      const height=h+.014;
+      line(leaf,'leaf',[[0,.075,0],[0,.1+.44*h,r*.16+.06],
+        [0,.1+.74*h,r*.55+.11],[0,height,r+.15]],.019,14,7);
+      const flower=group(leaf,0,height,r+.15);
+      flower.rotation.x=-.36;
+      ball(flower,'stem',0,-.015,-.031,.06,.055,.056,9);
       for(let j=0;j<5;j++){
         const petal=group(flower);petal.rotation.z=j*TAU/5;
-        ball(petal,i%8?'ivory':'peach',0,.064,0,.042,.084,.042,6);
+        ball(petal,i%8?'ivory':'peach',0,.078,0,.057,.09,.036,10).rotation.x=.27;
+        ball(petal,i%8?'butter':'salmon',0,.046,.027,.027,.05,.014,7).rotation.x=.22;
       }
-      ball(flower,'gold',0,0,.034,.05,.05,.05,7);
+      ball(flower,'gold',0,0,.044,.046,.046,.044,10);
+      for(let k=0;k<7;k++)ball(flower,'lightGold',.034*sin(TAU*k/7),.034*cos(TAU*k/7),.073,.011,.012,.011,6);
     }
   }
-  contact(altarBase,x,.012,z,1.84*size,1.35*size,.38);
+  contact(p.parent,x,.012,z,1.84*size,1.35*size,.38);
 }
 for(const s of [-1,1]){
   const x=2.82*s,z=-1.52;
-  altarBase=group(scene);
-  const reliquaries=group(altarBase);
+  const structure=group(scene),reliquaries=group(structure),garden=group(scene);
   const altar=group(reliquaries,x,0,z);
   profile(altar,'limestone',[[0,.797],[.08,.797],[.115,.739],[.195,.73],[.222,.655],
     [.47,.621],[.522,.74],[.598,.79],[.659,.79]],32);
@@ -928,30 +1016,61 @@ for(const s of [-1,1]){
     const w=group(altar);w.rotation.y=i*TAU/20;
     cutGem(w,'jade',0,.368,.642,.059,.108,.02);
   }
-  const shell=group(altar,0,1.57,0);
+  const shell=group(altar);
   shell.rotation.y=-s*.255;
   shell.scale.set(1.18*s,1.18,1.18);
-  nautilus(shell);
-  scallop(altar,0,.56,.446,.42,'peach','ivory');
-  ball(altar,'pearl',0,.692,.553,.099);
-  contact(altarBase,x,.011,z,2.75,2.6,.55);
-  contact(altarBase,x,.669,z,1.72,1.36,.58);
-  leaves(reliquaries,x+s*.843,0,z+.2,1.16);
-  leaves(reliquaries,x-s*.684,0,z-.32,.79);
-  leaves(reliquaries,s*3.99,0,.78,1.34);
-  for(let j=0;j<3;j++) candle(reliquaries,x+s*(.04+.32*j),0,z+.998+.126*sin(j*4+s),
+  nautilus(shell,s);
+  // Fit the lowest actual vertex, including the relief, to a velvet saddle.
+  const seat=.786;
+  shell.updateWorldMatrix(true,true);
+  let lowest=Infinity;
+  shell.traverse(o=>{
+    if(!o.isMesh)return;
+    const pos=o.geometry.attributes.position,point=vec();
+    for(let i=0;i<pos.count;i++)lowest=min(lowest,point.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld).y);
+  });
+  shell.position.y=seat-lowest;
+  const cradle=group(altar);
+  cradle.rotation.y=shell.rotation.y;
+  cylinder(cradle,'bronze',.169*s,.69,0,.508,.46,.058,48).scale.z=.83;
+  cylinder(cradle,'gold',.169*s,.733,0,.459,.488,.046,48).scale.z=.83;
+  cylinder(cradle,'petrol',.169*s,.771,0,.485,.467,.03,48).scale.z=.83;
+  for(const j of [-1,1]){
+    line(cradle,'gold',[[.14*s,.716,.34*j],[.14*s,.786,.39*j],[.14*s,.916,.417*j],
+      [.14*s,1.01,.411*j]],.037,14,8);
+    ball(cradle,'ivory',.14*s,1.01,.411*j,.053);
+  }
+  scallop(altar,0,.658,.434,.309,'peach','ivory');
+  ball(altar,'pearl',0,.747,.516,.072);
+  contact(structure,x,.011,z,2.75,2.6,.55);
+  contact(structure,x,.669,z,1.72,1.36,.58);
+  leaves(garden,x+s*.888,0,z+.2,1.06);
+  leaves(garden,x-s*.847,0,z-.42,.79);
+  leaves(garden,s*4.01,0,1.56,1.21);
+  for(let j=0;j<3;j++) candle(garden,x+s*(.14+.32*j),0,z+.951+.086*sin(j*4+s),
     [.089,.112,.08][j],[.384,.56,.26][j]+s*.057);
-  candle(reliquaries,s*1.674,0,-4.267,.09,.519);
-  candle(reliquaries,s*1.391,0,-4.285,.093,.322);
-  bake(reliquaries);
-  altars.push({x,z,base:altarBase});
+  candle(garden,s*1.674,0,-4.267,.09,.519);
+  candle(garden,s*1.391,0,-4.285,.093,.322);
+  bake(reliquaries);bake(garden);
+  fixture(x,z,.802,.84);
+  altars.push({x,z,base:structure});
 }
 
 
 // Princess of the first tide. The skirt stays planted as her shoulders and
 // head respond to the floating pearl. Her local front is +Z.
-const princess=group(scene,0,.055,0);
+const princess=group(scene,0,.070,0);
 princess.rotation.y=-.074;
+const train=group(princess);
+profile(train,'ivory',[[-.055,.86,.804,-.065],[-.039,.945,.878,-.065],[.009,1.029,.95,-.071],
+  [.062,1.054,.976,-.072]],112,(a,v)=>1+(.012+.033*v)*cos(14*a));
+for(const s of [-1,1]){
+  const shoe=group(train,s*.205,-.055,.44);
+  cylinder(shoe,'bronze',0,.012,0,.145,.151,.024,22).scale.z=1.85;
+  ball(shoe,'gold',0,.092,0,.15,.084,.292,20);
+  cylinder(shoe,'ivory',0,.274,-.08,.087,.117,.42,16);
+}
+bake(train);
 const skirt=group(princess), upper=group(princess,0,1.675,0);
 const dress=group(upper,0,-1.675,0);
 function silkPoint(a,v,offset=0) {
@@ -960,7 +1079,7 @@ function silkPoint(a,v,offset=0) {
   const h=.073+1.627*v+.024*(1-v)*(1-pleat);
   return [sin(a)*r,h,cos(a)*r*.92-.075*(1-v)];
 }
-grid(skirt,'silkMap',112,28,(u,v)=>silkPoint(u*TAU,v));
+grid(skirt,'silkMap',168,38,(u,v)=>silkPoint(u*TAU,v));
 function hem(m,v,r,offset=.009) {
   line(skirt,m,Array.from({length:112},(_,i)=>silkPoint(i*TAU/112,v,offset)),r,224,6,true);
 }
@@ -1066,11 +1185,37 @@ taper(dress,'skin',[[.809,2.019,.417],[.823,2.062,.46],[.866,2.082,.47]],[.029,.
 bake(dress);
 
 const offering=group(upper,.877,.634,.393), stars=[];
-ball(offering,'pearl',0,0,0,.143,.143,.143,28);
-ball(offering,'flame',-.048,.057,.117,.028);
-const pearlGlow=halo(offering,0,0,0,1.22,'lightGold',.38);
-halo(offering,0,0,.117,.62,'mint',.32);
-const pearlLight=add(offering,new THREE.PointLight(C.lightGold,.28,1.35,1.65));
+// The glint and the cool, iridescent rim live on a single sphere.
+const nacre=new THREE.ShaderMaterial({
+  uniforms:colorUniforms('foam pool peach porcelain sun lagoon'),
+  vertexShader:`varying vec3 N,V;
+    void main(){
+      N=normalMatrix*normal;
+      vec4 p=modelViewMatrix*vec4(position,1.);
+      V=-p.xyz;gl_Position=projectionMatrix*p;
+    }`,
+  fragmentShader:`varying vec3 N,V; uniform vec3 foam,pool,peach,porcelain,sun,lagoon;
+    void main(){
+      vec3 n=normalize(N),v=normalize(V);
+      float edge=1.-max(0.,dot(n,v));
+      float glow=dot(n,normalize(vec3(-.45,.65,.57)));
+      vec3 col=mix(pool*.72,porcelain,smoothstep(-.64,.87,glow));
+      col*=.74+.26*max(0.,glow);
+      col+=vec3(.12,.018,.072)*pow(.5+.5*cos(9.*edge+3.6*n.y),3.);
+      col=mix(col,peach,.39*pow(max(0.,-n.y),2.));
+      col=mix(col,foam,.73*pow(edge,1.4));
+      col=mix(col,lagoon,.76*smoothstep(.48,.95,edge));
+      col+=sun*(.08+.23*max(glow,0.))*smoothstep(-.38,.95,glow);
+      float glint=max(dot(n,normalize(vec3(-.37,.52,.82))),0.);
+      col+=sun*(pow(glint,32.)*.57+pow(glint,145.)*3.2);
+      gl_FragColor=vec4(col,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+ball(offering,nacre,0,0,0,.151,.151,.151,48);
+const pearlGlow=halo(offering,0,0,0,.87,'lightGold',.2,false);
+const pearlLight=add(offering,new THREE.PointLight(C.lightGold,.105,1.35,1.65));
 function star(p,x,y,z,r,m) {
   const g=group(p,x,y,z);
   cutGem(g,m,0,0,0,r*.18,r,r*.16);
@@ -1104,7 +1249,7 @@ for(const s of [-1,1]){
     ball(face,'peach',s*x,-.131-.012*(j%2),.382-j*.024,.008,.006,.008,6);
   }
   const eye=group(head,s*.164,-.035,.396);
-  eye.rotation.y=s*.392;
+  eye.rotation.y=s*.392;eye.scale.z=.68;
   ball(eye,'lash',0,0,.019,.063,.087,.027,18);
   ball(eye,'iris',.006,-.02,.035,.047,.058,.017,16);
   ball(eye,'lash',.008,.005,.047,.034,.055,.012);
@@ -1123,18 +1268,20 @@ taper(face,'lip',[[-.078,-.214,.38],[-.044,-.231,.384],[.002,-.237,.385],
 ball(face,'blush',0,-.247,.379,.039,.012,.008);
 
 // The cap recedes at the temples, with separate tapered locks framing the cheeks.
-grid(face,'chestnut',48,17,(u,v)=>{
-  const a=u*TAU,phi=(1-v)*(1.93-.83*cos(a))+.012;
+grid(face,'chestnut',72,28,(u,v)=>{
+  const a=u*TAU,phi=(1-v)*(1.93-.83*cos(a));
   return [.49*sin(phi)*sin(a),.514*cos(phi)+.021,.471*sin(phi)*cos(a)-.024];
 });
-ball(face,'chestnut',0,.011,-.197,.49,.467,.373,20);
+ball(face,'chestnut',0,.011,-.187,.485,.452,.372,36);
 ball(face,'hairDeep',0,-.388,-.296,.51,.589,.306,16);
 for(let j=-3;j<=3;j++){
   const x=j*.128,h=1.114-.046*abs(j)+.058*cos(4*j);
   const strand=[[.49*x,.288,-.372],[x,.005,-.483+.62*x*x],
     [x*1.144,-.382,-.54+.65*x*x],[x*1.26+.058,-.742,-.461],
     [x*1.32+.112,-h+.094,-.424],[x*1.13+.157,-h,-.331]];
-  taper(face,j%2?'chestnut':'copper',strand,[.108,.154,.145,.119,.078,.003],.89,11,24);
+  taper(face,j%2?'chestnut':'copper',strand,[.108,.154,.145,.119,.078,.003],.89,16,32);
+  const accent=strand.slice(0,5).map(([x,y,z],i)=>[x+.042,y,z-[.078,.119,.116,.092,.051][i]]);
+  taper(face,j%2?'copper':'amber',accent,[.003,.013,.01,.006,.002],.76,6,22);
 }
 const fringe=[
   [[-.153,.419,.255],[-.037,.36,.342],[.109,.274,.402],[.264,.185,.356],[.37,.056,.24],[.409,-.051,.181]],
@@ -1164,10 +1311,10 @@ for(const s of [-1,1]){
   ball(pin,'pearl',0,-.022,.047,.031);
 }
 // A coronet of overlapping golden waves with pearl finials and a central sea stone.
-const crown=group(face,0,.36,-.011);
-crown.rotation.x=.124;
-cylinder(crown,'gold',0,.065,0,.323,.343,.104,40);
-cylinder(crown,'petrol',0,.081,0,.341,.343,.043,40);
+const crown=group(face,0,.399,-.012);
+crown.rotation.x=.067;
+profile(crown,'gold',[[.013,.323],[.117,.343],[.117,.318],[.013,.3],[.013,.323]],64);
+profile(crown,'petrol',[[.0595,.334],[.1025,.343]],64);
 rim(crown,'lightGold',0,.023,0,.329,.018,44);
 rim(crown,'lightGold',0,.111,0,.343,.017,44);
 for(let i=0;i<10;i++){
@@ -1178,8 +1325,10 @@ for(let i=0;i<10;i++){
     const top=.144+(high-.144)*pow(1-abs(2*u-1),1.58);
     return [r*sin(a),.105+v*(top-.105),r*cos(a)];
   };
-  const peak=grid(g,'gold',12,4,point);
-  peak.material=M.gold;
+  grid(g,'gold',12,4,point);
+  grid(g,'gold',12,4,(u,v)=>{
+    const [x,y,z]=point(u,v);return [x*.96,y,z*.96];
+  },true);
   line(g,'lightGold',Array.from({length:13},(_,j)=>point(j/12,1)),.012,16);
   ball(g,'pearl',0,high,.382,i===0?.047:.031);
   cutGem(g,'gem',0,.148,.361,.041,.069,.022);
@@ -1203,6 +1352,14 @@ for(const name of ['stone','limestone','moulding','butter','coolStone']) {
       shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 q = stonePoint.xz + vec2(.49,.78)*stonePoint.y;
+        // Stable limestone pores and a softer scale of mineral mottling.
+        vec2 grain=floor(q*66.);
+        vec3 g=fract(grain.xyx*vec3(.121,.173,.114));
+        g+=dot(g,g.yzx+24.13);
+        float pore=fract((g.x+g.y)*g.z)-.5;
+        float resolve=1.-smoothstep(.006,.024,length(fwidth(q)));
+        float vein=sin(q.y*19.+2.*sin(5.*q.x)+sin(q.y*7.+q.x*4.));
+        diffuseColor.rgb*=.986+.026*vein+.109*pore*resolve;
         float w = seaTime*.49;
         float band = sin(q.y*7.4+sin(q.x*4.24+w))+.8*cos(q.x*6.26-w+sin(q.y*5.7));
         band += sin((q.x+q.y)*4.05+w)*.67;
@@ -1273,7 +1430,8 @@ function emblem(w) {
   function draw(highlight){
     const {hue,ink,glint,field,spent}=w;
     const progress=Math.floor(field.progress*180);
-    const key=[progress,spent,highlight].join('.');
+    const remaining=w===active&&!field.locked?Math.ceil(w.charge-1e-7):-1;
+    const key=[progress,spent,highlight,remaining,field.locked].join('.');
     if(last===key)return;
     last=key;
     ctx.clearRect(-128,-121,256,256);
@@ -1286,12 +1444,23 @@ function emblem(w) {
       if(fill){ctx.fillStyle=fill;ctx.fill()}
       if(stroke){ctx.strokeStyle=swatch(stroke);ctx.lineWidth=width;ctx.stroke()}
     };
+    // Repeat the charge on a camera-facing bezel. Each pearl is a second.
+    if(remaining>=0){
+      disc(119,swatch('lagoon'),'lightGold',4);
+      for(let i=0;i<capacity;i++){
+        const a=TAU*i/capacity;
+        ctx.save();ctx.translate(104*sin(a),-104*cos(a));
+        disc(10,i<remaining?swatch('sun'):swatch('contact'),i<remaining?glint:'island',2);
+        ctx.restore();
+      }
+      ctx.save();ctx.scale(.77,.77);
+    }
     const gradient=ctx.createLinearGradient(0,-100,0,100);
     gradient.addColorStop(0,swatch(spent?'island':field.locked?'gold':hue));
     gradient.addColorStop(.58,swatch(spent?'contact':field.locked?'bronze':ink));
     gradient.addColorStop(1,swatch('lagoon'));
     ctx.fillStyle=swatch('lightGold');
-    ctx.fill(new Path2D('M-24 107L0 134L24 107Z'));
+    if(remaining<0)ctx.fill(new Path2D('M-24 107L0 134L24 107Z'));
     disc(114,swatch('lagoon'),'bronze',5);
     disc(110,null,highlight?'sun':'lightGold',5);
     disc(80,gradient,field.locked?'lightGold':glint,5);
@@ -1306,9 +1475,14 @@ function emblem(w) {
       field.locked?'M-42 2L-11 33L46 -31':glyphs[w.i];
     const width=spent?11:field.locked?16:8;
     path(glyph,'lagoon',width+4);path(glyph,field.locked?'lightGold':'sun',width);
+    if(remaining>=0)ctx.restore();
     map.needsUpdate=true;
   }
-  return {badge,draw};
+  // A fine leader ties a displaced medallion to the near edge of its pool.
+  const leader=mesh(scene,new THREE.CylinderGeometry(.009,.009,1,6),
+    new THREE.MeshBasicMaterial({color:C[w.glint],transparent:true,opacity:.82,depthWrite:false}));
+  leader.castShadow=leader.receiveShadow=false;
+  return {badge,draw,leader};
 }
 const surfaceMaps=[M.silkMap,M.shellMap,M.floorMap];
 for(const w of wells){
@@ -1363,7 +1537,7 @@ for(const w of wells){
         }`
     }));
   veil.castShadow=false;
-  const flash=halo(root,0,.16,0,3.8,'lightGold',0);
+  const flash=halo(root,0,.16,0,3.2,'lightGold',0,false);
   const seal=surfaceMaps[w.i];
   seal.emissive.copy(C[glint]);seal.emissiveMap=w.field.texture;seal.emissiveIntensity=0;
   Object.assign(w,{root,veil,beads,pool,strand,seal,flash,...emblem(w)});
@@ -1426,6 +1600,18 @@ function shimmer(t){
           j%4?'lightGold':glint,.105+(j%4===0?.11:0),sin(PI*h)*.93);
       }
     }
+    // A short trail travels from the pearl to the surface receiving dye.
+    if(lit){
+      const age=t-w.entered;
+      const targets=w.i===0?[princess.localToWorld(vec(.27,.84,.81))]:
+        w.i===1?altars.map(b=>vec(b.x,1.76,b.z+.42)):[vec(0,.15,.33)];
+      for(const end of targets)for(let j=0;j<13;j++){
+        const h=(age%3.1)*.83-j*.024;
+        if(h<=0||h>=1)continue;
+        grain(hand.x+(end.x-hand.x)*h,hand.y+(end.y-hand.y)*h+.46*sin(PI*h),
+          hand.z+(end.z-hand.z)*h, j?'lightGold':glint,.29-.013*j,(1-j/14)*sin(h*PI));
+      }
+    }
     // At low tide the pearl shows the way to the other usable lights.
     const relay=active?.spent||active?.field.locked;
     if(relay&&active!==w&&(!field.locked||(sealed===2&&active.spent))){
@@ -1455,20 +1641,93 @@ function shimmer(t){
   for(const attr of Object.values(grains.attributes)) attr.needsUpdate=true;
   grains.setDrawRange(0,count);
 }
+// Project badges with the same geometry used by the picker. Slide a badge
+// down to the rim before it covers the skirt, head or crown.
+const up=vec(0,1,0);
+function locateEmblems(t){
+  camera.updateMatrixWorld();
+  const W=innerWidth/2,H=innerHeight/2,f=H*camera.projectionMatrix.elements[5];
+  const p=princess.position;
+  function screen(v){
+    const depth=-v.clone().applyMatrix4(camera.matrixWorldInverse).z;
+    const ndc=v.clone().project(camera);
+    return {x:W*(1+ndc.x),y:H*(1-ndc.y),depth};
+  }
+  const feet=screen(p),headTop=screen(p.clone().add(vec(0,3.79,0)));
+  const skirtWidth=1.25*skirt.scale.x*f/max(1,feet.depth-.64);
+  const faceWidth=.73*f/max(.6,headTop.depth-.28);
+  const hemY=feet.y+skirtWidth*max(.12,cos(controls.getPolarAngle()));
+  const placed=[];
+  for(const w of active?[active,...wells.filter(o=>o!==active)]:wells){
+    const {badge,leader}=w;
+    const anchor=vec(w.x,.52+.024*sin(t*1.74+w.i*2),w.z);
+    const pt=screen(anchor);
+    const focused=active===w&&!w.field.locked;
+    const diameter=focused?max(67,min(96,.97*f/max(1,pt.depth))):
+      max(46,min(68,.72*f/max(1,pt.depth)))*(w===destination||w===hover?1.09:1);
+    const r=diameter*.5+4, dx=abs(pt.x-feet.x);
+    const extent=max(skirtWidth,faceWidth);
+    badge.visible=leader.visible=false;
+    if(victory||pt.depth<.25)continue;
+    if(!focused&&(pt.x<0||pt.x>2*W||pt.y<0||pt.y>2*H))continue;
+    let x=max(r,min(2*W-r,pt.x)),y=max(r,min(2*H-r,pt.y));
+    const top=min(feet.y,headTop.y)-faceWidth;
+    const inFront=dx<extent+r&&y>top-r&&y<hemY+r;
+    if(inFront||focused){
+      const blend=focused?1:smooth((extent+r-dx)/max(8,r*1.5));
+      y+=max(0,hemY+r-y)*blend;
+      if(y>2*H-r){
+        y=2*H-r;
+        const room=max(extent+r,2*W*.24);
+        const side=feet.x<W*.87?1:feet.x>W*1.13?-1:(w.i===0?-1:1);
+        x+=side*min(room,max(0,room-dx))*smooth((hemY+r*2-2*H)/max(1,r*2));
+        x=max(r,min(2*W-r,x));
+      }
+    }
+    for(const prev of placed){
+      const space=r+prev.r;
+      if(Math.hypot(x-prev.x,y-prev.y)<space){
+        const shift=sqrt(max(0,space**2-(x-prev.x)**2));
+        y=prev.y-shift>=r?prev.y-shift:prev.y+shift;
+      }
+    }
+    // Suppress a distant marker seen through the head in extreme close-up.
+    if(!focused&&((abs(x-feet.x)<faceWidth+r&&y<feet.y-r&&y>top-r)||y>2*H-r||
+      placed.some(b=>Math.hypot(x-b.x,y-b.y)<r+b.r-1)))continue;
+    placed.push({x,y,r});
+    const pos=badge.position;
+    pos.set((x-W)*pt.depth/f,(H-y)*pt.depth/f,-pt.depth).applyMatrix4(camera.matrixWorld);
+    badge.visible=true;
+    badge.scale.setScalar(diameter*pt.depth/f);
+    w.hitRadius=max(23,diameter*.5);
+    const end=vec(w.x,.14,w.z);
+    const d=vec(camera.position.x-w.x,0,camera.position.z-w.z).normalize();
+    end.addScaledVector(d,inFront?1.1:0);
+    const axis=pos.clone().sub(end);
+    if(axis.length()>.12&&pt.depth>2.6){
+      leader.position.copy(end).lerp(pos,.5);
+      leader.scale.y=axis.length();
+      leader.quaternion.setFromUnitVectors(up,axis.normalize());
+      leader.visible=true;
+    }
+  }
+}
 function ornaments(dt){
   const t=elapsed;
   for(const w of wells){
     const {field,spent,veil,beads,pool,strand,seal,badge,flash}=w;
     w.flare=max(0,w.flare-dt*.72);
     const live=w===active&&!victory&&!field.locked&&!spent;
-    const selected=hover===w||destination===w||live;
+    const relay=active?.spent||active?.field.locked;
+    const suggested=relay&&w!==active&&(!field.locked||(sealed===2&&active.spent));
+    const selected=hover===w||destination===w||live||suggested;
     const beat=.5+.5*sin(3*t+w.i*2);
-    const gain=field.locked?.28:live?.46:spent?.015:selected?.35:.145+beat*.045;
-    veil.material.uniforms.strength.value=gain;
+    const gain=field.locked?.12:live?.26:spent?.015:selected?.22:.083+beat*.028;
+    veil.material.uniforms.strength.value=gain+(suggested?.12*beat:0);
     veil.material.uniforms.tint.value=field.locked?C.lightGold:C[w.hue];
     veil.scale.y=live?1.92:field.locked?1.38:.84;
     veil.position.y=veil.scale.y*.5;
-    pool.material.opacity=spent?.055:gain+.15;
+    pool.material.opacity=spent?.22:min(.86,gain+.51);
     strand.geometry.setDrawRange(0,6*Math.ceil(144*(field.locked?1:w.charge/capacity)));
     strand.material.color.copy(field.locked?C.lightGold:C[w.glint]);
     for(const [i,b] of beads.entries()){
@@ -1476,48 +1735,120 @@ function ornaments(dt){
       b.material=field.locked?M.flame:M.pearl;
       b.scale.setScalar(field.locked?.063:live&&i>=w.charge-1?.077+.019*beat:.053);
     }
-    seal.emissiveIntensity=field.locked?.38:live?.14+.08*beat:.055*field.progress;
-    flash.material.opacity=w.flare*.72;
-    badge.visible=!victory;
-    badge.position.y=.57+.035*sin(t*1.74+w.i*2);
-    const distance=badge.position.distanceTo(camera.position);
-    const unit=2*distance/(innerHeight*camera.projectionMatrix.elements[5]);
-    badge.scale.setScalar(max(42*unit,min(.72,68*unit))*(selected?1.11:1)*(spent?1+.05*beat:1));
+    seal.emissiveIntensity=field.locked?.22:live?.14+.08*beat:.055*field.progress;
+    flash.material.opacity=w.flare*.28;
     w.draw(selected);
   }
+  locateEmblems(t);
   shimmer(t);
 }
 
-// Movement uses the whole paved disk. A small visibility graph around the
-// two stone plinths lets even a tap on the far side find a walkable route.
-const strideSpeed=2.68, boundary=4.82, clearance=1.5;
+// Configuration space for both steering and tap routes. Each radius includes
+// the base of the object and room for the tucked skirt (or raised arm).
+const strideSpeed=2.68, boundary=4.82;
 const keys=new Set(), route=[];
 const distanceXZ=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp01=x=>max(0,min(1,x));
 const smooth=x=>clamp01(x)**2*(3-2*clamp01(x));
 const ease=(rate,dt)=>1-Math.exp(-rate*dt);
-const portals=[];
-for(const p of altars)for(let i=0;i<24;i++){
-  const a=TAU*i/24,r=(clearance+.003)/cos(PI/24);
-  portals.push({x:p.x+r*sin(a),z:p.z+r*cos(a)});
-}
-function constrain(p){
-  const r=Math.hypot(p.x,p.z);
-  if(r>boundary){p.x*=boundary/r;p.z*=boundary/r}
-  for(const b of altars){
-    const d=distanceXZ(p,b);
-    if(d>=clearance)continue;
-    if(d<.00001){p.z=b.z+clearance;continue}
-    p.x=b.x+clearance*(p.x-b.x)/d;p.z=b.z+clearance*(p.z-b.z)/d;
+const piers=[];
+for(let i=0;i<8;i++){
+  const a=i*PI/4;
+  const place=x=>({x:x*cos(a)-reach*sin(a),z:-x*sin(a)-reach*cos(a)});
+  const p=place(half);
+  piers.push(p);
+  fixture(p.x,p.z,.47,.97);
+  for(const s of [-1,1]){
+    const q=place(s*1.442);
+    fixture(q.x,q.z,.24,.78);
   }
-  return p;
 }
+const obstacles=furnishings.map(o=>({...o,radius:o.r+o.space}));
+const origin={x:0,z:0,radius:boundary};
+const valid=p=>within(p,origin,boundary+1e-6)&&!obstacles.some(o=>within(p,o,o.radius-1e-6));
 function clearLine(a,b){
   const x=b.x-a.x,z=b.z-a.z,d=x*x+z*z;
-  return altars.every(o=>{
+  return obstacles.every(o=>{
     const q=d?clamp01(((o.x-a.x)*x+(o.z-a.z)*z)/d):0;
-    return (o.x-a.x-q*x)**2+(o.z-a.z-q*z)**2>=clearance**2-1e-6;
+    return (o.x-a.x-q*x)**2+(o.z-a.z-q*z)**2>=o.radius**2-1e-6;
   });
+}
+// In overlapping exclusion zones the nearest legal point can be a corner.
+const corners=[],edges=[origin,...obstacles];
+for(let i=0;i<edges.length;i++)for(let j=0;j<i;j++){
+  const a=edges[i],b=edges[j],d=distanceXZ(a,b);
+  if(d>a.radius+b.radius||d<=abs(a.radius-b.radius))continue;
+  const u=(b.x-a.x)/d,v=(b.z-a.z)/d,k=(d*d+a.radius**2-b.radius**2)/(2*d);
+  for(const side of [-1,1]){
+    const h=side*sqrt(max(0,a.radius*a.radius-k*k));
+    const p={x:a.x+u*k-v*h,z:a.z+v*k+u*h};
+    if(valid(p))corners.push(p);
+  }
+}
+function constrain(p){
+  if(valid(p))return p;
+  let nearest=origin,cost=Infinity;
+  const consider=q=>{
+    const d=(p.x-q.x)**2+(p.z-q.z)**2;
+    if(d<cost&&valid(q)){nearest=q;cost=d}
+  };
+  for(const o of edges){
+    const d=distanceXZ(p,o);
+    if(d<1e-8)continue;
+    const f=o.radius/d;
+    consider({x:o.x+(p.x-o.x)*f,z:o.z+(p.z-o.z)*f});
+  }
+  for(const q of corners)consider(q);
+  p.x=nearest.x;p.z=nearest.z;
+  return p;
+}
+// Tangent waypoints, with a static line-of-sight graph built just once.
+// Eliminate isolated pockets too small to enter from the pavement.
+function passages(){
+  const pts=[origin,...corners],n=36;
+  for(const o of obstacles)for(let i=0;i<n;i++){
+    const a=TAU*i/n,r=(o.radius+.002)/cos(PI/n);
+    const p={x:o.x+r*sin(a),z:o.z+r*cos(a)};
+    if(valid(p))pts.push(p);
+  }
+  for(let i=0;i<pts.length;i++){
+    const a=pts[i];a.links=[];
+    for(let j=0;j<i;j++){
+      const b=pts[j];
+      if(clearLine(a,b)){a.links.push(b);b.links.push(a)}
+    }
+  }
+  const open=new Set([origin]);
+  for(const a of open)for(const b of a.links)open.add(b);
+  return [...open];
+}
+const portals=passages();
+function findPath(start,end){
+  if(clearLine(start,end))return [end];
+  const open=new Set(),cost=new Map(),via=new Map();
+  let closest=start,remaining=distanceXZ(start,end);
+  function visit(a,b){
+    const next=(cost.get(a)||0)+distanceXZ(a,b);
+    if(next>=(cost.get(b)??Infinity))return;
+    cost.set(b,next);via.set(b,a);open.add(b);
+  }
+  for(const a of portals)if(clearLine(start,a))visit(start,a);
+  while(open.size){
+    let a,bestCost=Infinity;
+    for(const b of open){
+      const d=cost.get(b)+distanceXZ(b,end);
+      if(d<bestCost){a=b;bestCost=d}
+    }
+    open.delete(a);
+    if(a===end){closest=end;break}
+    const d=distanceXZ(a,end);
+    if(d<remaining){closest=a;remaining=d}
+    if(clearLine(a,end))visit(a,end);
+    for(const b of a.links)visit(a,b);
+  }
+  const path=[];
+  for(let a=closest;a!==start;a=via.get(a))path.unshift(a);
+  return path;
 }
 const ripple=mesh(scene,new THREE.RingGeometry(.24,.273,48),
   new THREE.MeshBasicMaterial({color:C.lightGold,transparent:true,depthWrite:false}));
@@ -1528,29 +1859,10 @@ function glide(goal){
   const end=constrain({x:goal.x,z:goal.z});
   route.length=0;
   destination=wells.includes(goal)?goal:null;
-  if(clearLine(start,end))route.push(end);
-  else{
-    const nodes=[start,...portals,end],last=nodes.length-1;
-    const cost=nodes.map(()=>Infinity),via=[],seen=new Set();
-    cost[0]=0;
-    while(!seen.has(last)){
-      let k=-1;
-      for(let i=0;i<nodes.length;i++){
-        if(!seen.has(i)&&cost[i]<(k===-1?Infinity:cost[k]))k=i;
-      }
-      if(k<0)return;
-      seen.add(k);
-      for(let i=1;i<nodes.length;i++){
-        if(seen.has(i))continue;
-        const dist=cost[k]+distanceXZ(nodes[k],nodes[i]);
-        if(dist<cost[i]&&clearLine(nodes[k],nodes[i])){
-          via[i]=k; cost[i]=dist;
-        }
-      }
-    }
-    for(let i=last;i;i=via[i])route.unshift(nodes[i]);
-  }
-  ripple.position.set(end.x,.09,end.z);
+  route.push(...findPath(start,end));
+  const stop=route.at(-1)||start;
+  ripple.position.set(stop.x,.135,stop.z);
+  if(!route.length)destination=null;
 }
 function cancelRoute(){
   route.length=0;
@@ -1581,23 +1893,28 @@ function move(dt){
   ripple.visible=route.length>0&&!destination&&!autoHome;
   ripple.scale.setScalar(.9+.19*sin(elapsed*5));
   ripple.material.opacity=.82+.17*cos(elapsed*5);
-  const moving=abs(x)+abs(z)>1e-7;
+  const q=constrain({x:p.x+x,z:p.z+z});
+  // Keep a key press sliding along an edge without jumping a narrow gap.
+  if(length&&distanceXZ(p,q)>step*1.01){q.x=p.x;q.z=p.z}
+  const moving=distanceXZ(p,q)>1e-7;
   if(moving){
     running=true;
-    p.x+=x;p.z+=z;
-    constrain(p);
-    travelAngle=Math.atan2(x,z);
+    travelAngle=Math.atan2(q.x-p.x,q.z-p.z);
+    p.x=q.x;p.z=q.z;
   }
   gait+=((moving?1:0)-gait)*ease(8,dt);
   const faceAngle=moving?travelAngle:-.074-.11*p.x;
   const delta=faceAngle-princess.rotation.y;
   princess.rotation.y+=Math.atan2(sin(delta),cos(delta))*ease(moving?9:3.1,dt);
-  p.y=.055+gait*(.064+.018*sin(elapsed*6));
+  const groundHeight=.015*(1-smooth((Math.hypot(p.x,p.z)-2.83)/.21));
+  p.y=groundHeight+.055;
+  upper.position.y=1.675+gait*(.014+.014*sin(elapsed*6));
   // Gather the hem in the narrow aisle outside each altar.
-  const free=min(5.49-Math.hypot(p.x,p.z),...altars.map(b=>distanceXZ(p,b)-.74));
-  const hem=.695+.305*smooth((free-.68)/.51);
-  skirt.scale.set(hem,1,hem);
+  const free=min(5.49-Math.hypot(p.x,p.z),...obstacles.map(b=>distanceXZ(p,b)-b.r));
+  const hem=min(1,max(.54,(free-.015)/1.215));
+  skirt.scale.set(hem,1,hem);train.scale.copy(skirt.scale);
   skirt.rotation.y=.048*gait*sin(4.22*elapsed);
+  train.rotation.y=skirt.rotation.y;
   footing.position.set(p.x,0,p.z);
   footing.scale.set(hem,1,hem);
 }
@@ -1610,10 +1927,10 @@ function pick(x,y){
   if(!victory){
     let best=null,nearest=Infinity;
     for(const w of wells){
+      if(!w.badge.visible)continue;
       const point=w.badge.position.clone().project(camera);
       const d=.5*Math.hypot((point.x-ndc.x)*rect.width,(point.y-ndc.y)*rect.height);
-      const r=w.badge.scale.x*rect.height*camera.projectionMatrix.elements[5]/(4*camera.position.distanceTo(w.badge.position));
-      if(point.z>=-1&&point.z<=1&&d<max(24,r)&&d<nearest){
+      if(point.z>=-1&&point.z<=1&&d<w.hitRadius&&d<nearest){
         best=w;nearest=d;
       }
     }
@@ -1628,15 +1945,66 @@ function pick(x,y){
 // The default framing keeps the pools visible. Close orbit follows the
 // princess tightly, and wide orbit lets the complete rotunda fill the view.
 const target=vec();
+// Remove a bay as a unit before the eye or its view of the figure reaches
+// the masonry. Pillars are shared by adjacent bays, never culled separately.
+function reveal(part,amount){
+  part.visible=amount>0;
+  if(!part.visible||(amount===1&&part.userData.reveal===1))return;
+  if(amount===1&&part.userData.reveal===undefined)return;
+  part.userData.reveal=amount;
+  part.traverse(o=>{
+    if(!o.isMesh)return;
+    const data=o.userData;
+    if(!data.solid)data.solid=o.material;
+    if(amount===1){o.material=data.solid;return}
+    if(!data.fade){
+      data.fade=data.solid.clone();
+      data.fade.onBeforeCompile=data.solid.onBeforeCompile;
+      data.fade.transparent=true;
+    }
+    const m=o.material=data.fade;
+    if(m.uniforms?.amount)m.uniforms.amount.value=data.solid.uniforms.amount.value*amount;
+    else m.opacity=amount;
+    if(m.emissive)m.emissiveIntensity=data.solid.emissiveIntensity;
+  });
+}
+function cutaway(theta,p){
+  const eye=camera.position;
+  const dx=eye.x-p.x,dz=eye.z-p.z,den=max(.0001,dx*dx+dz*dz);
+  function sightClearance(o,r,top,margin){
+    const along=((o.x-p.x)*dx+(o.z-p.z)*dz)/sqrt(den);
+    const u=clamp01(along/sqrt(den));
+    const d=Math.hypot(o.x-p.x-u*dx,o.z-p.z-u*dz);
+    const height=.53+u*(eye.y-.53);
+    return smooth(max(d-r-margin*(1-u)*smooth(along/.75),height-top-.25)/.36);
+  }
+  const support=piers.map(o=>sightClearance(o,.69,3.35,.63)),span=[];
+  for(let i=0;i<8;i++){
+    const a=i*PI/4;
+    // Project the eye onto the bay in plan. This includes the cornice
+    // when orbiting down from overhead beside the outer aisle.
+    const x=eye.x*cos(a)-eye.z*sin(a),z=eye.x*sin(a)+eye.z*cos(a);
+    const clearance=smooth(max(abs(x)-half-.63,abs(z+reach)-.83,eye.y-6.07)/.45);
+    span[i]=min(smooth((cos(a-theta)+.465)/.139),clearance,support[i],support[(i+1)%8]);
+    reveal(bays[i],span[i]);
+  }
+  for(let i=0;i<8;i++)reveal(pillars[i],max(span[i],span[(i+7)%8]));
+  for(const b of altars){
+    const s=Math.sign(b.x);
+    reveal(b.base,min(sightClearance(b,1.22,2.72,.54),
+      sightClearance({x:b.x+.94*s,z:b.z+.22},.68,2.55,.51)));
+  }
+}
+
 let cinema=false;
 function reframe(dt){
   const dist=camera.position.distanceTo(controls.target);
   const zoom=smooth((baseDistance-dist)/max(1,baseDistance-4.8));
-  const follow=.34+.66*zoom;
+  const follow=.27+.73*zoom;
   const p=princess.position;
-  target.set(p.x*follow,focusY+zoom*.66,p.z*follow);
+  target.set(p.x*follow,focusY+zoom*.91,p.z*follow);
   if(cinema)target.set(0,focusY,0);
-  target.sub(controls.target).multiplyScalar(ease(cinema?2.1:7,dt));
+  target.sub(controls.target).multiplyScalar(cinema?ease(2.1,dt):1);
   camera.position.add(target);
   controls.target.add(target);
   if(cinema){
@@ -1653,21 +2021,11 @@ function reframe(dt){
     if(ending>7.5)cinema=false;
   }
   controls.update(dt);
-  const theta=controls.getAzimuthalAngle();
-  for(let i=0;i<8;i++){
-    const a=i*PI/4-theta;
-    bays[i].visible=cos(a)>-.38;
-    pillars[i].visible=cos(a-PI/8)>-.46;
-  }
-  // Extend the source cutaway to a foreground altar directly across
-  // the sightline, especially when exploring the outer aisle.
-  const dx=camera.position.x-p.x, dz=camera.position.z-p.z;
-  for(const b of altars){
-    const k=((b.x-p.x)*dx+(b.z-p.z)*dz)/max(.001,dx*dx+dz*dz);
-    const d=Math.hypot(b.x-p.x-k*dx,b.z-p.z-k*dz);
-    const obstructs=k>0&&k<1&&d<1.08&&1.24+k*(camera.position.y-1.24)<2.15;
-    b.base.visible=!obstructs;
-  }
+  cutaway(controls.getAzimuthalAngle(),p);
+  // Distant silhouettes must stay beyond the eye even on narrow screens.
+  for(const {island,extent} of islands)
+    island.visible=distanceXZ(camera.position,island.position)>extent+1.6;
+  for(const bird of gulls)bird.visible=bird.position.distanceTo(camera.position)>5;
   horizon.position.copy(camera.position);
 }
 
@@ -1706,9 +2064,13 @@ function bell(hz,volume,duration){
 // Shafts through the arcade are built in world space. Each plane faces the
 // camera in azimuth while its top leans towards the morning sun.
 const rays=group(scene), blaze=uniform(0);
+const festivalGold=finish('gold',.29,.36,{emissive:C.lightGold,emissiveIntensity:.095});
+for(const bay of bays)bay.traverse(o=>{
+  if(o.material===M.gold)o.material=festivalGold;
+});
 const shaft=new THREE.ShaderMaterial({
-  uniforms:{blaze,time,tint:uniform(C.lightGold)},transparent:true,
-  depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+  uniforms:{blaze,time,tint:uniform(C.sun)},transparent:true,
+  depthWrite:false,side:THREE.DoubleSide,
   vertexShader:`varying vec2 vUv;
     void main(){
       vUv=uv;
@@ -1733,7 +2095,7 @@ for(const [x,z,width] of [[-3.6,-1.6,1.76],[-2.3,1,1.48],[-1.2,-3,.79],[.35,-1,2
   ray.scale.set(width,8.5,1);
   ray.frustumCulled=false;
 }
-const dawnBurst=halo(scene,0,2.7,0,8,'dawn',0);
+const dawnBurst=halo(scene,0,2.7,0,5.6,'dawn',0,false);
 function finishVigil(){
   victory=true;ending=0;
   record=runTime<best;
@@ -1753,14 +2115,15 @@ function radiance(){
   const surge=victory?smooth(ending/1.25)*Math.exp(-.65*max(0,ending-1.7)):0;
   const after=victory?smooth(ending/2.1):0;
   rays.visible=victory;
-  blaze.value=.49*surge+.17*after;
+  blaze.value=.51*surge+.16*after;
+  festivalGold.emissiveIntensity=.095+2.45*surge+.38*after;
   if(victory)for(const o of rays.children)o.rotation.y=controls.getAzimuthalAngle();
-  renderer.toneMappingExposure=1.04+.52*surge+.09*after;
-  light.intensity=2.23+1.15*surge+.27*after;
-  pearlLight.intensity=.28+.075*sealed+1.65*surge;
-  pearlGlow.material.opacity=.38+.44*surge;
-  offering.position.y+=.58*surge+.09*after;
-  dawnBurst.material.opacity=surge*.48;
+  renderer.toneMappingExposure=1.04+.14*surge+.045*after;
+  light.intensity=2.23+.55*surge+.19*after;
+  pearlLight.intensity=.105+.017*sealed+.14*surge;
+  pearlGlow.material.opacity=.21+.09*surge;
+  offering.position.y+=.47*surge+.09*after;
+  dawnBurst.material.opacity=surge*.13;
   if(victory)offering.getWorldPosition(dawnBurst.position);
 }
 
@@ -1800,7 +2163,7 @@ function fillGuide(){
   element('resume').textContent=victory?'Play again':running?'Resume':'Enter chapel';
 }
 function stopInput(){
-  keys.clear();
+  tap=null;keys.clear();
   hover=null;
   canvas.style.cursor='';
   previous=undefined;
@@ -1815,11 +2178,16 @@ function pause(value){
 function panel(open){
   if(open){fillGuide();story.scrollTop=0}
   story.hidden=!open;
+  cue(open?732:552);
   stopInput();guideIcon();
+}
+function cue(hz,volume=.038,duration=.36){
+  unlockAudio();bell(hz,volume,duration);
 }
 function togglePause(){
   if(!story.hidden){panel(false);pause(false)}
   else pause(!paused);
+  cue(paused?434:675);
 }
 function restart(){
   quiet();
@@ -1827,7 +2195,7 @@ function restart(){
   pressure=1;active=null;
   running=victory=cinema=record=false;
   cancelRoute();
-  princess.position.set(0,.055,0);
+  princess.position.set(0,.070,0);
   princess.rotation.y=-.074;
   for(const w of wells){
     const old=w.field.seed;
@@ -1836,7 +2204,7 @@ function restart(){
     w.field.reset();
     Object.assign(w,{charge:capacity,dose:0,fade:0,flare:0,spent:false,bound:false});
   }
-  panel(false);pause(false);placeCamera();
+  panel(false);pause(false);placeCamera();move(0);cue(1046,.048,.9);
 }
 motion.onclick=()=>{unlockAudio();togglePause()};
 info.onclick=()=>{unlockAudio();panel(story.hidden)};
@@ -1850,19 +2218,20 @@ element('audio').onclick=()=>{
   soundOn=!soundOn;
   element('audio').setAttribute('aria-pressed',String(soundOn));
   element('audio').textContent=soundOn?'Sound on':'Sound off';
-  if(soundOn){unlockAudio();bell(840,.065,.67)}else quiet();
+  if(soundOn)cue(840,.065,.67);
+  else quiet();
 };
 
 const movementCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return;
   if(movementCodes.has(e.code)){
-    if(frozen())return;
+    if(frozen()||victory)return;
     e.preventDefault();
     if(!e.repeat){
       unlockAudio();
       cancelRoute();cinema=false;
-      keys.add(e.code);
+      keys.add(e.code);cue(584,.031,.33);
     }
     return;
   }
@@ -1879,13 +2248,27 @@ document.addEventListener('keyup',e=>keys.delete(e.code));
 // for the entire gesture, including the remaining finger's release.
 let tap=null;
 const touches=new Set();
-controls.addEventListener('start',()=>{cinema=false});
+let gesture=null,lastZoom=-Infinity;
+controls.addEventListener('start',()=>{gesture={angle:controls.getAzimuthalAngle(),tilt:controls.getPolarAngle()}});
+controls.addEventListener('change',()=>{
+  if(!gesture)return;
+  if(abs(controls.getAzimuthalAngle()-gesture.angle)+abs(controls.getPolarAngle()-gesture.tilt)>.018){
+    gesture=null;cinema=false;cue(812,.021,.29);
+  }
+});
+controls.addEventListener('end',()=>{gesture=null});
+canvas.addEventListener('wheel',e=>{
+  cinema=false;
+  const now=performance.now();
+  if(now-lastZoom>180){cue(e.deltaY<0?944:620,.023,.22);lastZoom=now}
+},{passive:true});
 canvas.addEventListener('pointerdown',e=>{
   unlockAudio();
   touches.add(e.pointerId);
   tap=null;
+  if(touches.size===2){cinema=false;cue(910,.03,.32)}
   if(!story.hidden){panel(false);return}
-  if(touches.size===1&&e.button===0&&!frozen())tap={x:e.clientX,y:e.clientY,id:e.pointerId};
+  if(touches.size===1&&e.button===0&&!frozen()&&!victory)tap={x:e.clientX,y:e.clientY,id:e.pointerId};
 });
 canvas.addEventListener('pointermove',e=>{
   if(tap&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)>7)tap=null;
@@ -1901,11 +2284,21 @@ canvas.addEventListener('pointerup',e=>{
   touches.delete(e.pointerId);
   if(tap?.id===e.pointerId&&!frozen()&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)<=7){
     const goal=pick(e.clientX,e.clientY);
-    if(goal){cancelRoute();keys.clear();cinema=false;glide(goal)}
+    if(goal){
+      cancelRoute();keys.clear();cinema=false;glide(goal);
+      cue(wells.includes(goal)?[646,766,861][goal.i]:535,.042,.52);
+    }
   }
   tap=null;
 });
 function release(){
+  // OrbitControls tracks its own pointer IDs. Cancel them as well on blur
+  // so that the next touch always starts a fresh gesture.
+  for(const id of touches){
+    if(typeof PointerEvent!=='undefined')
+      canvas.dispatchEvent(new PointerEvent('pointercancel',{pointerId:id}));
+  }
+  gesture=null;
   stopInput();
   tap=null;touches.clear();
 }
