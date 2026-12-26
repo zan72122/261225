@@ -64,6 +64,61 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;fo
 #sound{color:var(--gold);text-decoration:underline;text-underline-offset:3px;padding:5px 0}
 @media(max-width:500px),(max-height:520px){.coin{width:42px;height:42px}#dial{width:62px;height:62px;margin-left:-31px}article{padding:16px 18px}h1{font-size:1.8rem}}
 @media(prefers-reduced-motion:reduce){#dial:before,#dial .shine{animation:none!important}}
+/* Gold tooling on the title and the compass bezel */
+#title,#readout,#outcome{position:fixed;pointer-events:none;z-index:1;left:50%;translate:-50% 0;text-align:center}
+#title{top:calc(env(safe-area-inset-top) + clamp(19px,4vh,52px));white-space:nowrap;
+ color:var(--moon);text-shadow:0 2px 4px var(--ink),0 1px 16px var(--shadow)}
+#title strong{display:block;font:normal clamp(36px,min(6.7vw,8.8vh),88px)/1 Georgia,'Times New Roman',serif;
+ letter-spacing:.018em;filter:drop-shadow(0 2px 1px var(--shadow))}
+#title strong::first-letter{font-size:1.15em}
+#title p{margin-top:.6em;font:italic clamp(14px,min(1.55vw,2.3vh),22px)/1.3 Georgia,serif;letter-spacing:.018em}
+#title svg{width:1.18em;height:1em;display:inline-block;vertical-align:middle;color:var(--moon);margin:0 .45em;stroke-width:1}
+#title:before{content:"";position:absolute;inset:-45% -32% -36%;z-index:-1;background:radial-gradient(ellipse,oklch(23% .08 288 / .45),transparent 69%)}
+#dial:not(.ready)~#title,#dial.ready~#readout,#dial:not(.won,.lost)~#outcome{display:none}
+#readout{bottom:calc(env(safe-area-inset-bottom) + var(--edge) + 18px);width:min(292px,89vw);height:44px;
+ display:flex;align-items:center;justify-content:space-between;gap:63px;
+ background:linear-gradient(175deg,oklch(37% .067 304 / .97),var(--glass) 78%);
+ border-radius:26px;border:1px solid var(--gold);box-shadow:0 2px 0 2px var(--shadow),0 8px 16px var(--shadow),inset 0 0 0 3px var(--ink),inset 0 0 0 4px var(--line)}
+#readout span{width:50%;display:flex;align-items:center;justify-content:center;gap:6px}
+#readout b{font:normal 19px/1 Georgia,serif;letter-spacing:.015em;font-variant-numeric:tabular-nums}
+#readout svg{width:18px;height:21px;color:var(--gold)}
+#outcome{top:calc(var(--edge) + env(safe-area-inset-top));font:normal clamp(21px,3.5vw,46px) Georgia,serif;
+ white-space:nowrap;text-shadow:0 2px 4px var(--ink),0 4px 20px var(--ink)}
+#dial.urgent~#readout #seconds{color:var(--petal)}
+#dial.urgent #clock{transform-origin:38px 38px;animation:warn .7s infinite alternate}
+@keyframes warn{to{opacity:.4}}
+#book,#restart,#dial{box-shadow:0 5px 14px var(--shadow)}
+@media(max-width:500px),(max-height:520px){
+ #readout{bottom:calc(env(safe-area-inset-bottom) + var(--edge) + 15px);height:40px;width:min(259px,91vw);gap:58px}
+ #readout b{font-size:17px}
+ #readout svg{width:15px}
+}
+@media(max-width:620px){#title strong{font-size:clamp(29px,9.8vw,48px)}#title p{margin-top:1.35em}}
+@media(max-height:480px){#title{top:10px}#title strong{font-size:30px}#title p{margin-top:.26em;font-size:13px}}
+@media(max-height:710px){
+ article{padding:14px 18px}h1{font-size:1.69rem;margin:1px 0 6px}
+ #objective{font-size:1rem;margin-bottom:9px}
+ #chart{width:min(100%,58dvh);margin:10px auto 4px}
+ .score{padding:5px 0}
+ .score b{font-size:1.22rem}
+ summary{padding:6px 0}#primary{margin:1px 0 6px}
+}
+@media(min-width:606px) and (max-height:710px) and (orientation:landscape){
+ dialog{width:min(900px,95vw);max-height:94dvh}
+ article{display:grid;grid-template-columns:minmax(0,1.27fr) minmax(255px,1fr);column-gap:clamp(13px,2.6vw,26px);
+  padding:clamp(10px,3vh,18px) 18px;align-content:center;align-items:center}
+ article>*{grid-column:2;min-width:0}
+ #close{grid-column:auto;top:0;right:0}
+ .atlas{grid-column:1;grid-row:1/9;align-self:start;position:sticky;top:10px}
+ #chart{width:min(100%,119dvh);margin:0 auto 5px}
+ #chapter{padding-right:21px;font-size:10px;letter-spacing:.14em}
+ #heading{font-size:clamp(22px,6vh,30px);margin:3px 0 6px}
+ #objective{font-size:.94rem;line-height:1.25}
+ #primary{padding:8px 12px}
+ .score{gap:5px}
+ footer{font-size:.69rem}
+}
+@media(prefers-reduced-motion:reduce){#dial.urgent #clock{animation:none}}
 </style>
 </head>
 <body>
@@ -107,6 +162,15 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;fo
   <path class="end hourglass" stroke="var(--moon)" stroke-width="2.1" d="M27 22h22M27 54h22M29 23c0 18 18 12 18 30M47 23c0 18-18 12-18 30M33 30h10M33 50l5-4 5 4Z"/>
  </svg>
 </button>
+<div id="title" aria-hidden="true">
+ <strong>Lanternfall</strong>
+ <p><svg viewBox="0 0 24 20"><path fill="currentColor" d="M22 10Q16 9 15 1Q14 9 1 10Q14 11 15 19Q16 11 22 10Z"/></svg>Light 30 lamps before nightfall<svg viewBox="0 0 24 20"><path fill="currentColor" d="M2 10Q8 9 9 1Q10 9 23 10Q10 11 9 19Q8 11 2 10Z"/></svg></p>
+</div>
+<div id="readout" aria-hidden="true">
+ <span><svg viewBox="0 0 20 24"><circle cx="10" cy="4" r="2"/><path d="M10 6l8 5H2l8-5ZM4 11l1.5 10h9L16 11M4 22h12"/><path fill="currentColor" d="M10 13l1.6 3-1.6 3-1.6-3Z"/></svg><b id="count"></b></span>
+ <span><svg viewBox="0 0 20 24"><path d="M3 2h14M3 22h14M5 2c0 12 10 8 10 20M15 2c0 12-10 8-10 20M6 7h8M7 19l3-3 3 3Z"/></svg><b id="seconds"></b></span>
+</div>
+<div id="outcome" role="status"></div>
 <div id="stick" hidden><i></i></div>
 <dialog id="journal" aria-labelledby="heading">
  <article>
@@ -119,14 +183,16 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;fo
    <div><b id="time"></b><span>Time left</span></div>
    <div><b id="visited"></b><span>Districts</span></div>
   </div>
+  <section class="atlas">
   <canvas id="chart" width="714" height="444" aria-label="Street map with a pink crown for the princess, blue stars for unlit lamps and gold dots for lit lamps"></canvas>
   <p id="hint"></p>
+  </section>
   <details id="rules">
    <summary>How to play</summary>
    <p><strong>Leave the balcony.</strong> Tap the lantern or press a movement key. The town’s candles go out as you descend. Your four minutes start at the first street lamp.</p>
    <p><strong>Guide the princess.</strong> Use WASD or the arrows. On touch, drag from the lower left to steer. Tap a street or a blue star here or in town to glide there. Drag elsewhere to orbit. Pinch or scroll to zoom.</p>
    <p><strong>Spread the light.</strong> Pass close to a blue star. Each lit lamp sends a spark to its nearest dark neighbour in range, but only in a district you’ve entered. Let the sparks travel while you light another street. Finish a street and its windows glow.</p>
-   <p><strong>Read the dial.</strong> The blue needle points along the way to a dark lamp. Gold ticks count lit lamps. The outer ring shows time left. Visit all six districts before night falls. The clock keeps running with this map open.</p>
+   <p><strong>Read the dial.</strong> The needle follows your route or guides you toward a dark lamp. The counters show lit lamps and time left. Gold ticks count lit lamps. The outer ring shows time left. Visit all six districts before night falls. The clock keeps running with this map open. Press M or H to toggle the map. Steer or press Escape to stop a route.</p>
    <p>The house with a circular arrow starts a fresh town. Your best score keeps the most lamps lit, then the most time left.</p>
   </details>
   <button id="primary">Leave the balcony</button>
@@ -171,8 +237,8 @@ const PALETTE_OKLCH={
  key:[.94,.045,82],fill:[.78,.055,235],ink:[.28,.035,272],
  // Twilight, clouds and mountain ranges
  night:[.27,.102,277],iris:[.49,.144,290],pink:[.74,.17,346],
- peach:[.86,.107,55],mist:[.79,.113,3],moon:[.98,.056,92],
- far:[.68,.105,337],mid:[.52,.097,295],near:[.415,.083,278],
+ peach:[.891,.118,56],mist:[.79,.113,3],moon:[.98,.056,92],
+ far:[.68,.105,337],mid:[.52,.097,295],near:[.431,.089,281],
  // Hill, masonry and warm plaster
  grass:[.48,.071,168],moss:[.53,.077,136],path:[.73,.054,64],
  stone:[.59,.041,299],cap:[.8,.045,63],ivory:[.87,.05,80],
@@ -189,7 +255,9 @@ const PALETTE_OKLCH={
  // Midnight, gilded reflections and guiding stars
  midnight:[.16,.073,281],twilight:[.35,.106,289],indigo:[.248,.09,272],
  violet:[.4,.11,306],marine:[.22,.053,251],aqua:[.892,.123,184],
- shade:[.19,.048,275],dawn:[.91,.116,78],petal:[.83,.136,13]
+ copper:[.53,.092,44],oak:[.423,.083,36],brass:[.68,.118,67],
+ foliage:[.404,.066,151],sage:[.615,.086,148],paving:[.755,.039,56],
+ shade:[.244,.054,271],dawn:[.91,.116,78],petal:[.83,.136,13]
 };
 function oklchToThreeColor([L,C,H]){
  const a=C*Math.cos(H*Math.PI/180),b=C*Math.sin(H*Math.PI/180);
@@ -296,7 +364,7 @@ function solve(seed){
  return {cells,backtracks,church,seed};
 }
 // Render
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.1,240);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.055,255);
 const renderer=new T.WebGLRenderer({antialias:true});
 document.body.append(renderer.domElement);
 renderer.outputColorSpace=T.SRGBColorSpace;
@@ -340,7 +408,8 @@ const sky=new T.Mesh(new T.SphereGeometry(175,48,24),new T.ShaderMaterial({
   col=mix(col,dark,dusk);
   col+=dawn*celebrate*.52*exp(-7.*abs(v.y));
   float r=length(q);
-  col+=mix(peach,moon,dusk)*.72*exp(-24.*r);
+  col+=mix(peach,moon,dusk)*(.78*exp(-22.*r)+.11*exp(-7.*r));
+  col+=peach*(1.-dusk)*.18*exp(-24.*abs(v.y-.019));
   float mask=(1.-smoothstep(.027,.028,r))*smoothstep(.024,.025,length(q-vec2(.011,.009)));
   col+=moon*mask*2.;
   vec2 id=floor(p*42.);
@@ -352,6 +421,12 @@ const sky=new T.Mesh(new T.SphereGeometry(175,48,24),new T.ShaderMaterial({
   vec3 seed=floor(skyGrid);
   float speck=fract(sin(dot(seed,vec3(42.2,15.1,79.1)))*2456.);
   col+=moon*step(.87,speck)*(1.-smoothstep(.03,.195,length(fract(skyGrid)-.5)))*smoothstep(.01,.2,v.y)*(.4+1.9*dusk);
+  // A few larger stars remain legible above the skyline.
+  vec2 broad=abs(fract(p*17.)-.5);
+  vec2 beacons=floor(p*17.);
+  float bright=step(.929,fract(sin(dot(beacons,vec2(82.6,65.3)))*422.));
+  float gleam=max(0.,1.-10.*(broad.x+broad.y+120.*broad.x*broad.y));
+  col+=moon*bright*gleam*smoothstep(.035,.17,v.y)*1.5;
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -381,36 +456,102 @@ falloff.magFilter=T.LinearFilter;falloff.needsUpdate=true;
 const fieldSize=192,fieldData=new Uint8Array(fieldSize*fieldSize);
 const field=new T.DataTexture(fieldData,fieldSize,fieldSize,T.RedFormat);
 field.minFilter=field.magFilter=T.LinearFilter;field.needsUpdate=true;
-const viewHero=new T.Vector3(),lookThrough={value:0};
+// Baked ambient occlusion at the feet of buildings and trees. Sample in
+// hillside coordinates on the receiving surfaces, including the pavers.
+const aoSize=512,occlusion=new Uint8Array(aoSize*aoSize);
+const aoMap=new T.DataTexture(occlusion,aoSize,aoSize,T.RedFormat);
+aoMap.minFilter=aoMap.magFilter=T.LinearFilter;
+const hem=new T.Vector3();
+function footprint(x,z,w,d,softness=.58){
+ const u=aoSize/48,v=aoSize*.5-.5;
+ for(let j=Math.max(0,Math.floor((z-d-softness)*u+v));j<=Math.min(aoSize-1,(z+d+softness)*u+v);j++)
+  for(let i=Math.max(0,Math.floor((x-w-softness)*u+v));i<=Math.min(aoSize-1,(x+w+softness)*u+v);i++){
+   const dist=Math.hypot(Math.max(0,Math.abs((i-v)/u-x)-w),Math.max(0,Math.abs((j-v)/u-z)-d));
+   occlusion[j*aoSize+i]=Math.max(occlusion[j*aoSize+i],218*(1-smooth(dist/softness))**2);
+  }
+}
 function townShader(shader){
- Object.assign(shader.uniforms,{viewHero:{value:viewHero},lookThrough,field:{value:field},candle:{value:C.amber}});
- shader.vertexShader='varying vec3 eyePos; varying vec3 townPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+ const kind=this.userData.finish;
+ Object.assign(shader.uniforms,{field:{value:field},patina:{value:kind},candle:{value:C.amber},
+  hem:{value:hem},contactMap:{value:aoMap}});
+ shader.vertexShader='varying vec3 townPos; varying vec3 unitPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
  #include <project_vertex>
- eyePos=mvPosition.xyz;
+ unitPos=position;
  #ifdef USE_INSTANCING
   townPos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
  #else
   townPos=(modelMatrix*vec4(transformed,1.)).xyz;
  #endif`);
- shader.fragmentShader=`varying vec3 eyePos;
- varying vec3 townPos;
- uniform vec3 viewHero,candle;
- uniform float lookThrough;
- uniform sampler2D field;
- `+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
- #include <clipping_planes_fragment>
- // Peel back only the foreground hiding the princess, even at low pitches.
- if(lookThrough>.0 && eyePos.z>viewHero.z+.32){
-  vec2 delta=eyePos.xy-viewHero.xy*(eyePos.z/viewHero.z);
-  float d=length(delta*vec2(1.,.78));
-  float r=lookThrough*(.87+min(1.2,(eyePos.z-viewHero.z)*.19));
-  if(d<r) discard;
- }`).replace('#include <opaque_fragment>',`
+ shader.fragmentShader=`varying vec3 townPos;
+ varying vec3 unitPos;
+ uniform vec3 candle,hem;
+ uniform int patina;
+ uniform sampler2D field,contactMap;
+ float grain(vec2 p){
+  vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
+ }
+ float wash(vec2 uv){
+  vec2 p=floor(uv),t=smoothstep(0.,1.,fract(uv));
+  return mix(mix(grain(p),grain(p+vec2(1.,0.)),t.x),
+             mix(grain(p+vec2(0.,1.)),grain(p+1.),t.x),t.y);
+ }
+ // Stagger the courses. Dissolve the mortar lines below pixel scale.
+ float courses(vec2 uv,float relief){
+  vec2 fw=fwidth(uv);
+  uv.x+=.5*mod(floor(uv.y),2.);
+  vec2 p=fract(uv);
+  float fade=1.-smoothstep(.15,.78,max(fw.x,fw.y));
+  float bed=smoothstep(-.008,.055+fw.y*.5,min(p.y,1.-p.y));
+  float joint=smoothstep(-.008,.042+fw.x*.5,min(p.x,1.-p.x));
+  float lip=exp(-abs(p.y-.115)*32.)*joint;
+  float surface=.88+.22*grain(floor(uv))+.12*(.5-p.y);
+  return mix(.98,surface+relief*(.23*lip-.40*(1.-bed*joint)),fade);
+ }
+ `+shader.fragmentShader.replace('#include <color_fragment>',`
+ #include <color_fragment>
+ if(patina==5){
+  float glass=.86+.40*(.5-unitPos.y)+.113*cos(unitPos.x*11.);
+  diffuseColor.rgb*=glass;
+ }else if(patina==8){
+  diffuseColor.a*=.44+.56*smoothstep(2.,16.,length(cameraPosition-townPos));
+ }else if(patina==9){
+  // Haze collects lower in each layer of the valley.
+  float mist=1.-smoothstep(-5.,11.,townPos.y);
+  diffuseColor.rgb+=candle.grb*mist*vec3(.12,.04,.31)*diffuseColor.r;
+ }
+ `).replace('#include <opaque_fragment>',`
  #ifdef STANDARD
   vec2 uvLight=(townPos.xz-vec2(2.,0.))/56.+.5;
+  vec2 hill=mat2(.95824388,.28595223,-.28595223,.95824388)*(townPos.xz-vec2(2.,0.));
+  float height=townPos.y-dot(hill,vec2(.035,-.158));
   float amount=texture2D(field,uvLight).r;
-  float height=townPos.y-dot(townPos.xz-vec2(2.,0.),vec2(-.01165,-.1614));
-  outgoingLight+=amount*diffuseColor.rgb*candle*3.2/(1.+.46*pow(abs(height-1.15),2.));
+  vec3 n=inverseTransformDirection(normal,viewMatrix);
+  vec2 side=mat2(.95824388,.28595223,-.28595223,.95824388)*n.xz;
+  vec2 wall=vec2(abs(side.x)>abs(side.y)?hill.y:hill.x,townPos.y);
+  outgoingLight+=amount*diffuseColor.rgb*candle*2.45/(1.+.8*pow(abs(height-1.12),2.));
+  if(height<.115&&height>-.1){
+   float feet=length(hill-hem.xy);
+   outgoingLight*=1.-.68*(1.-smoothstep(.17,.49,feet))*hem.z;
+  }
+  if(patina==1 || patina==2){
+   float contact=texture2D(contactMap,hill/48.+.5).r;
+   outgoingLight*=1.-.58*contact;
+   if(patina==1){
+    float tintNoise=wash(hill*1.42)-.5;
+    outgoingLight*=vec3(.96,.92,1.14)+vec3(.54,.36,.25)*tintNoise+
+     .16*(wash(hill*12.)-.5);
+   }else outgoingLight*=courses(hill*vec2(2.84,4.6),.7);
+  }else if(patina==3){
+   outgoingLight*=courses(wall*vec2(3.2,6.6),1.)*(.73+.42*max(0.,unitPos.y+.5));
+  }else if(patina==4){
+   outgoingLight*=courses((abs(n.y)>.8?hill:wall)*vec2(1.95,4.4),.65);
+  }else if(patina==6){
+   outgoingLight*=(.93+.14*wash(wall*4.))*(.78+.22*smoothstep(.24,.53,height));
+  }else if(patina==7){
+   outgoingLight*=.89+.22*wash(wall*vec2(34.,4.));
+  }
  #endif
  #include <opaque_fragment>`);
 }
@@ -421,8 +562,16 @@ function material(c){
  const lamp=c==='pane'||c==='burner',halo=c==='aura'||c==='~torch',flat=c[0]==='!';
  const color=lamp||c==='aura'?C.moon:halo?C.amber:flat?C[c.slice(1)]:C[c];
  const m=lamp||halo||flat?new T.MeshBasicMaterial({color,fog:lamp}):
-  new T.MeshStandardMaterial({color,flatShading:true,roughness:.81});
- if(halo)Object.assign(m,{transparent:true,alphaMap:falloff,blending:T.AdditiveBlending,depthWrite:false,opacity:.83});
+  new T.MeshStandardMaterial({color,flatShading:true});
+ const metal=['gold','copper','brass'].includes(c);
+ m.userData.finish=c==='aura'?8:['!near','!mid','!far'].includes(c)?9:['grass','moss'].includes(c)?1:['path','paving'].includes(c)?2:
+  ['brick','wine','slate','teal'].includes(c)?3:['stone','rail'].includes(c)?4:lamp?5:
+  ['ivory','apricot','clay','rose','cap'].includes(c)?6:['oak','beam'].includes(c)?7:0;
+ if(m.isMeshStandardMaterial){
+  m.roughness=metal?.32:[.76,.97,.89,.65,.92,.45,.96,.68][m.userData.finish];
+  m.metalness=metal?.47:0;
+ }
+ if(halo)Object.assign(m,{transparent:true,alphaMap:falloff,blending:T.AdditiveBlending,depthWrite:false,opacity:c==='aura'?.68:.57});
  m.onBeforeCompile=townShader;
  return mats[c]=m;
 }
@@ -448,7 +597,11 @@ function bake(hero=false){
   ms.forEach((m,i)=>mesh.setMatrixAt(i,m));
   if(hero){
    mesh.material=mesh.material.clone();
-   if(c==='!ink'){mesh.material.transparent=true;mesh.material.opacity=.41;mesh.material.depthWrite=false}
+   if(mesh.material.isMeshStandardMaterial){
+    const enamel=c==='gold'||c==='gem';
+    mesh.material.emissive.copy(C[c]).multiplyScalar(enamel?.34:c==='skin'?.223:.097);
+    if(c==='skin'||c==='hair'||c==='curl')mesh.material.flatShading=false;
+   }
   }
   if(['pane','aura','burner'].includes(c)){
    lights.push({mesh,c,owners:ms.map(m=>m.source)});
@@ -461,14 +614,14 @@ function bake(hero=false){
  }
  batches={};scene.add(group);return group;
 }
-function contact(x,y,z,a,b){
- put('tube','!ink',x,y,z,a,.022,b);
-}
 let rand=random(307);
 const pick=a=>a[Math.floor(rand()*a.length)];
-function tree(x,y,z,s){
+function tree(x,y,z,s,townTree=false){
  const slim=rand()<.46;
- put('tube','beam',x,y+.5*s,z,.12*s,s,.12*s);
+ const lift=townTree?1.47:0;
+ put('tube','beam',x,y+.5*(s+lift)-.05,z,.12*s,s+lift+.1,.12*s);
+ y+=lift;
+ if(townTree)s*=.78;
  if(slim){
   put('cone','pine',x,y+1.54*s,z,.55*s,2.7*s,.55*s);
   put('cone','leaf',x,y+1.95*s,z,.44*s,2.2*s,.44*s);
@@ -495,7 +648,8 @@ for(let i=0;i<68;i++){
 }
 for(let i=0;i<340;i++){
  const x=rand()*92-46,z=rand()*51-30;
- if(Math.abs(x-2)<23&&Math.abs(z)<15||z>12&&Math.abs(x)<14)continue;
+ const lx=.95824*(x-2)-.28595*z,lz=.28595*(x-2)+.95824*z;
+ if(Math.abs(lx)<24&&Math.abs(lz)<16.2||z>12&&Math.abs(x)<14)continue;
  const y=-2+1.76*Math.cos(x*.22+z*.21);
  put('rock','pine',x,y-4,z,6,5,6);
  tree(x,y+.2,z,.93+rand()*1.24);
@@ -522,7 +676,7 @@ for(let j=0;j<95;j++){
  const a=tau*scenery(),r=36+scenery()*20;
  put('rock','pine',Math.sin(a)*r,-8+scenery()*3,Math.cos(a)*r,10,5+scenery()*4,9,0,a);
 }
-box('teal',0,-10.4,0,180,1,180);
+box('marine',0,-10.4,0,180,1,180);
 // Stone foundations below the terrace and two turrets at the ends.
 box('rail',0,-3,34,54,15,9.7);
 for(let i=-8;i<=8;i++){
@@ -546,54 +700,151 @@ for(const side of [-1,1]){
 }
 bake();
 
+// Rows of piers, lintels and spandrels enclose a hollow room. The glass
+// sits behind the outer face. No wall or backing board spans an opening.
 function windowPane(x,y,z,w,h){
  const n=Math.floor(rand()*12);
- box('beam',x,y,z,w+.09,h+.1,.065);
  emitter={address,n};
- box('pane',x,y,z+.036,w,h,.03);
- box('beam',x,y,z+.059,.031,h,.025);
- box('cap',x,y-h/2-.04,z+.06,w+.13,.083,.14);
- put('glow','aura',x,y,z+.08,h*4,h*4,1);
+ box('pane',x,y,z-.116,w+.012,h+.012,.018);
+ for(const s of [-1,1]){
+  box('oak',x+s*(w/2+.019),y,z-.047,.041,h+.086,.164);
+  box('beam',x,y+s*(h/2+.018),z-.044,w+.104,.041,.168);
+ }
+ box('beam',x,y,z-.074,.022,h,.052);
+ box('oak',x,y+h*.19,z-.07,w,.023,.046);
+ box('cap',x,y-h/2-.047,z+.024,w+.14,.069,.175);
+ box('oak',x,y+h/2+.054,z+.025,w+.145,.043,.095);
+ put('glow','aura',x,y,z+.06,h*4.33,h*4.33,1);
 }
-function house(t){
+function facade(color,width,z,lo,hi,rows){
+ // Each row is [sill centre height, width, height, list of centres].
+ const strip=(left,right,bottom,top)=>{
+  if(right-left>.0001&&top-bottom>.0001)box(color,(left+right)/2,(bottom+top)/2,z-.087,
+   right-left,top-bottom,.174);
+ };
+ for(const [y,w,h,xs] of rows){
+  const bottom=y-h/2;
+  strip(-width/2,width/2,lo,bottom);
+  let left=-width/2;
+  for(const x of xs){
+   strip(left,x-w/2,bottom,bottom+h);left=x+w/2;
+   windowPane(x,y,z,w,h);
+  }
+  strip(left,width/2,bottom,bottom+h);
+  lo=bottom+h;
+ }
+ strip(-width/2,width/2,lo,hi);
+}
+function door(z,s,threshold){
+ // A level threshold with a stone riser deep enough for the steepest lot.
+ at(0,threshold,z,0,()=>{
+  box('stone',0,-.172,.113,.66*s,.34,.314);
+  box('cap',0,.013,.117,.63*s,.047,.302);
+  box('beam',0,.492*s,.045,.51*s,.97*s,.105);
+  for(let i=-2;i<=2;i++)box('oak',i*.078*s,.467*s,.106,.073*s,.855*s,.03);
+  for(const side of [-1,1]){
+   box('copper',side*.224*s,.476*s,.104,.048*s,.91*s,.075);
+   box('beam',-.099*s,(.454+side*.258)*s,.13,.177*s,.033*s,.028);
+   ball('brass',-.037*s,(.454+side*.258)*s,.148,.016,.016,.012);
+  }
+  box('cap',0,.992*s,.093,.59*s,.068,.2);
+  box('beam',0,.819*s,.129,.142*s,.142*s,.016,0,0,pi/4);
+  box('brass',0,.819*s,.139,.09*s,.09*s,.016,0,0,pi/4);
+  box('beam',.117*s,.45*s,.128,.053,.121,.027);
+  ball('gold',.117*s,.472*s,.162,.033,.034,.029);
+ });
+}
+let garden=random(52);
+function posy(x,y,z,s,flower){
+ put('rock','foliage',x,y,z,.106*s,.084*s,.091*s,.12,garden(),.34);
+ put('rock','leaf',x+.046*s,y+.058*s,z,.076*s,.049*s,.063*s,0,0,.39);
+ if(flower){
+  const k=.031*s;
+  for(let j=0;j<4;j++)put('rock',flower,x+k*Math.sin(j*pi/2),y+.071*s+k*Math.cos(j*pi/2),z+.057*s,k,k,k);
+  put('rock','gold',x,y+.071*s,z+.081*s,k*.77,k*.77,k*.6);
+ }
+}
+function house(t,i){
  const h=1.53+rand()*1.36,w=1.49+rand()*.42,d=1.62+rand()*.32;
  const roofColor=pick(['brick','wine','slate','teal','brick']);
  const wall=pick(['clay','ivory','apricot','rose','cap']);
- box(wall,0,(h-.4)/2,0,w,h+.4,d);
- box('stone',0,-.035,0,w+.09,.63,d+.09);
- box('beam',0,h-.88,0,w+.096,.082,d+.096);
- if(t.k==='gable')box('beam',0,h+1.27,0,.12,.115,d+.46);
+ const {x,z}=cell(i),across=t.f===2||t.f===8;
+ const dx=across?d:w,dz=across?w:d;
+ footprint(x,z,dx/2+.046,dz/2+.046);
+ solid(x,z,dx/2+.392,dz/2+.392);
+ const front=pi-Math.log2(t.f)*pi/2;
+ solid(x+(d/2+.162)*Math.sin(front),z+(d/2+.162)*Math.cos(front),across?.466:.65,across?.65:.466);
+ // The three envelopes follow the eaves, upper roof and ridge.
+ bound(i,dx/2+.18,dz/2+.18,h+.21);
+ bound(i,dx/2+.08,dz/2+.08,h+.88);
+ bound(i,(across&&t.k==='gable'?dx/2+.24:.68),(!across&&t.k==='gable'?dz/2+.24:.68),h+1.56);
+ box('stone',0,-.068,0,w+.09,.646,d+.09);
+ box('cap',0,.246,0,w+.106,.057,d+.106);
+ const belt=Math.max(.41,h-.925);
+ for(const s of [-1,1])box('beam',s*(w/2+.009),belt,0,.082,.074,d+.093);
+ box('beam',0,belt,-d/2,w,.074,.094);
+ if(belt>1.34)box('beam',0,belt,d/2,w,.074,.094);
+ if(t.k==='gable'){
+  box('beam',0,h+1.27,0,.12,.115,d+.46);
+  for(const j of [-1,1])for(const s of [-1,1]){
+   const a=(w+.35)*.25;
+   box('oak',s*a,h+.644,j*(d/2+.184),.075,Math.hypot(a*2,1.27),.075,0,0,s*Math.atan2(a*2,1.27));
+  }
+ }
  if(t.k==='spire')ball('gold',0,h+1.3,0,.09,.14,.09);
+ if(t.k==='hip')box('beam',0,h+1.29,0,(w+.35)*.33,.081,(d+.36)*.33);
  box('beam',0,h,0,w+.23,.16,d+.21);
+ box('oak',0,h-.101,0,w+.147,.061,d+.143);
  put(t.k,roofColor,0,h+.65,0,w+.35,1.27,d+.36);
  if(t.k!=='spire'&&rand()<.72){
   box('stone',w*.26,h+.82,-.36,.27,1.31,.3);
   box('beam',w*.26,h+1.5,-.36,.34,.11,.38);
+  box('copper',w*.26,h+1.409,-.36,.29,.062,.329);
  }
- for(let i=0;i<4;i++)at(0,0,0,i*pi/2,()=>{
-  const a=i%2?d:w,z=(i%2?w:d)/2;
-  if(i===0)box('beam',0,.38,z,.42,1.05,.13);
+ for(let j=0;j<4;j++)at(0,0,0,j*pi/2,()=>{
+  const a=j%2?d:w,depth=(j%2?w:d)/2;
+  const pair=[-a*.26,a*.26],rows=[];
+  // Preserve the seeded pane sequence, even for two-storey houses.
+  if(h>2.27&&j!==0)rows.push([.68,.26,.42,pair]);
+  rows.push([h-.51,.28,.49,pair]);
+  facade(wall,a,depth,.25,h-.07,rows);
   for(const side of [-1,1]){
-   box('beam',side*(a/2-.048),h/2,z,.081,h,.072);
-   windowPane(side*a*.26,h-.51,z,.28,.49);
-   if(h>2.27&&i!==0)windowPane(side*a*.26,.62,z,.26,.42);
+   box('beam',side*(a/2-.039),h/2+.125,depth,.094,h-.25,.081);
+   if(h>2.12)box('oak',side*(a/2-.18),h-.248,depth+.022,.062,.39,.043,0,0,side*-.79);
+  }
+  if(j===0){
+   const threshold=[0,.158,.035,-.158,-.035][1+Math.log2(t.f)]*(depth+.16)+.074;
+   door(depth,1,threshold);
+   if(h>1.95)for(const side of [-1,1]){
+    const x=side*a*.26,y=h-.887;
+    box('copper',x,y,depth+.071,.427,.112,.18);
+    box('brass',x,y+.046,depth+.071,.463,.038,.194);
+    for(let k=-2;k<=2;k++)posy(x+k*.089,y+.099,depth+.106,.77,k%2===0?(i%2?'petal':'blush'):null);
+   }
   }
  });
 }
-function churchTower(){
- box('ivory',0,2.66,0,1.96,5.95,1.96);
- box('beam',0,.36,1,.75,1.33,.12);
- for(let i=0;i<4;i++)at(0,0,0,i*pi/2,()=>{
-  for(const s of [-1,1]){
-   box('cap',s*.94,2.6,.94,.22,6,.22);
-   windowPane(s*.28,4.91,1,.29,.78);
-   windowPane(s*.31,1.61,1,.24,1);
-  }
+function churchTower(i){
+ bound(i,1.14,1.14,6.49);
+ bound(i,.88,.88,7.54);
+ bound(i,.54,.54,9.49);
+ const p=cell(i);footprint(p.x,p.z,1.04,1.04);
+ solid(p.x,p.z,1.38);solid(p.x,p.z+1.16,.7,.47);
+ door(1,1.18,-.071);
+ for(let j=0;j<4;j++)at(0,0,0,j*pi/2,()=>{
+  facade('ivory',2,1,-.36,5.6,[[1.76,.24,1,[-.31,.31]],[4.91,.29,.78,[-.28,.28]]]);
+  box('cap',.94,2.67,.94,.22,6.03,.22);
   put('spire','slate',.94,6.04,.94,.37,.85,.37);
   put('tube','beam',0,3.56,1,.62,.12,.62,pi/2);
-  put('tube','!flame',0,3.56,1.08,.52,.065,.52,pi/2);
-  box('ink',0,3.75,1.13,.06,.42,.04);
-  box('ink',.11,3.5,1.13,.31,.067,.05,0,0,-.55);
+  put('tube','brass',0,3.56,1.063,.562,.043,.562,pi/2);
+  put('tube','!flame',0,3.56,1.088,.514,.035,.514,pi/2);
+  for(let k=0;k<12;k++){
+   const a=k*pi/6;
+   box('oak',.438*Math.sin(a),3.56+.438*Math.cos(a),1.115,.034,k%3?.052:.104,.019,0,0,-a);
+  }
+  box('ink',0,3.743,1.13,.045,.413,.04);
+  box('ink',.11,3.5,1.13,.31,.053,.05,0,0,-.55);
+  ball('gold',0,3.56,1.16,.052,.052,.047);
  });
  for(const y of [2.7,4.3,5.56])box('stone',0,y,0,2.23,.17,2.23);
  put('spire','slate',0,7.11,0,2.26,3.1,2.26);
@@ -673,63 +924,142 @@ function populate({seed,cells,church}){
 }
 function streetLamp(post){
  const x=.74,z=.74;
- put('tube','stone',x,.1,z,.15,.2,.15);
- put('tube','beam',x,.62,z,.054,1.24,.054);
- for(const h of [.22,.99,1.12,1.49])put('tube','gold',x,h,z,.095,.05,.095);
- box('beam',x,1.12,z,.32,.065,.32);
- emitter=post;
- box('burner',x,1.31,z,.224,.33,.224);
- for(const a of [-.12,.12])for(const b of [-.12,.12])box('beam',x+a,1.31,z+b,.028,.36,.028);
- put('spire','beam',x,1.59,z,.41,.235,.41);
- put('jewel','gold',x,1.73,z,.056,.1,.056);
+ const base=ground(x,z);
+ footprint(post.x,post.z,.13,.13,.24);
+ solid(post.x,post.z,.49,.49,true);
+ bound(post.i,.206,.206,1.85+base,x,z);
+ at(x,base,z,0,()=>{
+  put('tube','stone',0,.071,0,.163,.211,.163);
+  put('tube','brass',0,.194,0,.132,.048,.132);
+  put('skirt','beam',0,.285,0,.101,.151,.101);
+  put('tube','beam',0,.65,0,.054,.92,.054);
+  for(const h of [.36,.95,1.064,1.48])put('tube','brass',0,h,0,.088,.05,.088);
+  put('skirt','copper',0,1.043,0,.139,.132,.139,pi);
+  box('beam',0,1.12,0,.32,.065,.32);
+  emitter=post;
+  box('burner',0,1.31,0,.224,.33,.224);
+  for(const a of [-.12,.12])for(const b of [-.12,.12])box('beam',a,1.31,b,.028,.36,.028);
+  for(const h of [1.161,1.451])box('brass',0,h,0,.269,.021,.269);
+  box('beam',0,1.482,0,.398,.042,.398);
+  put('spire','copper',0,1.59,0,.41,.235,.41);
+  put('jewel','gold',0,1.73,0,.061,.11,.061);
+ });
 }
-
+// Occluder extents in the unrotated town. Never clip fragments of an object.
+const skyline=[],obstacles=[];
+function solid(x,z,w,d=w,round=false){obstacles.push({x,z,w,d,round})}
+function bound(i,w,d,h,ox=0,oz=0){
+ const {x,z}=cell(i);
+ skyline.push({x:x+ox,z:z+oz,w,d,top:ground(x,z)+h,i});
+}
 function district(cells){
- at(2,0,0,.29,()=>{
+ skyline.length=obstacles.length=0;occlusion.fill(0);garden=random(layout.seed^614);
+ at(2,0,0,angle,()=>{
+  const slope=new T.Matrix4().set(1,0,0,0,.035,1,-.158,0,0,0,1,0,0,0,0,1);
+  // A single inclined slab avoids seams between adjacent lots.
+  const townFrame=frame;
+  frame=frame.clone().multiply(slope);
+  box('grass',0,-.39,0,W*step,.78,H*step);
+  box('stone',0,-4.46,0,W*step+.04,8.19,H*step+.04);
+  for(let j=0;j<4;j++){
+   const n=j%2?H:W;
+   at(0,0,0,-j*pi/2,()=>{
+    const z=-(j%2?W:H)*step/2;
+    box('moss',0,-.822,z-1.624,n*step+(j%2?0:6.48),1.51,3.28);
+    box('stone',0,-4.926,z-1.593,n*step+(j%2?0:6.48),7.36,3.31);
+   });
+  }
+  frame=townFrame;
+  const copse=random(851);
+  for(let j=0;j<4;j++){
+   const n=j%2?H:W;
+   for(let i=0;i<n*3;i++){
+    const u=step*((i+copse())/3-n/2),v=-(j%2?W:H)*step/2-.56-1.98*copse();
+    const x=[u,-v,-u,v][j],z=[v,u,-v,-u][j];
+    const h=.52+copse()*.84,y=ground(x,z);
+    put('rock',i%3?'foliage':'leaf',x,y-.29,z,h,h*.89,h,.11,copse(),.22);
+    if(i%3===1){
+     put('cone','pine',x,y+.88*h,z,h*.676,h*2.51,h*.676);
+     put('cone','leaf',x,y+1.515*h,z,h*.51,h*1.86,h*.51);
+    }
+   }
+  }
   for(const i of ids){
-   const x=(i%W-8)*step,z=(Math.floor(i/W)-5)*step,y=-.158*z+.035*x;
+   const {x,z}=cell(i),y=ground(x,z);
    const t=cells[i];
    address=addresses[i];
    at(x,y,z,0,()=>{
     const prev=frame;
-    frame=frame.clone().multiply(new T.Matrix4().set(1,0,0,0,.035,1,-.158,0,0,0,1,0,0,0,0,1));
-    box(pick(['grass','moss']),0,-4,0,step,8,step);
+    frame=frame.clone().multiply(slope);
+    rand(); // Keep the original per-lot PRNG sequence.
     if(t.r){
-     box('path',0,.021,0,1.06,.048,1.06);
-     for(let d=0;d<4;d++)if(t.r>>d&1)at(0,0,0,-d*pi/2,()=>{
-      box('path',0,.021,-.9025,1.06,.048,.745);
-      for(let j=-1;j<=1;j+=2)box('cap',j*.554,.052,-.88,.082,.096,.79);
+     box('paving',0,.019,0,1.06,.052,1.06);
+     for(let d=0;d<4;d++)at(0,0,0,-d*pi/2,()=>{
+      const front=cells[neighbors[i][d]].f&(1<<((d+2)%4));
+      if(t.r>>d&1){
+       box('paving',0,.019,-.9025,1.06,.052,.745);
+       for(const j of [-1,1])for(let k=0;k<3;k++)
+        box('cap',j*.556,.038,-.654-k*.2483,.072,.079,.242);
+      }else if(front){
+       for(let j=0;j<5;j++)box('path',0,.017,-.651-j*.245,.596,.047,.23);
+      }else{
+       for(let j=-1;j<=1;j++)box('cap',j*.353,.038,-.549,.344,.079,.069);
+      }
      });
-     if(posts.has(i))streetLamp(posts.get(i));
-     // A paving rosette under each lamp, aligned with the hillside.
      if(posts.has(i)){
       put('tube','stone',0,.05,0,.408,.014,.408,0,pi/8);
       put('tube','cap',0,.059,0,.36,.01,.36,0,pi/8);
       for(let j=0;j<4;j++)at(0,0,0,j*pi/2,()=>put('jewel','gold',0,.066,.16,.063,.018,.14));
      }
-    }else if(!t.w)contact(0,.016,0,t.f?1.22:.84,t.f?1.19:.69);
+     // Low clumps of wildflowers just beyond the paving.
+     for(let k=0;k<4;k++){
+      const u=(k%2?1:-1)*(.77+garden()*.33),v=(k<2?1:-1)*(.76+garden()*.35);
+      if(garden()>.47&&(u<0||v<0||!posts.has(i))){
+       for(let j=0;j<3;j++)posy(u+j*.084-.08,.024,v+.039*Math.sin(j),.68+j*.18,j===1?(i%3?'ivory':'petal'):null);
+      }
+     }
+    }
     frame=prev;
+    if(posts.has(i))streetLamp(posts.get(i));
     if(t.w){
      const corner=t.w!==5&&t.w!==10;
-     const len=t.w===10?step+.01:.65;
-     const dep=t.w===5?step+.01:.65;
-     if(corner)for(let d=0;d<4;d++)if(t.w>>d&1)
-      at(0,0,0,-d*pi/2,()=>box('stone',0,.36,-.89,.65,1.5,.83));
-     box('stone',0,.36,0,len,1.5,dep);
-     box('cap',0,1.13,0,len+.09,.14,dep+.09);
-     for(let a=-1;a<=1;a++)box('stone',t.w===10?a*.87:0,1.32,t.w===5?a*.87:0,.46,.38,.47);
-     if(corner||i%7===0){
-      box('stone',0,.84,0,1.6,2.47,1.6);
+     const tower=corner||i%7===0;
+     const len=t.w===10?step:.65,dep=t.w===5?step:.65;
+     bound(i,corner?1.31:len/2,corner?1.31:dep/2,1.52);
+     if(!tower){
+      box('stone',0,.312,0,len,1.61,dep);
+      box('cap',0,1.13,0,len+.038,.14,dep+.038);
+      for(let a=-1;a<=1;a++)box('stone',t.w===10?a*.87:0,1.32,t.w===5?a*.87:0,.46,.38,.47);
+     }else{
+      for(let d=0;d<4;d++)if(t.w>>d&1)
+       at(0,0,0,-d*pi/2,()=>box('stone',0,.29,-1.016,.65,1.61,.52));
+      bound(i,.986,.986,3.87);
+      footprint(x,z,.81,.81);
+      at(0,0,0,i<W?0:i>=N-W?pi:i%W===0?pi/2:-pi/2,()=>{
+       facade('stone',1.6,.8,-.49,2.08,[[1.54,.25,.49,[0]]]);
+       box('stone',0,.795,-.711,1.6,2.57,.178);
+       for(const s of [-1,1])box('stone',s*.712,.795,0,.176,2.57,1.6);
+      });
       box('cap',0,2.09,0,1.8,.21,1.8);
       put('spire','slate',0,3,0,1.96,1.72,1.96);
-      windowPane(0,1.44,.81,.25,.49);
      }
-    }else if(t.k==='church')churchTower();
-    else if(t.k==='tree')tree(0,0,0,.76+rand()*.52);
-    else if(t.f)at(0,0,0,pi-Math.log2(t.f)*pi/2,()=>house(t));
+    }else if(t.k==='church')churchTower(i);
+    else if(t.k==='tree'){
+     const scale=.76+rand()*.52;
+     bound(i,.89,.8,1.44+2.31*scale);
+     footprint(x,z,.25,.25,.83);
+     solid(x,z,.58,.58,true);
+     tree(0,0,0,scale,true);
+     for(let k=0;k<9;k++){
+      const a=k*2.4,r=.28+garden()*.26;
+      const px=r*Math.sin(a),pz=r*Math.cos(a);
+      posy(px,ground(px,pz)+.054,pz,1.65,k%3?null:'petal');
+     }
+    }else if(t.f)at(0,0,0,pi-Math.log2(t.f)*pi/2,()=>house(t,i));
    });
   }
  });
+ aoMap.needsUpdate=true;
  return bake();
 }
 // Castle terrace
@@ -757,6 +1087,14 @@ for(const x of [-5.4,4.15]){
  put('spire','beam',x,8.15,29.54,.78,.39,.78);
  ball('gold',x,8.39,29.54,.096,.14,.096);
  put('glow','~torch',x,7.66,29.92,3.4,3.4,1);
+ for(let j=0;j<12;j++){
+  const u=(j-5.5)*.287,v=6.982-Math.max(0,.81-Math.abs(u))*.61;
+  for(let k=0;k<6;k++){
+   const a=tau*k/6;
+   ball(j%2?'petal':'blush',x+u+.075*Math.cos(a),v+.073*Math.sin(a),30.198,.062,.066,.044);
+  }
+  ball('gold',x+u,v,30.243,.052,.052,.042);
+ }
  for(let j=0;j<96;j++){
   const u=rand()*3.6-1.8,v=6.9-Math.max(0,.8-Math.abs(u))*rand()*1.04;
   put('rock',j%6?pick(['pine','leaf']):pick(['silk','blush']),x+u,v+rand()*.2,29.96+rand()*.18,.145,.112,.127,0,rand(),u*3);
@@ -783,7 +1121,7 @@ dress('trim',[[1.117,.18,0],[1.111,.246,0]]);
 dress('drape',[[1.064,.78,.16],[.86,1.4,.05],[.36,2.07,0]]);
 dress('lace',[[1.08,.78,.16],[1.06,.86,.16]]);
 at(0,0,0,-.54,()=>{
- contact(0,.028,0,1.19,1.16);
+ 
  for(const [g,c] of [['gown','silk'],['trim','gold'],['drape','blush'],['lace','gold']])
   put(g,c,0,0,0,1,1,1);
  put('skirt','silk',0,2.31,0,.54,.76,.42,pi);
@@ -795,17 +1133,37 @@ at(0,0,0,-.54,()=>{
   ball('skin',s*.644,2.212,-.083,.136,.389,.143,.23,0,s*.23);
   ball('blush',s*.723,1.925,-.298,.132,.138,.326,.19);
   ball('skin',s*.73,1.884,-.59,.127,.13,.164);
+  put('tube','gold',s*.73,1.904,-.488,.145,.046,.145,pi/2+.18);
+  for(let j=0;j<4;j++){
+   const a=j*.41-.48;
+   ball('gold',s*(.51+.303*Math.cos(a)),2.513+.32*Math.sin(a),-.079,.032,.033,.032);
+  }
   ball('berry',s*.266,2.015,.422,.321,.21,.136,0,0,s*.36);
   ball('berry',s*.235,1.575,.743,.143,.562,.078,-.54,0,s*.39);
  }
  put('jewel','gold',0,2.03,.57,.17,.18,.1);
+ for(let i=-6;i<=6;i++){
+  const a=i*.196;
+  ball('ivory',.428*Math.sin(a),2.586+.17*(1-Math.cos(a)),-.353*Math.cos(a),.042,.042,.042);
+ }
+ put('jewel','gold',0,2.479,-.359,.136,.158,.065);
+ put('jewel','gem',0,2.48,-.41,.081,.106,.051);
+ for(let i=0;i<20;i++){
+  const a=tau*(i+.5)/20,r=1.091;
+  const h=.74+.16*Math.cos(5*a);
+  ball('gold',r*Math.sin(a),h,r*Math.cos(a),.036,.04,.036);
+ }
  at(0,3.309,0,-.32,()=>{
   ball('skin',0,0,-.08,.553,.603,.554);
-  ball('skin',0,-.077,-.624,.072,.072,.083);
+  ball('skin',0,-.069,-.619,.059,.051,.061);
+  for(let j=-3;j<=3;j++)ball('berry',j*.023,-.202+j*j*.0025,-.598,.018,.013,.017);
   ball('hair',0,.139,.113,.645,.686,.637);
   ball('curl',0,.611,.421,.391,.387,.386);
   for(const s of [-1,1]){
-   ball('ink',s*.235,.019,-.563,.046,.07,.032);
+   ball('ink',s*.221,.019,-.58,.047,.071,.037);
+   ball('!moon',s*.221+.009,.045,-.613,.014,.016,.012);
+   ball('petal',s*.315,-.093,-.52,.062,.028,.019,0,-s*.55);
+   ball('hair',s*.221,.145,-.55,.077,.017,.023,0,-s*.4,-s*.18);
    ball('skin',s*.531,-.055,-.085,.096,.15,.097);
    put('jewel','gold',s*.575,-.257,-.105,.057,.129,.059);
    put('jewel','gem',s*.575,-.377,-.105,.069,.101,.071);
@@ -820,6 +1178,12 @@ at(0,0,0,-.54,()=>{
      .15+r*Math.cos(a)+j*.047,.211-j*.011,.435,.204,0,0,.27*Math.cos(i+j));
    }
   }
+  for(let i=-6;i<=6;i++){
+   const a=i*.19;
+   ball(i%3?'ivory':'gold',.628*Math.sin(a),.356+.165*(1-Math.cos(a)),.196+.646*Math.cos(a),.048,.05,.048);
+  }
+  put('jewel','gold',0,.294,.879,.126,.188,.062);
+  put('jewel','gem',0,.294,.927,.085,.136,.046);
   put('tube','gold',0,.683,-.067,.493,.146,.49);
   for(let j=0;j<9;j++){
    const a=tau*j/9,x=.439*Math.sin(a),z=.442*Math.cos(a)-.067;
@@ -840,45 +1204,62 @@ at(0,0,0,-.54,()=>{
 const princess=bake(true);
 // World-space gliding follows the slope. The same clearance test is used
 // for manual steering, the compass, and every segment of a tapped route.
-const player={x:0,z:0},grid=step/5,gx=37,gz=22,stride=gx*2+1;
+const player={x:0,z:0},grid=step/5,gx=38,gz=23,stride=gx*2+1;
+const limitX=19.08,limitZ=11.43;
 const tileUnder=(x,z)=>(Math.round(z/step)+5)*W+Math.round(x/step)+8;
+// Minkowski-expanded lots and steps. Round obstacles keep a walking
+// lane around the plinths. Use the same swept test for every control.
 function clear(x,z){
- if(Math.abs(x)>19.08||Math.abs(z)>11.43)return false;
- const i=tileUnder(x,z),t=layout.cells[i];
- if(t.r)return true;
- const dx=x-(i%W-8)*step,dz=z-(Math.floor(i/W)-5)*step;
- if(t.k==='tree')return dx*dx+dz*dz>.51**2;
- const r=t.k==='church'?1.27:1.22;
- return Math.abs(dx)>r||Math.abs(dz)>r;
+ return Math.abs(x)<=limitX&&Math.abs(z)<=limitZ&&lineClear({x,z},{x,z});
 }
-let obstacles=[];
-// Test whole segments, including the sliver near a house corner that a
-// sequence of point samples can miss. Boxes use their two axes and the
-// segment normal. Trees use the nearest point on the segment.
 function lineClear(a,b){
  const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x);
  const top=Math.min(a.z,b.z),bottom=Math.max(a.z,b.z);
  const dx=b.x-a.x,dz=b.z-a.z,len2=dx*dx+dz*dz;
- const span=Math.abs(dx)+Math.abs(dz);
- for(const {x,z,r,tree} of obstacles){
-  if(x+r<left||x-r>right||z+r<top||z-r>bottom)continue;
+ for(const {x,z,w,d,round} of obstacles){
+  if(x+w<left||x-w>right||z+d<top||z-d>bottom)continue;
   const u=x-a.x,v=z-a.z;
-  if(tree){
+  if(round){
    const f=len2?clamp((u*dx+v*dz)/len2,0,1):0;
-   if((u-f*dx)**2+(v-f*dz)**2<=r*r)return false;
-  }else if(Math.abs(u*dz-v*dx)<=r*span)return false;
+   if((u-f*dx)**2+(v-f*dz)**2<=w*w)return false;
+  }else if(Math.abs(u*dz-v*dx)<=w*Math.abs(dz)+d*Math.abs(dx))return false;
  }
  return true;
 }
-let nodes=[],route=[],guide=null,goal=null,navTime=0;
+function advance(x,z){
+  const prev={...player};
+  player.x=x;player.z=z;
+  while(escapeRoute.length>1&&lineClear(player,escapeRoute[1]))escapeRoute.shift();
+  if(lineClear(player,escapeRoute[0]))return;
+  // A hand-steered turn can round a plinth inside one grid interval.
+  // Remember the last visible bend until we can see a linked node again.
+  const ix=Math.round(x/grid)+gx,iz=Math.round(z/grid)+gz;
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+   const n=nodes[(iz+j)*stride+ix+i];
+   if(n&&lineClear(n,player)){escapeRoute=[n];return}
+  }
+  escapeRoute.unshift(prev);
+}
+function glide(dx,dz){
+ const can=(x,z)=>Math.abs(x)<=limitX&&Math.abs(z)<=limitZ&&lineClear(player,{x,z});
+ const nx=player.x+dx,nz=player.z+dz;
+ if(can(nx,nz)){advance(nx,nz);return}
+ for(const o of obstacles)if(o.round&&sq(o,{x:nx,z:nz})<=o.w**2){
+  // Move along the tangent, including a gentle deflection on a head-on hit.
+  const tx=(player.z-o.z)/o.w,tz=(o.x-player.x)/o.w;
+  const along=dx*tx+dz*tz;
+  const step=(along<0?-1:1)*Math.max(Math.abs(along),.4*Math.hypot(dx,dz));
+  const x=player.x+tx*step,z=player.z+tz*step;
+  if(can(x,z)){advance(x,z);return}
+ }
+ if(can(nx,player.z))advance(nx,player.z);
+ if(can(player.x,nz))advance(player.x,nz);
+}
+let nodes=[],escapeRoute=[],route=[],guide=null,goal=null,navTime=0;
 function buildGrid(){
- obstacles=ids.filter(i=>!edge(i)&&!layout.cells[i].r).map(i=>{
-  const t=layout.cells[i],tree=t.k==='tree';
-  return {...cell(i),tree,r:tree?.51:t.k==='church'?1.27:1.22};
- });
  nodes=[];
  for(let iz=-gz;iz<=gz;iz++)for(let ix=-gx;ix<=gx;ix++){
-  const x=ix*grid,z=iz*grid,i=tileUnder(x,z);
+  const x=clamp(ix*grid,-limitX,limitX),z=clamp(iz*grid,-limitZ,limitZ),i=tileUnder(x,z);
   nodes.push(clear(x,z)?{x,z,road:!!layout.cells[i].r,links:[]}:null);
  }
  nodes.forEach((p,i)=>{
@@ -891,6 +1272,10 @@ function buildGrid(){
   }
  });
  for(const p of lanterns)p.node=nodes[(gz+Math.round(p.road.z/grid))*stride+gx+Math.round(p.road.x/grid)];
+ const linked=new Set([startLamp.node]);
+ for(const n of linked)for(const [q] of n.links)linked.add(q);
+ nodes=nodes.map(n=>linked.has(n)?n:null);
+ escapeRoute=[startLamp.node];
 }
 function distances(){
  let start=null,dist=Infinity;
@@ -899,7 +1284,8 @@ function distances(){
   const d=sq(n,player);
   if(d<dist&&lineClear(player,n)){dist=d;start=n}
  }
- if(!start)return;
+ if(start)escapeRoute=[start];
+ else start=escapeRoute[escapeRoute.length-1];
  const queue=[start];start.cost=0;
  for(const n of queue){
   n.queued=false;
@@ -914,6 +1300,7 @@ function pathTo(node){
  const path=[];
  for(let q=node;q;q=q.prev)path.push(q);
  path.reverse();
+ if(escapeRoute.length>1)path.unshift(...escapeRoute.slice(0,-1));
  // Keep the road bends but remove intermediate points on a clear path.
  const simplified=[];
  let here=player;
@@ -925,6 +1312,7 @@ function pathTo(node){
 }
 function cancelPath(){route=[];goal=null;navTime=0}
 function travel(x,z,chosen=null){
+ progress(timeNow());
  if(phase!=='play')return;
  distances();
  let to=chosen?.node;
@@ -935,7 +1323,10 @@ function travel(x,z,chosen=null){
    if(d<best){best=d;to=n}
   }
  }
- if(to&&isFinite(to.cost)){route=pathTo(to);goal=to;navTime=0}
+ if(to&&isFinite(to.cost)){
+  route=pathTo(to);goal=to;navTime=0;
+  cue('route',580,825,.078,.16);
+ }else cue('blocked',162,110);
 }
 function pointNeedle(now){
  if(now>=navTime){
@@ -950,7 +1341,7 @@ function pointNeedle(now){
  }
  const dir=(route.length?route:guide)?.find(q=>sq(q,player)>.12);
  if(!dir)return;
- const rotation=Math.atan2(dir.x-player.x,player.z-dir.z)+yaw-angle;
+ const rotation=Math.atan2(dir.x-player.x,player.z-dir.z)+viewYaw-angle;
  $('needle').setAttribute('transform','rotate('+(rotation*180/pi)+' 38 38)');
 }
 const keys=new Set(),stick={x:0,y:0};
@@ -958,7 +1349,7 @@ function steering(){
  const held=(a,b)=>+(keys.has(a)||keys.has(b));
  let dx=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+stick.x;
  let dz=held('KeyS','ArrowDown')-held('KeyW','ArrowUp')+stick.y;
- const n=Math.max(1,Math.hypot(dx,dz)),a=yaw-angle;
+ const n=Math.max(1,Math.hypot(dx,dz)),a=viewYaw-angle;
  return {x:(dx*Math.cos(a)+dz*Math.sin(a))/n,z:(dz*Math.cos(a)-dx*Math.sin(a))/n};
 }
 let facing=0,moving=false;
@@ -974,18 +1365,15 @@ function move(dt){
    if(len<1e-5){route.shift();continue}
    x=(q.x-player.x)/len;z=(q.z-player.z)/len;d=Math.min(d,len);
   }
-  const nx=player.x+d*x,nz=player.z+d*z;
-  // Every auto-glide segment has already passed the continuous test.
-  if(!manual||clear(nx,nz)){player.x=nx;player.z=nz}
-  else{
-   if(clear(nx,player.z))player.x=nx;
-   if(clear(player.x,nz))player.z=nz;
-  }
+  if(manual)glide(d*x,d*z);
+  else advance(player.x+d*x,player.z+d*z);
   distance-=d;
  }
+ if(route.length&&sq(route[0],player)<1e-10)route.shift();
  if(!route.length)goal=null;
  moving=sq(player,{x:ox,z:oz})>1e-10;
  if(moving){
+  cue('glide',248,370,.026,.215,.39);
   const target=Math.atan2(ox-player.x,oz-player.z)+angle+.54;
   facing+=Math.atan2(Math.sin(target-facing),Math.cos(target-facing))*(1-Math.exp(-dt*12));
  }
@@ -1003,6 +1391,23 @@ function enableAudio(){
   }
   if(audio.state==='suspended')audio.resume().catch(()=>{});
  }catch{soundOn=false;showSound()}
+}
+// Short contact sounds, separate from the resonant flame and bell modes.
+// Rate limit continuous gestures independently of the rendering frame rate.
+const heard={};
+function cue(kind,hz,end,level=.055,length=.12,interval=.09){
+ if(!audio||!master||!soundOn||suspended)return;
+ const t=audio.currentTime;
+ if(t-(heard[kind]??-1)<interval)return;
+ heard[kind]=t;
+ const tap=audio.createOscillator(),env=audio.createGain();
+ tap.type='sine';
+ tap.frequency.setValueAtTime(hz,t);
+ tap.frequency.exponentialRampToValueAtTime(end,t+length);
+ env.gain.setValueAtTime(.0001,t);
+ env.gain.exponentialRampToValueAtTime(level,t+.008);
+ env.gain.exponentialRampToValueAtTime(.0001,t+length);
+ tap.connect(env).connect(master);tap.start(t);tap.stop(t+length+.012);
 }
 function showSound(){
  $('sound').textContent=soundOn?'Sound on':'Sound off';
@@ -1024,6 +1429,7 @@ function strike(bell=false,delay=0,level=1){
  }
 }
 $('sound').onclick=()=>{
+ if(soundOn)cue('mute',528,234,.09,.054);
  soundOn=!soundOn;
  if(soundOn)enableAudio();
  if(master)master.gain.setTargetAtTime(soundOn?.46:0,audio.currentTime,.02);
@@ -1041,25 +1447,29 @@ function makeDust(capacity,markers=false){
  g.setAttribute('shape',new T.InterleavedBufferAttribute(f,2,6));
  const mat=new T.ShaderMaterial({
   uniforms:{pixels:{value:1}},transparent:true,depthWrite:false,depthTest:!markers,
-  blending:markers?T.NormalBlending:T.AdditiveBlending,
+  blending:T.NormalBlending,
   vertexShader:`attribute vec3 tint;attribute vec2 shape;
    uniform float pixels; varying vec3 col; varying float style;
    void main(){
     vec4 v=modelViewMatrix*vec4(position,1.);
     gl_Position=projectionMatrix*v;col=tint;style=shape.y;
-    gl_PointSize=clamp(shape.x*pixels/max(.1,-v.z),${markers?'10.,58.':'1.,340.'});
+    gl_PointSize=clamp(shape.x*pixels/max(.1,-v.z),${markers?'14.,52.':'1.,235.'});
    }`,
   fragmentShader:`varying vec3 col; varying float style;
    void main(){
     vec2 p=abs(gl_PointCoord*2.-1.);
     float r=length(p),crossRay=p.x+p.y+7.*p.x*p.y;
     float strength=pow(max(0.,1.-r),3.);
-    if(style>.5)strength+=max(0.,1.-crossRay)*1.8;
+    if(style>.5)strength+=max(0.,1.-crossRay)*1.4;
     if(style>1.5){
      float edge=p.x*1.27+p.y+3.9*p.x*p.y;
      strength=smoothstep(1.,1.08,1.95-edge)*.98;
      gl_FragColor=vec4(mix(col*2.,col*.055,smoothstep(.55,.75,edge)),strength);
-    }else gl_FragColor=vec4(col,min(1.,strength));
+    }else{
+     float lum=max(col.r,max(col.g,col.b));
+     float energy=min(1.,lum);
+     gl_FragColor=vec4(col/max(.1,energy),min(1.,strength)*energy*(style>.5?.94:.48));
+    }
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`
@@ -1102,8 +1512,8 @@ function embers(t){
  // Her hand lantern shines throughout the descent and in the lanes.
  const size=princess.scale.x;
  const hand=princess.localToWorld(new T.Vector3(.73,1.54,-.72).applyAxisAngle(up,-.54));
- dust.dot(hand.x,hand.y,hand.z,C.flame,2.35*size,.93);
- dust.dot(hand.x,hand.y,hand.z,C.moon,.61*size,1,1);
+ dust.dot(hand.x,hand.y,hand.z,C.flame,1.7*size,.48);
+ dust.dot(hand.x,hand.y,hand.z,C.flame,.31*size,.72,1);
  if(goal){
   const dest=world(goal.x,goal.z,.11);
   for(let i=0;i<16;i++){
@@ -1119,8 +1529,9 @@ function embers(t){
 function shine(p,t){
  const {x,y,z}=p.pos,f=p.level;
  if(f>0){
-  dust.dot(x,y,z,C.amber,2.59,f*1.29);
-  dust.dot(x,y+.02,z,C.moon,.95,f*1.2,1);
+  const far=smooth((camera.position.distanceTo(p.pos)-2.7)/16);
+  dust.dot(x,y,z,C.amber,1.58+far*1.53,f*(.21+.64*far));
+  if(far>.05)dust.dot(x,y+.36,z,C.flame,.49+.18*far,f*far*.88,1);
   for(let i=0;i<4;i++){
    const a=t*1.9+p.i*4+i*1.6,k=(t*.39+p.i*.7+i*.25)%1;
    dust.dot(x+Math.sin(a)*.196,y+.15+k*.7,z+Math.cos(a)*.196,C.flame,.09,f*(1-k),1);
@@ -1136,9 +1547,10 @@ function shine(p,t){
  if(phase==='play'&&p.link){
   const q=p.link.to,k=clamp((elapsed-p.link.at)/KINDLE,0,1);
   for(let j=0;j<27;j++){
-   const a=Math.max(0,k-j*.0085),v=1-j/27;
+   if(k<j*.009)break;
+   const a=k-j*.009,v=1-j/27;
    dust.dot(mix(x,q.pos.x,a),mix(y,q.pos.y,a)+1.27*Math.sin(a*pi)+.07*Math.sin(t*6+j),
-    mix(z,q.pos.z,a),C.flame,j===0?.43:.144,2*v,1);
+    mix(z,q.pos.z,a),C.flame,j===0?.27:.076,1.3*v,1);
   }
  }
  const a=elapsed-p.litAt+(phase==='won'?t-finishAt:0);
@@ -1153,7 +1565,7 @@ function shine(p,t){
 function finale(t){
  const {x,y,z}=churchPos;
  const flash=Math.exp(-((t-1.41)**2)/.21)+.56*Math.exp(-((t-3.45)**2)/.26);
- dust.dot(x,y+3.6,z,C.dawn,13,flash+.47,1);
+ dust.dot(x,y+3.6,z,C.dawn,10,flash+.52,1);
  for(let i=0;i<132;i++){
   const k=(i/132+t*.35)%1,a=t*4+i*.24,r=1.6+.73*Math.sin(5*k);
   dust.dot(x+Math.cos(a)*r,y-4+k*11,z+Math.sin(a)*r,C.gold,.16,.85,1);
@@ -1185,15 +1597,14 @@ function illumination(t){
  sky.material.uniforms.celebrate.value=wave;
  sun.intensity=2.35-2.18*dark+wave;
  sun.color.copy(C.key).lerp(C.fill,dark);
- hemi.intensity=1.72-1.36*dark+.24*glow+wave;
- rim.intensity=.64-.34*dark;
+ hemi.intensity=1.89-1.20*dark+.15*glow+wave;
+ rim.intensity=.71-.23*dark;
  scene.fog.color.copy(C.mid).lerp(C.indigo,dark);
  scene.fog.near=mix(16,7,dark);scene.fog.far=mix(80,43,dark);
- if(phase!=='terrace'&&phase!=='fly'){
-  scene.fog.near+=Math.max(0,range-16)*.88;scene.fog.far+=Math.max(0,range-16);
- }
+ const horizon=Math.max(0,camera.position.distanceTo(focus)-17);
+ scene.fog.near+=horizon*.92;scene.fog.far+=horizon;
  for(const [name,end] of Object.entries(nightColors))mats['!'+name].color.copy(C[name]).lerp(C[end],dark);
- const relight=lastField<0||t-lastField>.055;
+ const relight=lastField<0||t>lastField;
  if(relight)fieldData.fill(0);
  for(const p of lanterns){
   p.level=isFinite(p.litAt)?smooth((elapsed+age-p.litAt)*1.78):preview;
@@ -1205,22 +1616,23 @@ function illumination(t){
   for(let i=0;i<owners.length;i++){
    const a=owners[i];
    if(c==='burner'){
-    workColor.copy(C.teal).lerp(C.flame,a.level).multiplyScalar(.68+a.level*2.9);
+    workColor.copy(C.teal).lerp(C.flame,a.level).multiplyScalar(.84+a.level*1.12);
    }else{
     const u=preview*(.68+.32*smooth((t-created+.42-a.n*.072)/.9));
     const k=Math.max(u,smooth((elapsed+age-a.address.on-a.address.delay-a.n*.026)/.64));
-    if(c==='aura')workColor.copy(C.amber).multiplyScalar(k*.86);
-    else workColor.copy(C.shade).lerp(a.n%3?C.amber:C.flame,k).multiplyScalar(1+k*.84);
+    if(c==='aura')workColor.copy(C.amber).multiplyScalar(k*.85);
+    else workColor.copy(C.shade).lerp(a.n%3?C.amber:C.flame,k).multiplyScalar(1+k*.94);
    }
    mesh.setColorAt(i,workColor);
   }
   mesh.instanceColor.needsUpdate=true;
  }
+ hem.set(player.x,player.z,phase==='terrace'||phase==='fly'?0:1);
  if(phase==='terrace'){light.position.set(4.1,7.68,30.3);light.intensity=10}
  else{
-  light.position.copy(princess.position);light.position.y+=1.43*princess.scale.x/.266;
+  light.position.copy(princess.position);light.position.y+=1.34*princess.scale.x/.266;
   light.position.x+=.43;light.position.z+=.31;
-  light.intensity=phase==='fly'?4:1.82+dark*1.23;
+  light.intensity=phase==='fly'?3:1.12+dark*.86;
  }
 }
 
@@ -1252,7 +1664,7 @@ function generate(){
  renderer.shadowMap.needsUpdate=true;
  button.dataset.seed=next.seed;
  created=timeNow();phase='terrace';elapsed=0;litCount=0;visited.clear();
- record=false;lastField=-1;facing=0;moving=false;trail.length=0;
+ record=false;lastField=-1;lastPose=0;elevation=0;facing=0;moving=false;trail.length=0;
  Object.assign(player,startLamp.road);
  resetInputs();cancelPath();resetCamera();
  dial.className='coin ready';dial.setAttribute('aria-label','Leave the balcony');
@@ -1299,11 +1711,15 @@ function end(won){
   journal.close();
   strike(true,0,.86);strike(true,1.42,1);strike(true,3.45,.9);
  }
+ if(!won)cue('dusk',392,98,.16,1.35);
  if(journal.open)writeJournal();
 }
 function visit(){
  const district=ward(player.x,player.z);
- if(!visited.has(district)){visited.add(district);kindle();navTime=0}
+ if(!visited.has(district)){
+  if(visited.size)cue('ward',435,870,.058,.26);
+  visited.add(district);kindle();navTime=0;
+ }
  for(const p of lanterns)if(phase==='play'&&!isFinite(p.litAt)&&visited.has(p.ward)&&sq(p,player)<=TOUCH**2)ignite(p,false);
 }
 function until(target){
@@ -1318,14 +1734,19 @@ function until(target){
  elapsed=Math.min(target,DURATION);
  if(elapsed>=DURATION)end(false);
 }
+let suspended=document.hidden;
 function progress(t){
  if(phase==='fly'&&t>=started){
   phase='play';landCamera();visit();
+  if(journal.open)writeJournal();
  }
  if(phase!=='play')return;
  const target=Math.max(elapsed,t-started);
- // The clock is continuous. Never replay a long, stale input after tab suspension.
- if(target-elapsed>.55)until(target);
+ // Spend visible frames on motion even on a slow GPU. An obscured tab
+ // advances only the clock and already-launched sparks.
+ if(suspended||(!route.length&&!keys.size&&!stick.x&&!stick.y)){
+  until(target);moving=false;
+ }
  while(phase==='play'&&target-elapsed>1e-7){
   const dt=Math.min(.08,target-elapsed);
   until(elapsed+dt);
@@ -1348,7 +1769,7 @@ function resize(){
  renderer.setSize(innerWidth,innerHeight);
  sky.material.uniforms.moonX.value=Math.min(.34,ratio*.26);
  princessSize=clamp(ratio,.68,.94);
- balcony.set(-Math.min(2.77,ratio*2.25),5.65,30.67);
+ balcony.set(-Math.min(2.77,ratio*2.02),5.65,30.99);
  baseFov=44+12*clamp(1.2-ratio,0,1);
  if(phase==='terrace'&&!orbited)resetCamera();
  renderer.shadowMap.needsUpdate=true;
@@ -1365,13 +1786,13 @@ function flightOrigin(){
  initSize=princessSize;initFov=camera.fov;
 }
 function landCamera(){
- yaw=angle;pitch=.89;range=streetDistance();orbited=false;
+ viewYaw=yaw=angle;pitch=.89;range=streetDistance();orbited=false;
  facing=.54+angle;camera.fov=baseFov+3;
 }
 function streetDistance(){return 10.7+clamp(1-camera.aspect,0,1)*4}
 function endingCamera(){
  fromFocus.copy(focus);
- initPitch=pitch;initRange=range;initYaw=yaw;initFov=camera.fov;
+ initPitch=elevation;initRange=range;initYaw=yaw=viewYaw;initFov=camera.fov;
  initAngle=Math.atan2(Math.sin(.27-yaw),Math.cos(.27-yaw));
  orbited=false;
 }
@@ -1387,15 +1808,67 @@ function takeOrbit(){
 }
 function orbit(dx,dy){
  if(!takeOrbit())return;
+ cue('rotate',198,150,.029,.155,.31);
  yaw-=dx*.0065;
  pitch=clamp(pitch+dy*.005,.16,1.545);
 }
 function zoom(scale){
  if(!takeOrbit())return;
- range=clamp(range*scale,phase==='terrace'?4.2:2.55,76);
+ cue('lens',250,scale>1?172:342,.034,.13,.24);
+ range=clamp(range*scale,phase==='terrace'?6.25:2.55,phase==='terrace'?28:76);
+}
+// Sweep the camera arm through the silhouette of the actual lots. For
+// an obstruction at distance s, lift above its top or stop short of s.
+// The tapered shoulder prevents a sudden jump at the side of a roof.
+// Keep the requested angle separate, so the view lowers in an open lane.
+let elevation=0,lastPose=0,viewYaw=0;
+function clearance(azimuth=yaw){
+ const o=local(focus),ux=Math.sin(azimuth-angle),uz=Math.cos(azimuth-angle);
+ let lift=pitch;
+ for(const b of skyline){
+  const x=b.x-o.x,z=b.z-o.z,h=b.top-focus.y+.14;
+  if(h<=0)continue;
+  const along=x*ux+z*uz,across=Math.abs(x*uz-z*ux);
+  const extent=Math.abs(ux)*b.w+Math.abs(uz)*b.d;
+  const pad=.27+h*.62;
+  if(along+extent+pad<0||along-extent-pad>range||
+    across>Math.abs(uz)*b.w+Math.abs(ux)*b.d+pad)continue;
+  // The samples are closer together than the near plane safety margin.
+  const from=Math.max(.025,along-extent-pad),to=Math.min(range,along+extent+pad);
+  const n=Math.max(1,Math.ceil((to-from)/.073));
+  for(let j=0;j<=n;j++){
+   const s=mix(from,to,j/n);
+   const margin=Math.min(.17,.039+s*.067);
+   const gap=Math.max(0,Math.abs(x-s*ux)-b.w-margin,Math.abs(z-s*uz)-b.d-margin);
+   const width=Math.min(.16+.52*h,.028+s*.43);
+   const height=h*(1-smooth(gap/width));
+   if(height<=0)continue;
+   const a=Math.min(Math.atan2(height,s),Math.acos(clamp(s/range,0,1)));
+   lift=Math.max(lift,a);
+  }
+ }
+ return Math.min(1.554,lift);
+}
+function protectLens(){
+ const eye=camera.position,p=local(eye);
+ let floor=-8;
+ // Include the free orbit after the result, take-off and the final crane.
+ for(const b of skyline){
+  const gap=Math.max(0,Math.abs(p.x-b.x)-b.w-.18,Math.abs(p.z-b.z)-b.d-.18);
+  floor=Math.max(floor,b.top+.19-gap*6.2);
+ }
+ // Castle plinth, balustrade, balcony lamps and twin turrets.
+ const x=eye.x,z=eye.z;
+ floor=Math.max(floor,7.21-3*Math.max(0,Math.abs(x)-27.75,Math.abs(z-34)-5.69));
+ for(const post of [-5.4,4.15])floor=Math.max(floor,8.74-2.5*Math.max(0,Math.hypot(x-post,z-29.54)-.81));
+ const tower=Math.hypot(Math.abs(x)-24,z-35);
+ floor=Math.max(floor,19.99-1.72*Math.max(0,tower-.47));
+ // Outer forest and ridges, beyond the city walls.
+ const out=Math.max(Math.abs(p.x)-25,Math.abs(p.z)-18);
+ floor=Math.max(floor,7.57+2*Math.min(0,out+3),Math.min(17.6,3.6+.55*(Math.hypot(x,z)-38)));
+ eye.y=Math.max(eye.y,floor);
 }
 function pose(t){
- const onStreet=phase==='play'||phase==='lost'||phase==='won';
  if(phase==='terrace'){
   if(!orbited)yaw=reduced?0:Math.min(.065,.067*camera.aspect)*Math.sin((t-created)*.14);
   else{focus.copy(balcony);focus.y+=1.92*princessSize}
@@ -1433,15 +1906,27 @@ function pose(t){
    camera.fov=mix(initFov,baseFov+4,k);
   }
  }
- const r=range*Math.cos(pitch);
- camera.position.set(focus.x+r*Math.sin(yaw),focus.y+range*Math.sin(pitch),focus.z+r*Math.cos(yaw));
+ const dt=clamp(t-lastPose,0,.4);
+ lastPose=t;
+ let safe=phase==='play'?clearance():pitch;
+ if(phase==='play'&&dt>0&&Math.abs(viewYaw-yaw)<1.1&&safe-elevation>dt*3.6){
+  let low=viewYaw,high=yaw;
+  // During an uphill orbit, let the lens climb before crossing a ridge.
+  for(let i=0;i<6;i++){
+   const mid=(low+high)*.5;
+   if(clearance(mid)>elevation+dt*3.6)high=mid;else low=mid;
+  }
+  viewYaw=low;safe=clearance(viewYaw);
+ }else viewYaw=yaw;
+ elevation=phase==='play'&&!reduced?Math.max(safe,mix(elevation,safe,1-Math.exp(-dt*5.6))):safe;
+ const r=range*Math.cos(elevation);
+ camera.position.set(focus.x+r*Math.sin(viewYaw),focus.y+range*Math.sin(elevation),focus.z+r*Math.cos(viewYaw));
+ protectLens();
  camera.lookAt(focus);camera.updateProjectionMatrix();camera.updateMatrixWorld();
  sky.position.copy(camera.position);
- viewHero.copy(princess.position).addScaledVector(up,1.96*princess.scale.x).applyMatrix4(camera.matrixWorldInverse);
- lookThrough.value=onStreet?(phase==='play'?1:1-smooth(t-finishAt)):phase==='terrace'&&orbited?1.6:0;
 }
 
-// The dial is the only persistent readout. Numbers and words stay in the book.
+// The compass carries exact counts as well as a peripheral time cue.
 const marks=[];
 for(let i=0;i<LAMPS;i++){
  const dash=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -1451,20 +1936,26 @@ for(let i=0;i<LAMPS;i++){
 }
 let lastCount=-1,lastPhase='',lastSecond=-1,lastMap=0;
 function updateDial(){
- const left=DURATION-elapsed;
- if(lastCount!==litCount||lastPhase!==phase){
+ const left=DURATION-elapsed,previous=lastPhase,countChanged=lastCount!==litCount;
+ if(countChanged||lastPhase!==phase){
   $('marks').style.visibility=phase==='terrace'?'hidden':'visible';
   marks.forEach((m,i)=>m.setAttribute('stroke',i<litCount?'var(--moon)':'var(--rail)'));
+  $('count').textContent=litCount+' / '+LAMPS;
+  $('outcome').textContent=phase==='won'?'The bells ring':phase==='lost'?'Night has fallen':'';
   lastCount=litCount;lastPhase=phase;
  }
- if(lastSecond!==Math.ceil(left)||phase!=='play'){
+ if(lastSecond!==Math.ceil(left)||phase!==previous||countChanged){
   lastSecond=Math.ceil(left);
+  $('seconds').textContent=remaining();
+  if(phase==='play')dial.setAttribute('aria-label','Open map. '+litCount+' of '+LAMPS+' lit, '+remaining()+' left');
   $('clock').setAttribute('stroke-dasharray',(left/DURATION)+' 1');
-  dial.classList.toggle('urgent',phase==='play'&&left<40);
+  dial.classList.toggle('urgent',phase==='play'&&left<=40);
  }
 }
 const pad=n=>String(n).padStart(2,'0');
 const format=s=>Math.floor(s/60)+':'+pad(Math.floor(s%60));
+const remaining=()=>phase==='won'&&DURATION-elapsed<1?'<1 s':
+ format(phase==='play'?Math.ceil(DURATION-elapsed):Math.floor(DURATION-elapsed));
 const mapX=x=>chart.width/2+x*42/step,mapZ=z=>chart.height/2+z*42/step;
 const pen=chart.getContext('2d');
 const paint=c=>C[c].getStyle();
@@ -1526,7 +2017,7 @@ function drawMap(){
 }
 function updateNumbers(){
  $('lit').textContent=litCount+' / '+LAMPS;
- $('time').textContent=format(phase==='play'?Math.ceil(DURATION-elapsed):Math.floor(DURATION-elapsed));
+ $('time').textContent=remaining();
  $('visited').textContent=visited.size+' / 6';
  drawMap();
 }
@@ -1541,24 +2032,33 @@ function writeJournal(){
  $('hint').textContent=done?'Town '+layout.seed:ready?'Move with WASD or tap a street after landing.':
   phase==='fly'?'Gliding down to the first lamp…':'Tap a blue star or a street to glide there.';
  $('primary').textContent=done?'Light a new town':ready?'Leave the balcony':'Return to town';
- $('best').textContent=best?'Best  ·  '+best.lit+' / '+LAMPS+' lamps  ·  '+format(best.left)+' left':'Town '+layout.seed;
+ $('best').textContent=best?'Best  ·  '+best.lit+' / '+LAMPS+' lamps  ·  '+(best.lit===LAMPS&&!best.left?'<1 s':format(best.left))+' left':'Town '+layout.seed;
  chart.style.cursor=phase==='play'?'pointer':'default';
  updateNumbers();
 }
 function toggleBook(){
  if(journal.open){journal.close();return}
+ enableAudio();cue('book',350,520);
+ progress(timeNow());
  resetInputs();writeJournal();journal.showModal();journal.scrollTop=0;
 }
 $('book').onclick=toggleBook;
 $('close').onclick=()=>journal.close();
 journal.onclick=e=>{if(e.target===journal)journal.close()};
-journal.addEventListener('close',()=>{document.activeElement?.blur()});
+journal.addEventListener('close',()=>{
+ document.activeElement?.blur();
+ cue('close',430,270,.039);
+});
+$('rules').onclick=()=>cue('rules',310,471);
+function restartTown(){
+ enableAudio();generate();cue('new',285,760,.09,.38);
+}
 $('primary').onclick=()=>{
  if(phase==='terrace')depart();
- else if(phase==='won'||phase==='lost')generate();
+ else if(phase==='won'||phase==='lost')restartTown();
  else journal.close();
 };
-button.onclick=generate;
+button.onclick=restartTown;
 dial.onclick=()=>phase==='terrace'?depart():toggleBook();
 chart.onclick=e=>{
  if(phase!=='play')return;
@@ -1606,7 +2106,7 @@ canvas.onpointerdown=e=>{
  const x=e.clientX,y=e.clientY;
  pointers.set(e.pointerId,{x,y,x0:x,y0:y,moved:false,joystick:e.pointerType==='touch'&&x<innerWidth*.46&&y>innerHeight*.4});
  if(pointers.size>1){
-  hideStick();
+  progress(timeNow());hideStick();
   for(const p of pointers.values()){p.multi=true;p.moved=true}
  }
 };
@@ -1623,6 +2123,7 @@ canvas.onpointermove=e=>{
  }else if(pointers.size===1&&!p.multi){
   if(p.joystick&&(phase==='terrace'||phase==='fly'||phase==='play')){
    if(phase==='terrace')depart();
+   progress(timeNow());
    joy.hidden=false;joy.style.left=p.x0+'px';joy.style.top=p.y0+'px';
    stick.x=(x-p.x0)/Math.max(39,length);stick.y=(y-p.y0)/Math.max(39,length);
    joy.firstElementChild.style.transform='translate('+stick.x*37+'px,'+stick.y*37+'px)';
@@ -1634,12 +2135,12 @@ function releasePointer(e){
  const p=pointers.get(e.pointerId);
  if(!p)return;
  pointers.delete(e.pointerId);
- if(p.joystick)hideStick();
+ if(p.joystick){progress(timeNow());hideStick()}
  if(!p.moved&&e.type==='pointerup'&&e.button===0)tapScene(e.clientX,e.clientY);
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=releasePointer;
 canvas.onwheel=e=>{
- e.preventDefault();zoom(Math.exp(.0012*clamp(e.deltaY*(e.deltaMode?16:1),-500,500)));
+ e.preventDefault();enableAudio();zoom(Math.exp(.0012*clamp(e.deltaY*(e.deltaMode?16:1),-500,500)));
 };
 window.addEventListener('keydown',e=>{
  if(e.altKey||e.metaKey||e.ctrlKey)return;
@@ -1648,14 +2149,25 @@ window.addEventListener('keydown',e=>{
  if(movement.includes(e.code)){
   e.preventDefault();
   if(phase==='terrace')depart();
-  if(phase==='play'||phase==='fly')keys.add(e.code);
+  if(!e.repeat){
+   progress(timeNow());
+   if(phase==='play'||phase==='fly')keys.add(e.code);
+  }
  }else if((e.code==='Space'||e.code==='Enter')&&!e.repeat&&e.target.tagName!=='BUTTON'){
   e.preventDefault();dial.click();
- }else if(e.code==='Escape'){cancelPath()}
+ }else if(e.code==='Escape'&&route.length){
+  progress(timeNow());cancelPath();cue('stop',420,204);
+ }
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('keyup',e=>{
+ if(keys.has(e.code)){progress(timeNow());keys.delete(e.code)}
+});
 window.addEventListener('blur',resetInputs);
-document.addEventListener('visibilitychange',resetInputs);
+document.addEventListener('visibilitychange',()=>{
+ progress(timeNow());
+ suspended=document.hidden;
+ resetInputs();
+});
 window.addEventListener('resize',resize);
 
 resize();
