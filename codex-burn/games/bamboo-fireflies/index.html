@@ -69,6 +69,11 @@
   #controls { font-size:13px; color:oklch(85% .037 146) }
   #resume { margin-top:10px; width:100%; padding:11px; color:var(--pine); border-radius:24px; border:1px solid var(--gold);
     background:linear-gradient(120deg, var(--ivory), var(--gold)); font-size:15px; font-weight:600; letter-spacing:.04em }
+  #more { display:none; position:sticky; bottom:0; width:100%; padding:19px 0 5px;
+    margin-top:-44px; border:0; background:linear-gradient(transparent,var(--pine) 55%);
+    color:var(--gold); font-size:12px; letter-spacing:.06em }
+  #panel.more #more { display:block }
+  #more svg { display:inline; width:16px; height:12px; vertical-align:middle }
   @media (max-width:500px){ .disc { width:43px; height:43px } #guide { width:50px; height:50px } #tools { gap:8px } }
   @media (prefers-reduced-motion:reduce){ .disc,dialog[open],#guide.won,#guide .knot { animation:none; transition:none } }
 </style>
@@ -117,6 +122,7 @@
     <p id="rules"></p><p id="controls"></p>
     <button id="resume"></button>
   </article>
+  <button id="more"><span></span> <svg viewBox="0 0 16 12" aria-hidden="true"><path d="M3 3l5 5 5-5"/></svg></button>
 </dialog>
 <script>
 /* Three.js r160 and OrbitControls
@@ -4088,7 +4094,11 @@ function ground(x,s) {
   const outside=max(0,abs(x-pathX(s))-pathWidth(s)+.09);
   const undulation=.13*sin(1.36*x+s*.64)+.095*cos(s*1.84-x*.56)+.052*sin(x*4.11-s*3.09);
   const rise=smooth(outside*.83)*(.17+undulation)+max(0,outside-1)*(.12+.052*cos(s*.62+x));
-  const land=pathY(s)-.073+rise;
+  // Broad, uneven ridges behind the grove. Do not amplify the ripples at
+  // the water's edge all the way to the horizon.
+  const ridge=.09*outside+.4*sin(.26*x+.12*s+.6*sin(.39*s))+
+    .26*cos(.47*s-.18*x)+.15*sin(.73*x+.55*cos(.73*s))+.22;
+  const land=pathY(s)-.073+lerp(rise,ridge,smooth((outside-4.8)/6.4));
   if(edge<1.6 && s>13){
     // Weathered upstream bank with a low shelf above the waterline.
     const fall=smooth((s-13)/14), verge=x>farBank(s)?1.25:.49;
@@ -4120,13 +4130,17 @@ const clearSight=`
   uniform vec3 uKeeper;
   void cutaway(vec3 world){
     vec3 path=uKeeper-cameraPosition, delta=world-cameraPosition;
-    float t=dot(delta,path)/max(.001,dot(path,path));
-    if(t<0. || t>1.08) return;
-    vec3 v=delta-t*path;
-    float d=length(v*vec3(1.,.62,1.));
-    float cover=1.-smoothstep(.57,.70,d);
-    cover*=1.-smoothstep(.99,1.08,t);
-    cover=max(cover,1.-smoothstep(.42,.77,length(delta)));
+    float len=max(.001,length(path));
+    float along=dot(delta,path)/len;
+    if(along<=0. || along>=len) return;
+    // A tapered image of the figure in the plane at this fragment's depth.
+    // The near edge of the window no longer dissolves behind the keeper.
+    vec3 v=delta*(len/along)-path;
+    float body=1.-smoothstep(.18,.51,v.y);
+    float radius=mix(.246,.476,body);
+    vec2 d=vec2(length(v.xz)/radius,v.y/.86);
+    float cover=(1.-smoothstep(.86,1.09,length(d)))*smoothstep(.0,.18,len-along);
+    if(cover<=0.) return;
     float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     if(noise<cover)discard;
   }
@@ -4204,12 +4218,13 @@ function surface(kind,roughness,flat=false,double=false) {
     const canopy=['culm','leaf','stone','bronze','rock'].includes(kind);
     const cap=kind==='stone';
     if(cap){
+      shader.uniforms.uSignal={value:P.gilt};
       shader.vertexShader='attribute float glow; varying float vGlow;\n'+shader.vertexShader
         .replace('vSite=position;', 'vSite=position; vGlow=glow;');
     }
     shader.fragmentShader=windowLighting(shader.fragmentShader);
     shader.fragmentShader=atmosphere+(canopy?clearSight:'')+(soil||kind==='rock'?marks:'')+`
-      ${cap?'varying float vGlow;':''}
+      ${cap?'uniform vec3 uSignal; varying float vGlow;':''}
       ${foliage?'varying float vVisibility;':''}
       varying vec3 vSite;
       uniform sampler2D uAO;
@@ -4218,6 +4233,9 @@ function surface(kind,roughness,flat=false,double=false) {
     let textureCode=`
       ${foliage?`
         if(vVisibility<.002)discard;
+        float rangeToLens=distance(cameraPosition,vSite);
+        if(rangeToLens<.15)discard;
+        diffuseColor.a*=smoothstep(.15,.36,rangeToLens);
         diffuseColor.a*=min(1.,vVisibility);
         if(vVisibility>1.5)cutaway(vSite);
       `:canopy?'cutaway(vSite);':''}
@@ -4269,7 +4287,7 @@ function surface(kind,roughness,flat=false,double=false) {
         ${kind==='leaf'? `outgoingLight+=diffuseColor.rgb*(.13+.63*pow(max(0.,dot(normalize(vSite-cameraPosition),uSun)),17.));`:''}
         ${soil||kind==='rock'?'outgoingLight=onGround(outgoingLight,vSite);':''}
         ${kind==='bronze'?'outgoingLight+=diffuseColor.rgb*.38;':''}
-        ${cap?'outgoingLight+=uWarm*vGlow*(.71+.44*max(.0,normal.y));':''}
+        ${cap?'outgoingLight+=uSignal*vGlow*(1.03+.57*max(.0,normal.y));':''}
         outgoingLight=air(outgoingLight,vSite);
         #include <opaque_fragment>`);
   };
@@ -4749,7 +4767,7 @@ function lightLanterns(dt){
     l.signal=lerp(l.signal,active?1:0,1-exp(-5*dt));
     const glow=(.79+.21*sin(time*2.8))*l.signal+.71*l.flash;
     const [from,to,eaves]=caps[l.index];
-    for(const rim of eaves)capGlow.array.fill(.52*glow,rim,rim+26);
+    for(const rim of eaves)capGlow.array.fill(.78*glow,rim,rim+26);
     capGlow.array.fill(glow,from,to);
     const start=l.index*120;
     for(let i=start;i<start+120;i+=3){
@@ -4793,7 +4811,7 @@ function blade(batch,base,delta,width,bow,col,roll=0) {
 }
 function twig(a,b,r,c,tip=false) {
   if(a.y<3 && intersectsStone((a.x+b.x)/2,(a.z+b.z)/2,
-    .5*Math.hypot(b.x-a.x,b.z-a.z)+r,min(a.y,b.y)-r,max(a.y,b.y)+r))return;
+    .5*Math.hypot(b.x-a.x,b.z-a.z)+r,min(a.y,b.y)-r,max(a.y,b.y)+r))return false;
   const axis=b.clone().sub(a).normalize();
   const u=V(0,1,0).cross(axis).normalize().multiplyScalar(r);
   const v=u.clone().cross(axis);
@@ -4807,14 +4825,15 @@ function twig(a,b,r,c,tip=false) {
   branches.join(start,start+n,n);
   branches.lid(start,n,false);
   branches.lid(start+n,n);
+  return true;
 }
 function spray(base,dir,len,tilt,light=false){
-  let start=base;
+  let start=base,connected=true;
   const twigColor=light?P.olive:P.malachite;
   for(let j=1;j<=4;j++){
     const t=j/4;
     const end=base.clone().add(V(cos(dir)*t,tilt*t-.52*t*t,sin(dir)*t).multiplyScalar(len));
-    twig(start,end,len*(.018-.0031*j),twigColor,j===4);
+    if(!twig(start,end,len*(.018-.0031*j),twigColor,j===4))connected=false;
     for(const sign of [-1,1]){
       const a=dir+sign*range(.47,1.28);
       const L=len*range(.25,.48);
@@ -4830,14 +4849,35 @@ function spray(base,dir,len,tilt,light=false){
     start=end;
   }
   blade(leaves,start,V(cos(dir)*.34*len,-len*.31,sin(dir)*.34*len),len*.032,len*.073,P.shoot,.66);
-  return start;
+  return connected;
 }
-function bough(base,a,L,bright=false,stem=null){
+// A branch may start only at an actual node. Low, independent shoots
+// instead start just inside the triangulated bank, including the far bank.
+function bough(stem,height,a,L,bright=false){
+  const knot=stem.knots.reduce((u,v)=>abs(u-height)<abs(v-height)?u:v);
+  fan(stem.axis(knot),a,L,bright,stem);
+}
+function shoot(x,s,a,L,bright){
+  const y=heightAt(bed,x,-s);
+  if(Number.isFinite(y))fan(V(x,y-.032,-s),a,L,bright,null);
+}
+function fan(base,a,L,bright,stem){
   const firstBranch=branches.p.length,firstLeaf=leaves.p.length;
+  const bi=branches.idx.length,li=leaves.idx.length;
   if(base.y<2 && intersectsStone(base.x,base.z,1.4*L,base.y-L,base.y+L))return;
   const joint=base.clone().add(V(.39*cos(a)*L,.25*L,.39*sin(a)*L));
-  twig(base,joint,L*.014,P.malachite);
-  for(const angle of [a-.78,a,a+.78]) spray(joint,angle,L*range(.59,.99),range(.33,.75),bright);
+  let connected=twig(base,joint,L*.014,P.malachite);
+  for(const angle of [a-.78,a,a+.78]){
+    if(!spray(joint,angle,L*range(.59,.99),range(.33,.75),bright))connected=false;
+  }
+  // Reject the entire fan if any structural segment hit the stonework.
+  if(!connected){
+    branches.p.length=branches.c.length=firstBranch;
+    leaves.p.length=leaves.c.length=firstLeaf;
+    branches.idx.length=bi;leaves.idx.length=li;
+    rand();rand();
+    return;
+  }
   branches.attach(stem,firstBranch);
   leaves.attach(stem,firstLeaf);
   splat('canopy',GREEN,joint.x+.44*L*cos(a),joint.y+.04*L,joint.z+.44*L*sin(a),
@@ -4919,12 +4959,12 @@ function culm(x,s,r,dx,dz,hue) {
       if(close) ring(h,1.108,P.celery,.86);
       ring(h+r*.10,1.095,mix(col,P.celery,.54),1.05);
       ring(h+r*.19,1.005,col,.77);
-    } else if(h<9 || d<25) ring(h,1,col,1);
+    } else if(h<9 || d<25 || h>H-1.65) ring(h,1,col,1);
     if(d<21 && h>2.45 && h<9 && branchCount<2 && rand()<.23){
       const a=range(-PI,PI), L=range(.62,1.63), p=axis(h);
       if(Math.abs(p.x+.85*L*cos(a))<1.72 && h<3.55) continue;
       if(abs(p.x/(-p.z)-.20)<.10 && abs((p.y-1.69)/(-p.z)-.198)<.10) continue;
-      bough(p,a,L,rand()<.28,q);
+      bough(q,h,a,L,rand()<.28);
       branchCount++;
     }
   }
@@ -4952,7 +4992,7 @@ for(const [i,h,angle,length,bright] of [
   [8,3.20,PI-.27,1.39,false],[11,3.75,PI+.27,1.59,true],[14,4.12,PI-.65,1.25,false]
 ]){
   const q=uprights[i];
-  if(q)bough(q.axis(q.knots.reduce((a,b)=>abs(a-h)<abs(b-h)?a:b)),angle,length,bright,q);
+  if(q)bough(q,h,angle,length,bright);
 }
 
 for(let i=0;i<1150;i++){
@@ -4972,7 +5012,7 @@ for(let i=0;i<74;i++){
   const s=range(3.5,16),side=rand()<.53?-1:1;
   const x=side<0?pathX(s)-range(1.53,4.37):farBank(s)+range(.27,2.87);
   if(byLantern(x,s,.44)) continue;
-  bough(V(x,ground(x,s),-s),side>0?range(2.6,3.8):range(-.63,.63),range(.41,1.06),rand()<.38);
+  shoot(x,s,side>0?range(2.6,3.8):range(-.63,.63),range(.41,1.06),rand()<.38);
 }
 for(let i=0;i<180;i++){
   const s=range(10,33),x=range(-14,14);
@@ -4983,7 +5023,8 @@ for(let i=0;i<180;i++){
     pick([P.forest,P.crown,P.shoot]),range(.20,.5),.66,range(-.48,.48));
 }
 function fern(x,s,len){
-  const base=V(x,ground(x,s)-.035,-s);
+  const base=V(x,heightAt(bed,x,-s)-.035,-s);
+  if(!Number.isFinite(base.y))return;
   if(intersectsStone(x,-s,len*1.32,base.y-.02,base.y+len*.83))return;
   const n=7;
   for(let k=0;k<n;k++){
@@ -5027,6 +5068,8 @@ for(let i=0;i<1470;i++){
   for(let j=0;j<7;j++){
     const a=range(0,TAU),l=len*range(.53,1.24), spread=l*range(.24,.95);
     const p=V(x+range(-.068,.068),h,-s+range(-.066,.066));
+    p.y=heightAt(bed,p.x,p.z)-.014;
+    if(!Number.isFinite(p.y))p.y=h;
     blade(grasses,p,V(spread*cos(a),l*range(.35,1),spread*sin(a)),l*.058,l*.18,tint,range(-.92,.92));
   }
 }
@@ -5110,7 +5153,7 @@ for(let i=0;i<630;i++){
       pick([P.olive,P.forest,P.malachite,P.jade]));
     if(q && i%3===0){
       const h=q.knots[3];
-      bough(q.axis(h),right?PI:0,range(1.1,2.41),i%5===0,q);
+      bough(q,h,right?PI:0,range(1.1,2.41),i%5===0);
     }
   }
   seed=saved;
@@ -5120,13 +5163,14 @@ for(let i=0;i<610;i++){
   const x=side<0?pathX(s)-range(1.03,3.8):rand()<.42?bank(s)-range(.09,.45):farBank(s)+range(.21,1.81);
   if(byLantern(x,s,.04))continue;
   const h=ground(x,s),tint=mix(P.fern,P.reed,rand());
+  const root=heightAt(bed,x,-s);
   if(i%3===0 && s>22)rock(x,s,range(.14,.38),range(.05,.31),h-.065,true);
   if(i%27===0)fern(x,s,range(.33,.59));
   for(let j=0;j<7;j++){
     const a=range(0,TAU),l=range(.105,.39);
-    blade(grasses,V(x,h-.01,-s),V(cos(a)*l*.55,l,sin(a)*l*.55),l*.061,l*.17,tint,.23);
+    blade(grasses,V(x,(Number.isFinite(root)?root:h)-.01,-s),V(cos(a)*l*.55,l,sin(a)*l*.55),l*.061,l*.17,tint,.23);
   }
-  if(i%8===0)bough(V(x,h,-s),side<0?0:PI,range(.34,1.09),.58);
+  if(i%8===0)shoot(x,s,side<0?0:PI,range(.34,1.09),true);
 }
 for(let i=0;i<64;i++){
   const s=range(18,38),x=pathX(s)+pick([-1,1])*range(1.99,7.1);
@@ -5136,8 +5180,7 @@ for(let i=0;i<64;i++){
     const dist=(x-q.x)**2+(s-q.s)**2;
     if(dist<d){d=dist;nearest=q;}
   }
-  const joint=nearest.knots.reduce((a,b)=>abs(a-h)<abs(b-h)?a:b);
-  bough(nearest.axis(joint),x>pathX(s)?PI:0,range(.72,1.94),rand()<.42,nearest);
+  bough(nearest,h,x>pathX(s)?PI:0,range(.72,1.94),rand()<.42);
 }
 // Small terraces soften the waterline past the last bend. Sample the
 // finished bank for the rock beds and keep the flight/foliage seeds separate.
@@ -5149,7 +5192,7 @@ for(let i=0;i<64;i++){
     const x=right?farBank(s)+range(.08,1.28):pathX(s)-pathWidth(s)-range(.08,1.66);
     const y=heightAt(bed,x,-s);
     if(!isFinite(y))continue;
-    if(i%5===0)bough(V(x,y-.04,-s),right?PI:0,range(.47,1.39),i%4===0);
+    if(i%5===0)shoot(x,s,right?PI:0,range(.47,1.39),i%4===0);
     else rock(x,s,range(.14,.43),range(.12,.36),y-.06,i%3!==0);
   }
   seed=137193;
@@ -5159,6 +5202,47 @@ for(let i=0;i<64;i++){
     const h=heightAt(bed,x,-s),r=range(.09,.34);
     if(!Number.isFinite(h)||h<waterY-.19||byLantern(x,s,r+.12))continue;
     rock(x,s,r,r*range(.61,1.11),h-.047,i%4!==0);
+  }
+  seed=saved;
+}
+// Break up the skyline with terminal sprays. These lightweight forks use
+// the same visibility attribute as their parent even across mesh batches.
+{
+  const saved=seed;
+  seed=90274;
+  for(const q of stalks){
+    const root=q.axis(q.knots[q.knots.length-1]);
+    const start=branches.p.length,leaf=leaves.p.length;
+    const turn=range(0,TAU);
+    for(let i=0;i<2;i++){
+      const a=turn+i*range(2.4,3.7),L=range(.82,1.67);
+      const fork=root.clone().add(V(cos(a)*L,L*range(.19,.64),sin(a)*L));
+      twig(root,fork,.021*L,P.olive,true);
+      for(let j=0;j<9;j++){
+        const u=(j+2)/11, dir=a+(j%2?-1:1)*range(.32,1.27);
+        const len=L*range(.27,.58);
+        blade(leaves,root.clone().lerp(fork,u),V(len*cos(dir),len*range(-.92,.36),len*sin(dir)),
+          .097*len,.17*len,mix(P.crown,P.shoot,rand()),range(-1,1));
+      }
+    }
+    branches.attach(q,start);
+    leaves.attach(q,leaf);
+  }
+  // Small colonies of mossy rocks and ground cover on the outer slopes.
+  for(let i=0;i<1140;i++){
+    const s=range(-8,42),x=range(-28,28);
+    if(abs(x-pathX(s))<5.6 || !Number.isFinite(heightAt(bed,x,-s)))continue;
+    const tone=mix(P.forest,P.reed,range(.29,.88));
+    if(i%3===0)rock(x,s,range(.16,.63),range(.13,.47),heightAt(bed,x,-s)-.08,true);
+    for(let j=0;j<4;j++){
+      const px=x+range(-.62,.62),z=-s+range(-.55,.55),y=heightAt(bed,px,z);
+      if(!Number.isFinite(y))continue;
+      for(let k=0;k<5;k++){
+        const a=range(0,TAU),L=range(.16,.55);
+        blade(grasses,V(px,y-.032,z),V(.66*L*cos(a),L*range(.28,.84),.66*L*sin(a)),
+          L*.065,.23*L,tone,range(-.6,.6));
+      }
+    }
   }
   seed=saved;
 }
@@ -5230,14 +5314,47 @@ gown([[.034,.31,.377,P.plum,-.081],[.048,.34,.397,red,-.082],[.066,.34,.396,gold
   [.128,.349,.413,red,-.079],[.161,.343,.401,red,-.077],[.174,.34,.397,gold,-.076],
   [.183,.339,.396,cream,-.076],[.205,.338,.39,pink,-.075],[.339,.307,.344,pink,-.057],
   [.555,.247,.263,P.rose,-.038],[.769,.164,.162,red],[.815,.158,.143,P.plum]],.048);
-gown([[.78,.15,.135,red],[.922,.17,.136,pink],[.997,.195,.12,cream],[1.045,.135,.098,cream],
-  [1.058,.076,.08,red]]);
+const bodice=[[.78,.15,.135,red],[.922,.17,.136,pink],[.997,.195,.12,cream],[1.045,.135,.098,cream],
+  [1.058,.076,.08,red]];
+gown(bodice);
 gown([[.713,.192,.179,P.plum],[.729,.196,.184,gold],[.74,.193,.181,jade],[.785,.184,.164,jade],
   [.8,.182,.163,gold],[.81,.185,.165,cream],[.822,.18,.163,jade],[.859,.177,.154,jade],
   [.87,.18,.156,gold],[.881,.168,.148,red]]);
+// Both silk facings follow the same elliptical sections as the bodice.
+// Fold one over the other, with the outer edges turned under and the ends
+// tucked behind the obi. Sample the gold welt on its own line of latitude.
+function facing(side){
+  const edge=[],stitch=[];
+  const profile=[[-1,-.003,P.plum],[-.94,.003,P.plum],[-.76,.005,red],
+    [-.42,.006,red],[.68,.006,red],[.86,.004,P.rose],[1,-.003,P.plum]];
+  const heights=[1.056,1.052,1.049,1.045,1.04,1.035,1.03,1.025,1.02,1.015,1.01,1.005,1,.997];
+  for(let i=1;i<=32;i++)heights.push(.997-.004*i);
+  let prev;
+  for(const y of heights){
+    const j=bodice.findIndex(row=>row[0]>=y),a=bodice[j-1],b=bodice[j];
+    const t=(y-a[0])/(b[0]-a[0]),rx=lerp(a[1],b[1],t),rz=lerp(a[2],b[2],t);
+    const neck=smooth((y-1.012)/.044);
+    const x=.067-.018*neck-1.18*max(0,1.018-y)**2/max(.021,1.029-y);
+    const width=.023-.009*neck;
+    const overlap=side>0?.009*(1-smooth((abs(x)-.023)/.022)):0;
+    const point=(u,h)=>{
+      const px=side*(x+width*u);
+      return [px,y,rz*sqrt(max(0,1-(px/rx)**2))+h+overlap];
+    };
+    const row=cloth.p.length/3;
+    for(const [u,h,c] of profile)cloth.vert(...point(u,h),c);
+    if(prev!==undefined)for(let k=1;k<profile.length;k++)
+      cloth.quad(prev+k-1,prev+k,row+k,row+k-1);
+    prev=row;
+    edge.push(point(-.61,.0065));
+    stitch.push(point(.52,.0061));
+  }
+  thread(metal,edge,.0034,gold);
+  thread(cloth,stitch,.00125,P.petal);
+}
+facing(-1);
+facing(1);
 for(const d of [-1,1]){
-  thread(cloth,[[d*.09,1.045,.052],[d*.109,1.008,.094],[-d*.07,.886,.131]],.017,red);
-  thread(metal,[[d*.076,1.041,.066],[d*.092,1.007,.103],[-d*.082,.89,.13]],.006,gold);
   // Long sleeves with a lined cuff and a softly scalloped lower edge.
   let prev;
   for(const [x,top,low,w,col] of [[.112,1.031,.817,.081,cream],[.178,1.025,.64,.119,pink],
@@ -5541,7 +5658,7 @@ function mote(group,r,tint,strength=1){
 }
 const bugs=Array.from({length:144},(_,i)=>mote('fireflies',i<60?range(.029,.041):range(.016,.027),
   i%5===4?P.flame:P.firefly));
-const escort=Array.from({length:LIMIT},()=>mote('carried',.061,P.moonstone,1.34));
+const escort=Array.from({length:LIMIT},()=>mote('carried',.05,P.moonstone,1.26));
 const beacon=Array.from({length:4},()=>mote('beacon',.021,P.honey));
 const sparkles=Array.from({length:30},()=>mote('awakening',range(.009,.021),P.honey));
 const relay=Array.from({length:13},()=>mote('passage',.028,P.flame));
@@ -5552,6 +5669,9 @@ for(const [r,intensity] of [[.22,.86],[.61,.53],[1.14,.23]]){
   splat('beacon',LIGHT,0,0,0,r,r,P.firefly,intensity,.24,0,{mote:finial});
 }
 const wisp=mote('guiding light',.031,P.firefly);
+// A cool, tapered arc makes the two carried lights legible at rest.
+const orbitTrails=escort.map(()=>Array.from({length:9},(_,j)=>
+  mote('companion trail',.013-.001*j,P.moonstone,.47)));
 function floorAt(x,s){
   const path=1-smooth((abs(x-pathX(s))-pathWidth(s)+.03)/.18);
   return max(waterY,ground(x,s),lerp(waterY,pathY(s)+.02,path));
@@ -5615,13 +5735,19 @@ function dance(){
     });
   }
   for(const b of escort)b.amount=0;
+  for(const tail of orbitTrails)for(const b of tail)b.amount=0;
   game.cargo.forEach((item,i)=>{
     // Keep a companion's phase when the other leaves for a lantern.
     const slot=escort.indexOf(item.b);
     const a=t*2.14+slot*PI, age=smooth((time-item.got)/.36);
     item.b.pos.set(player.x+.66*cos(a),player.y+1.22+.235*sin(a+slot*.22),player.z+.59*sin(a));
     item.b.pos.lerp(item.from,1-age);
-    item.b.amount=1+.17*cos(3.15*t+i);
+    item.b.amount=1+.17*cos(3.15*t+slot);
+    orbitTrails[slot].forEach((spark,j)=>{
+      const theta=a-(j+1)*.052;
+      spark.pos.set(player.x+.66*cos(theta),player.y+1.22+.235*sin(theta+slot*.22),player.z+.59*sin(theta));
+      spark.amount=smooth((age-.7)/.3)*(1-j/9);
+    });
   });
   for(const item of game.offerings){
     const f=sat((time-item.sent)/.49);
@@ -5927,10 +6053,10 @@ function bell(hz,level,seconds,long=false){
   }
 }
 // Single, quiet responses for a gesture or a glide, independent of key repeat.
-let lastCue=-1;
+const lastCue=new Map();
 function cue(hz,throttle=0,level=.039){
-  if(!audio||!soundOn||audio.currentTime-lastCue<throttle)return;
-  lastCue=audio.currentTime;
+  if(!audio||!soundOn||audio.currentTime-(lastCue.get(hz)??-1)<throttle)return;
+  lastCue.set(hz,audio.currentTime);
   bell(hz,level,.32);
 }
 window.addEventListener('pointerdown',unlock,{capture:true});
@@ -5938,7 +6064,27 @@ window.addEventListener('keydown',unlock,{capture:true});
 window.addEventListener('touchend',unlock,{passive:true});
 
 const CATCH=.63, GIVE=1.39, SPEED=1.53;
-const bestKey='hotaru.grove.best.v1';
+// A v1 result counted capped physics steps and cannot be compared to a
+// real-time run. Leave it in storage, in its original namespace.
+const bestKey='hotaru.grove.best.v2';
+let runningSince=null, bankedMs=0;
+function readClock(){
+  if(runningSince!==null)game.elapsed=(bankedMs+performance.now()-runningSince)*.001;
+}
+function suspendClock(){
+  readClock();
+  bankedMs=game.elapsed*1000;
+  runningSince=null;
+}
+function resumeClock(){
+  if(runningSince===null && game.started && !game.won && !panel.open && !document.hidden)
+    runningSince=performance.now();
+}
+function startWalk(){
+  if(game.started || game.won || panel.open || document.hidden)return;
+  game.started=true;
+  resumeClock();
+}
 try {
   const saved=Number(localStorage.getItem(bestKey));
   if(Number.isFinite(saved)&&saved>0)game.best=saved;
@@ -5979,6 +6125,7 @@ function deliver(l){
   game.lit++;
   game.charge=0;
   if(game.lit===lamps.length){
+    suspendClock();
     game.won=true;
     game.record=!game.best || game.elapsed<game.best;
     if(game.record){
@@ -5991,6 +6138,8 @@ function deliver(l){
   updateDial();
 }
 function stopWalk(){
+  route.length=0;
+  stalled=0;
   game.waypoint=false;
   game.follow=null;
   game.tapped=-10;
@@ -6005,6 +6154,126 @@ function terrainLimit(p){
   p.x=max(-22,min(22,p.x));
   p.z=max(-35,min(4.35,p.z));
 }
+// Horizontal swept disks. The outermost billowing hem reaches 0.65 m.
+// Account for the full lean over the local bank, from the splayed root
+// through the top of the hair. A turn cannot swing the train into a stem.
+const barriers=lamps.map(l=>({x:l.x,z:-l.s,r:.66+.49*l.k,lamp:l}));
+for(const q of stalks){
+  if(abs(q.x)>24 || q.s< -6 || q.s>37)continue;
+  const mid=1.55;
+  barriers.push({x:q.x+mid*q.slope,z:-q.s+mid*q.dz,
+    r:.66+q.envelope+1.8*Math.hypot(q.slope,q.dz)});
+}
+const nearby=new Map();
+for(const o of barriers){
+  const r=o.r+.16;
+  for(let i=floor(2*(o.x-r));i<=floor(2*(o.x+r));i++)
+    for(let j=floor(2*(o.z-r));j<=floor(2*(o.z+r));j++){
+      const k=512*i+j;
+      if(!nearby.has(k))nearby.set(k,[]);
+      nearby.get(k).push(o);
+    }
+}
+
+// Test a complete segment, including a rounded turn past a plinth.
+function canGlide(a,b,margin=0,obstacles=barriers){
+  const dx=b.x-a.x,dz=b.z-a.z,inv=1/max(1e-12,dx*dx+dz*dz);
+  const left=min(a.x,b.x),right=max(a.x,b.x),back=min(a.z,b.z),front=max(a.z,b.z);
+  for(const o of obstacles){
+    const r=o.r+margin;
+    if(o.x+r<left || o.x-r>right || o.z+r<back || o.z-r>front)continue;
+    const x=o.x-a.x,z=o.z-a.z,t=sat((x*dx+z*dz)*inv);
+    if((x-t*dx)**2+(z-t*dz)**2<r*r-1e-9)return false;
+  }
+  return true;
+}
+
+// A tap can point behind a group of touching trunks. Search the walkable
+// component for the nearest approach, then remove unnecessary bends using
+// exact segment tests. Keyboard motion stays entirely continuous.
+const stride=221, cells=stride*197, blocked=new Uint8Array(cells);
+const parent=new Int32Array(cells), queue=new Int32Array(cells);
+const node=i=>V((i%stride)*.2-22,0,floor(i/stride)*.2-35);
+for(const o of barriers){
+  // This margin also clears the chord of a diagonal grid step.
+  const r=o.r+.024;
+  for(let i=max(0,Math.ceil((o.x-r+22)*5));i<=min(220,(o.x+r+22)*5);i++)
+    for(let j=max(0,Math.ceil((o.z-r+35)*5));j<=min(196,(o.z+r+35)*5);j++){
+      if((i*.2-22-o.x)**2+(j*.2-35-o.z)**2<r*r)blocked[j*stride+i]=1;
+    }
+}
+const route=[],planned=V();
+let planTime=0,stalled=0;
+function planWalk(){
+  route.length=0;
+  planned.copy(destination);
+  planTime=time;
+  if(canGlide(player,planned)){route.push(planned);return;}
+  parent.fill(-1);
+  let head=0,tail=0,nearest=-1,best=Infinity;
+  const i0=Math.round((player.x+22)*5),j0=Math.round((player.z+35)*5);
+  for(let j=max(0,j0-2);j<=min(196,j0+2);j++)
+    for(let i=max(0,i0-2);i<=min(220,i0+2);i++){
+      const k=j*stride+i;
+      if(blocked[k] || !canGlide(player,node(k)))continue;
+      parent[k]=k;
+      queue[tail++]=k;
+    }
+  while(head<tail){
+    const k=queue[head++],i=k%stride,j=floor(k/stride);
+    const d=(i*.2-22-planned.x)**2+(j*.2-35-planned.z)**2;
+    if(d<best){
+      nearest=k;best=d;
+      if(d<.021 || (d<1.59 && barriers.some(o=>o.lamp && o.x===planned.x && o.z===planned.z)))break;
+    }
+    for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){
+      if(i+a<0||i+a>220||j+b<0||j+b>196)continue;
+      const n=k+b*stride+a;
+      if(blocked[n] || parent[n]!==-1)continue;
+      parent[n]=k;queue[tail++]=n;
+    }
+  }
+  if(nearest===-1){stopWalk();return;}
+  const end=node(nearest);
+  if(canGlide(end,planned))route.push(planned);
+  let anchor=end;
+  for(let k=nearest;;){
+    if(canGlide(player,anchor))break;
+    let next=parent[k];
+    if(next===k){stopWalk();return;}
+    while(parent[next]!==next && canGlide(anchor,node(parent[next]),.012))next=parent[next];
+    route.push(anchor);
+    anchor=node(next);k=next;
+  }
+  route.push(anchor);
+}
+function slide(dt){
+  const origin=player.clone(),local=nearby.get(cell(player.x,player.z));
+  player.addScaledVector(velocity,dt);
+  terrainLimit(player);
+  if(!local)return;
+  // A substep travels at most 25.5 mm. Project out the inward component,
+  // preserving motion along the tangent, even at a pair of touching disks.
+  for(let pass=0;pass<4;pass++){
+    let hit=false;
+    for(const o of local){
+      const dx=player.x-o.x,dz=player.z-o.z,d=Math.hypot(dx,dz);
+      if(d>=o.r+.0002)continue;
+      const nx=dx/d,nz=dz/d;
+      player.x=o.x+nx*(o.r+.0002);
+      player.z=o.z+nz*(o.r+.0002);
+      const inward=min(0,nx*velocity.x+nz*velocity.z);
+      velocity.x-=nx*inward;velocity.z-=nz*inward;
+      hit=true;
+    }
+    terrainLimit(player);
+    if(!hit)break;
+  }
+  if(!canGlide(origin,player,0,local)){
+    player.copy(origin);
+    velocity.set(0,0,0);
+  }
+}
 function walk(dt){
   const right=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
   const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
@@ -6015,37 +6284,33 @@ function walk(dt){
   }else if(game.waypoint){
     if(game.follow){destination.copy(game.follow.pos);terrainLimit(destination);}
     if(game.follow && (game.follow.available>time || game.cargo.length+game.offerings.length>=LIMIT))stopWalk();
-    if(game.waypoint){
-      wish.subVectors(destination,player);
-      wish.y=0;
+    if(game.waypoint && (!route.length || (game.follow && time-planTime>.33 &&
+      Math.hypot(planned.x-destination.x,planned.z-destination.z)>.09)))planWalk();
+    while(route.length){
+      if(route.length===1 && game.follow && canGlide(player,destination))
+        route[0]=destination;
+      const at=route[route.length-1];
+      wish.set(at.x-player.x,0,at.z-player.z);
       const dist=wish.length();
-      if(dist<.07){stopWalk();wish.set(0,0,0);}
-      else wish.multiplyScalar(min(1,dist*6)/dist);
+      if(dist>.055){
+        wish.multiplyScalar(min(1,dist*6)/dist);
+        break;
+      }
+      route.pop();
+      wish.set(0,0,0);
+      if(!route.length)stopWalk();
     }
   }
-  if(wish.lengthSq()>.001)game.started=true;
+  if(wish.lengthSq()>.001)startWalk();
   velocity.lerp(wish.multiplyScalar(SPEED),1-exp(-19*dt));
   if(velocity.lengthSq()<.00004)velocity.set(0,0,0);
   const oldX=player.x,oldZ=player.z;
-  player.addScaledVector(velocity,dt);
-  terrainLimit(player);
-  for(const l of lamps){
-    const dx=player.x-l.x,dz=player.z+l.s,d=Math.hypot(dx,dz);
-    const r=.43+.58*l.k;
-    if(d<r){
-      const angle=d>.0001?Math.atan2(dz,dx):PI/2;
-      player.x=l.x+r*cos(angle);
-      player.z=-l.s+r*sin(angle);
-      if(game.waypoint && Math.hypot(destination.x-l.x,destination.z+l.s)<r+.08)stopWalk();
-      else if(game.waypoint){
-        // Slide around a plinth when a destination lies on the other side.
-        const side=cos(angle)*(destination.z+l.s)-sin(angle)*(destination.x-l.x);
-        const step=(side<0?-1:1)*SPEED*dt*.72;
-        player.x-=sin(angle)*step; player.z+=cos(angle)*step;
-      }
-    }
-  }
+  slide(dt);
   const moved=Math.hypot(player.x-oldX,player.z-oldZ);
+  if(game.waypoint && dt>0){
+    stalled=moved<dt*.035?stalled+dt:0;
+    if(stalled>.2)stopWalk();
+  }
   game.travel+=moved;
   game.moving=lerp(game.moving,sat(moved/(dt*SPEED||1)),1-exp(-11*dt));
   if(velocity.lengthSq()>.003){
@@ -6064,7 +6329,7 @@ function advance(dt){
   driftBugs();
   if(!game.won || game.dawn>5.7 || calm)walk(dt);
   if(game.started && !game.won){
-    game.elapsed+=dt;
+    readClock();
     for(const b of bugs)catchBug(b);
     deliver(lamps[game.lit]);
   }
@@ -6104,7 +6369,20 @@ function setWeather(){
 // Resolve in world space after orbit/dawn motion, without feeding a temporary
 // obstruction back into OrbitControls' requested zoom.
 const oldLens=V();
-let lensValid=false;
+let lensValid=false, dawnTurn=0;
+function lensFloor(p){
+  let y=floorAt(p.x,-p.z)+.29;
+  for(const [x,z] of [[0,0],[.13,0],[-.13,0],[0,.13],[0,-.13]]){
+    y=max(y,surfaceY(p.x+x,p.z+z)+.21);
+  }
+  for(const l of plinths){
+    const d=Math.hypot(l.x-p.x,l.z-p.z);
+    if(d>1.9)continue;
+    const clearance=l.y+l.k*(1.88+.405*(1-smooth((d-.29)/.55)))+.22;
+    y=max(y,lerp(waterY,clearance,1-smooth((d-1.03*l.k-.15)/.68)));
+  }
+  return y;
+}
 function protectLens(p,dt){
   const desired=p.clone();
   const near=[];
@@ -6114,17 +6392,7 @@ function protectLens(p,dt){
   }
   for(let pass=0;pass<8;pass++){
     let moved=false;
-    let floorY=floorAt(p.x,-p.z)+.29;
-    for(const [x,z] of [[0,0],[.13,0],[-.13,0],[0,.13],[0,-.13]]){
-      floorY=max(floorY,surfaceY(p.x+x,p.z+z)+.21);
-    }
-    for(const l of plinths){
-      const d=Math.hypot(l.x-p.x,l.z-p.z);
-      if(d>1.9)continue;
-      const clearance=l.y+l.k*(1.88+.405*(1-smooth((d-.29)/.55)))+.22;
-      floorY=max(floorY,lerp(waterY,clearance,1-smooth((d-1.03*l.k-.15)/.68)));
-    }
-    p.y=max(p.y,floorY);
+    p.y=max(p.y,lensFloor(p));
     for(const q of near){
       const h=p.y-q.y;
       if(h<-.35||h>q.H+.18)continue;
@@ -6145,6 +6413,22 @@ function protectLens(p,dt){
     }
     if(!moved)break;
   }
+  // Alternating projections alone can get trapped between close neighbours.
+  // Find the closest clear opening if they disagree at the iteration limit.
+  const clips=(q,at)=>{
+    const h=at.y-q.y;
+    return h>=-.35 && h<=q.H+.18 &&
+      (q.x+q.slope*h-at.x)**2+(q.dz*h-q.s-at.z)**2<(q.envelope+.124)**2;
+  };
+  if(near.some(q=>clips(q,p))){
+    const trial=V();
+    for(let i=1;i<=256;i++){
+      const r=.078*sqrt(i),a=i*2.39996323;
+      trial.set(p.x+r*cos(a),p.y,p.z+r*sin(a));
+      trial.y=max(trial.y,lensFloor(trial));
+      if(!stalks.some(q=>clips(q,trial))){p.copy(trial);break;}
+    }
+  }
   oldLens.copy(p);
   lensValid=true;
 }
@@ -6162,7 +6446,7 @@ function revealKeeper(){
     const u=x1-x0,v=z1-z0;
     const t=sat(-(x0*u+z0*v)/max(.00001,u*u+v*v));
     const d=sqrt((x0+t*u)**2+(z0+t*v)**2)-q.envelope;
-    const fade=smooth((d-.39)/.39);
+    const fade=smooth((d-.31*max(.25,t))/.27);
     if(q.fade===fade)continue;
     q.fade=fade;
     for(const range of q.parts){
@@ -6195,12 +6479,21 @@ function followPlayer(dt){
     camera.position.y+=driftWeight*.022*sin(.174*time);
     sight.y+=driftWeight*.016*sin(.21*time);
   }
-  if(game.won && !calm){
+  if(game.won && !calm && game.dawn<5.7){
     const t=game.dawn, l=lamps[8];
     const dissolve=smooth(t/1.63)*(1-smooth((t-4.37)/1.33));
     const arc=-.38+.14*t;
     const r=3.86+.38*t;
-    camera.position.lerp(V(l.x+sin(arc)*r,l.height+1.19+t*.35,-l.s+cos(arc)*r),dissolve);
+    // Interpolate on an orbit, keeping the radius even if the shot begins
+    // directly opposite the rising sun. Unwrap yaw across the ±π seam.
+    const pivot=player.clone();pivot.y+=1;
+    const end=V(l.x+sin(arc)*r,l.height+1.19+t*.35,-l.s+cos(arc)*r);
+    const from=new THREE.Spherical().setFromVector3(camera.position.sub(pivot));
+    const to=new THREE.Spherical().setFromVector3(end.sub(pivot));
+    const turn=to.theta-from.theta;
+    dawnTurn+=Math.atan2(sin(turn-dawnTurn),cos(turn-dawnTurn));
+    camera.position.setFromSphericalCoords(lerp(from.radius,to.radius,dissolve),
+      lerp(from.phi,to.phi,dissolve),to.theta-dawnTurn*(1-dissolve)).add(pivot);
     sight.lerp(V((l.x+player.x)*.5,l.height+.36+t*.076,(-l.s+player.z)*.5),dissolve);
   }
   protectLens(camera.position,dt);
@@ -6220,6 +6513,7 @@ function localize(){
   const word=(en,ja)=>japanese?ja:en;
   document.documentElement.lang=word('en','ja');
   el('language').lang=word('ja','en');
+  el('more').firstElementChild.textContent=word('More below','続きへ');
   el('language').textContent=word('日本語','English');
   el('close').setAttribute('aria-label',word('Close','閉じる'));
   el('sound').setAttribute('aria-label',word('Sound','音'));
@@ -6263,23 +6557,32 @@ function updateDial(){
     sector.style.opacity=i<game.lit?'1':'.57';
   }
 }
+function scrollHint(){
+  panel.classList.toggle('more',panel.open && panel.scrollHeight-panel.scrollTop-panel.clientHeight>12);
+}
+panel.addEventListener('scroll',scrollHint);
+window.addEventListener('resize',scrollHint);
+el('more').onclick=()=>panel.scrollBy({top:panel.clientHeight*.78,behavior:calm?'instant':'smooth'});
 function togglePanel(){
   unlock();
   cue(panel.open?671:508);
   cancelGesture();
   clearIntent();
   last=null;
-  if(panel.open)panel.close();
-  else{
+  if(panel.open){
+    panel.close();
+    resumeClock();
+  }else{
+    suspendClock();
     localize();
     panel.showModal();
-    panel.scrollTop=0;
+    panel.scrollTop=0;scrollHint();
   }
 }
 panel.addEventListener('cancel',e=>{e.preventDefault();togglePanel();});
 panel.addEventListener('click',e=>{if(e.target===panel)togglePanel();});
 panel.addEventListener('close',()=>{last=null;canvas.focus({preventScroll:true});});
-el('language').onclick=()=>{japanese=!japanese;localize();cue(798);};
+el('language').onclick=()=>{japanese=!japanese;localize();scrollHint();cue(798);};
 guide.onclick=el('resume').onclick=el('close').onclick=togglePanel;
 el('sound').onclick=()=>{
   if(soundOn)cue(427);
@@ -6294,7 +6597,7 @@ function reset(){
   clearIntent();
   Object.assign(game,{started:false,won:false,elapsed:0,dawn:0,lit:0,record:false,charge:0,cargo:[],offerings:[],
     mist:0,drift:0,travel:0,heading:PI,catchTime:-10});
-  time=0;last=null;
+  time=0;last=null;runningSince=null;bankedMs=0;dawnTurn=0;
   const s=3.18, x=pathX(s);
   player.set(x,floorAt(x,s),-s);
   destination.copy(player);
@@ -6307,10 +6610,10 @@ function reset(){
   updateDial();
   localize();
 }
-el('restart').onclick=()=>{unlock();reset();bell(580,.1,1.16);canvas.focus({preventScroll:true});};
+el('restart').onclick=()=>{unlock();cancelGesture();reset();bell(580,.1,1.16);canvas.focus({preventScroll:true});};
 const motionKeys=['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'];
 window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.ctrlKey||e.altKey||e.metaKey||document.hidden)return;
   const k=e.key.toLowerCase();
   if(k===' ' && e.target.tagName==='BUTTON')return;
   if(k===' ' || (k==='escape'&&!panel.open)){
@@ -6320,6 +6623,7 @@ window.addEventListener('keydown',e=>{
   }
   if(panel.open)return;
   if(motionKeys.includes(k)){
+    startWalk();
     if(!e.repeat&&!keys.size)cue(386,.13,.026);
     stopWalk();
     keys.add(k);
@@ -6337,7 +6641,10 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{clearIntent();dragging=false;});
-document.addEventListener('visibilitychange',()=>{last=null;clearIntent();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)suspendClock();else resumeClock();
+  last=null;clearIntent();
+});
 
 const pointers=new Map(),raycaster=new THREE.Raycaster();
 function moveToScreen(x,y){
@@ -6391,11 +6698,13 @@ function moveToScreen(x,y){
   if(!goal)return;
   cue(closest?927:494,0,.035);
   keys.clear();
+  stopWalk();
   game.waypoint=true;
   game.follow=closest;
   game.tapped=time;
   destination.copy(goal);
   terrainLimit(destination);
+  if(Math.hypot(destination.x-player.x,destination.z-player.z)>=.07)startWalk();
 }
 canvas.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
