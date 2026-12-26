@@ -73,6 +73,31 @@ details p{margin:5px 0 8px}
 .tools svg{width:21px;height:21px}
 .tools [aria-pressed=true]{background:var(--teal);color:var(--paper)}
 @media(max-width:420px){:root{--edge:12px}#journal{padding-inline:17px}}
+#journal{padding-top:0;scroll-padding-top:62px}
+#journal[hidden]{display:none}
+.toolbar{position:sticky;top:0;background:var(--paper);z-index:2;display:flex;gap:6px;
+ align-items:center;padding:9px 1px 7px;border-bottom:1px solid var(--stone);margin-bottom:9px}
+#pause,#urgent{display:flex;gap:4px;font-weight:700;font-size:12px;padding:0 10px;min-height:40px;border-radius:13px}
+#pause{background:var(--teal);color:var(--glint)}
+#pause[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+#pause svg{width:17px}
+#urgent{color:var(--glint);background:var(--ruby);justify-content:center;flex:1;line-height:1.14}
+#close{position:static;margin-left:auto;height:40px;width:40px;flex-shrink:0}
+#book.holding svg:first-child{display:none}
+#countdown{font:600 18px Georgia,serif;color:var(--butter)}
+#book.stopped svg:first-child{display:none}
+#book.stopped::after{content:"Ⅱ";font-size:22px;font-weight:700;position:static;width:auto;height:auto;border:none;background:none}
+@media(max-height:540px){
+ :root{--base:max(8px,env(safe-area-inset-bottom))}
+ #journal{bottom:calc(var(--base) + 64px);max-height:calc(100dvh - var(--base) - 72px - env(safe-area-inset-top));width:min(332px,calc(100vw - 2 * var(--edge)))}
+ .toolbar{padding-block:5px;margin:0}
+ header small{display:none}h1{font-size:21px;margin-block:5px}#hint{padding:5px 0}
+ #levels{gap:4px;padding-block:5px}.stats{padding-block:4px}.dial{width:59px;height:59px}
+ .dial b,.stats b{font-size:16px}
+}
+@media(max-width:520px) and (min-height:541px){
+ #journal{max-height:min(65dvh,calc(100dvh - var(--base) - 92px - env(safe-area-inset-top)))}
+}
 @media(prefers-reduced-motion:reduce){* ,*::before{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -94,11 +119,16 @@ details p{margin:5px 0 8px}
 <button id="act" aria-label="Turn a nearby wheel or seal a pipe"><svg viewBox="0 0 24 24"><use href="#wheel"/></svg></button>
 <button id="book" class="ready" aria-label="Open the water keeper’s guide" aria-controls="journal" aria-expanded="false">
 <svg viewBox="0 0 24 24"><use href="#guide"/></svg>
+<b id="countdown" hidden></b>
 <svg class="rim" viewBox="0 0 60 60"><circle id="rim" cx="30" cy="30" r="27.5" pathLength="100" stroke-dasharray="0 100"/></svg>
 </button>
 </nav>
 <section id="journal" aria-label="Water keeper’s guide" hidden>
+<div class="toolbar">
+<button id="pause" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg><span>Pause</span></button>
+<button id="urgent" hidden></button>
 <button id="close" aria-label="Fold guide"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+</div>
 <header><small>The Rose Court</small><h1 id="title">Water Keeper</h1></header>
 <p id="hint" role="status"></p>
 <div id="levels"></div>
@@ -109,14 +139,13 @@ details p{margin:5px 0 8px}
 </div>
 <details open>
 <summary>How to keep the water flowing</summary>
-<p>Keep all three bowls at <b>100% for 20 uninterrupted seconds</b>. Gold rims mark full bowls. A dip resets the hold.</p>
+<p>Keep all three bowls at <b>100% for 20 uninterrupted seconds</b>. Gold rims mark full bowls. Each second lights a jewel around Lily. A dip resets the hold.</p>
 <p>Open <b>3 Crown wheels</b> and <b>2 Rose wheels</b>. The Rose bank unlocks at 25% Rose fill. Aqua means open. Extra gates drain the bowl above.</p>
-<p>Seal coral sprays fast. Every third burst can snap a gate shut. Watch for the flashing wheel.</p>
+<p>Seal coral sprays fast. Every third burst can snap a gate shut. Tap the coral wheel to restore it. A gold diamond suggests the next wheel to turn.</p>
 <p>Tap a wheel, its path jewel, or a spray to glide over and act. Tap ground to move. Drag to orbit, pinch or scroll to zoom.</p>
 <p><b>WASD / arrows</b> glide. <b>E / Space</b> uses the nearest wheel or pipe. <b>P</b> pauses. <b>H</b> folds the guide.</p>
 </details>
 <div class="tools">
-<button id="pause" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg><span>Pause</span></button>
 <button id="sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M11 4L5 9H2v6h3l6 5zM15 8q4 4 0 8m3-11q7 7 0 14"/></svg><span>Mute</span></button>
 <button id="dots" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="2.7"/><circle cx="6" cy="16" r="2.7"/><circle cx="18" cy="16" r="2.7"/></svg><span>Particles</span></button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M6 10v10h12V10"/></svg><span>View</span></button>
@@ -170,6 +199,9 @@ const PALETTE_OKLCH={
   // Enamel, pipe seals and prismatic spray
   brass:[.54,.101,66], ruby:[.51,.161,16],waterline:[.84,.145,185],
   apricot:[.8,.143,49], mint:[.85,.142,151], iris:[.69,.154,283],
+  meadow:[.71,.106,123],grass:[.615,.115,138],path:[.795,.053,77],
+  jade:[.63,.096,180], porcelain:[.88,.048,168], moss:[.55,.09,137],
+  copper:[.66,.134,52], grip:[.39,.076,39], cloud:[.96,.024,65],
   // Princess
   skin:[.82,.089,50], lip:[.56,.141,17], eye:[.26,.055,350],
   hair:[.39,.102,35], curl:[.51,.128,41], silk:[.69,.194,356],
@@ -200,14 +232,14 @@ function rand(){seed=seed*16807%2147483647; return seed/2147483647}
 const gates=Array.from({length:12},(_,id)=>{
   const k=1+Math.floor(id/6), slot=id%6;
   return {id,k,slot,angle:(slot+(k===1 ? .5 : 0))*PI/3,rate:k===2?72:60,
-          open:false,credit:0,drift:0};
+          open:false,travel:0,aperture:0,credit:0,drift:0};
 });
 const incoming=[0,0,0], outgoing=[0,0,0];
 function guide(){
   for(const g of gates){
     g.drift=0;
-    if(g.open) continue;
-    const at=d=>gates[g.id-g.slot+(g.slot+d+6)%6].open;
+    if(g.aperture>0) continue;
+    const at=d=>gates[g.id-g.slot+(g.slot+d+6)%6].aperture>0;
     for(let d=1;d<=3;d++){
       if(at(d)||at(-d)){
         g.drift=at(d) && at(-d) ? (g.slot%2?1:-1) : at(d)?1:-1;
@@ -255,9 +287,24 @@ function pump(){
     break;
   }
 }
+// A quarter turn drives a vertical rack. The first and last few degrees
+// take up the overlap between the blade and its seat. Reverse in place.
+const stroke=.15*PI/2, bladeTop=g=>.242-stroke*g.travel;
+function actuate(){
+  let reroute=false;
+  for(const g of gates){
+    const had=g.aperture>0;
+    g.travel=clamp(g.travel+(g.open?1:-1)/32,0,1);
+    g.twist=PI/2*g.travel;
+    g.aperture=clamp((.196-bladeTop(g))/.156,0,1);
+    if(had!==(g.aperture>0))reroute=true;
+    g.credit=g.aperture ? Math.min(3,g.credit+g.rate*g.aperture*dt) : 0;
+  }
+  if(reroute)guide();
+}
 function step(){
   clock+=dt;
-  for(const gate of gates) gate.credit=gate.open ? Math.min(3,gate.credit+gate.rate*dt) : 0;
+  actuate();
   while(hits.length && clock-hits[0].time>.47) hits.shift();
   for(let j=0;j<4;j++) pump();
   // Insert after the neighbor query so each unordered pair is visited once.
@@ -302,15 +349,18 @@ function step(){
       gate=gates[(k-1)*6+(slot+6)%6];
       const s=(a-slot*turn)*r;
       const vt=w[i]*nx-u[i]*nz;
-      open=gate.open && (Math.abs(s)<.153 || r>R[k]+.005);
-      const push=open ? 1.6-vr : .33-vr;
-      const side=(gate.open ? -clamp(6*s,-1,1) : gate.drift*1.25)-vt;
+      open=gate.aperture>0 && Math.abs(s)<.141;
+      const push=open ? .33+1.27*gate.aperture-vr : .33-vr;
+      const side=(gate.aperture ? -clamp(7*s,-1,1) : gate.drift*1.25)-vt;
       ax[i]+=18*(push*nx-side*nz); az[i]+=18*(push*nz+side*nx);
     }
     u[i]+=dt*ax[i]; v[i]+=dt*ay[i]; w[i]+=dt*az[i];
     x[i]+=dt*u[i]; y[i]+=dt*v[i]; z[i]+=dt*w[i];
     // Count once on entry, before the impact can redirect a drop into spray.
-    if(y[i]<=floor+.17 && stream[i]>=0 && tier[i]===Math.floor(stream[i]/6)){
+    // In a backed-up bowl the packed surface can arrest a drop above
+    // the nominal plane. Count contact with that layer exactly once.
+    const settled=stream[i]>=0 && y[i]<=floor+.27 && clock-born[i]>(k===2?1:.61) && (rho[i]>.62 || Math.abs(v[i])<.35);
+    if(stream[i]>=0 && (y[i]<=floor+.17 || settled) && k===Math.floor(stream[i]/6)){
       incoming[k]++; stream[i]=-1;
     }
     if(!spray[i] && depth>.17 && y[i]<=floor+.17 && v[i]<-2.1 && rand()<.32){
@@ -325,23 +375,26 @@ function step(){
       u[i]*=.976; w[i]*=.976;
     }
     const radius=Math.sqrt(x[i]*x[i]+z[i]*z[i])||.001;
-    if(k && open && radius>R[k]+.08){
-      if(gate.credit<1){
-        x[i]=nx*(R[k]+.08); z[i]=nz*(R[k]+.08);
-        continue;
-      }
-      const speed=(k===2 ? .61 : .87)+.24*(rand()-.5);
-      y[i]=floor+.171+(y[i]-floor)*.2;
-      x[i]=nx*(R[k]+.16); z[i]=nz*(R[k]+.16);
-      u[i]=nx*speed; w[i]=nz*speed; v[i]=.08+.3*rand();
+    // Confine the approach to the slot. Only metered particles pass the
+    // plane of the moving blade, even on the tick a gate reverses.
+    if(k && open && stream[i]===-1 && radius>R[k]-.035){
+      const cx=cos(gate.angle),cz=sin(gate.angle);
+      const offset=clamp(z[i]*cx-x[i]*cz,-.085,.085);
+      const reach=Math.min(radius,R[k]+.063);
+      x[i]=cx*reach-cz*offset;z[i]=cz*reach+cx*offset;
+      if(radius<R[k]+.063 || gate.credit<1) continue;
+      const speed=(k===2 ? .52 : .76)+.14*(rand()-.5);
+      y[i]=floor+.116+.078*(1-gate.aperture)+.012*rand();
+      x[i]=cx*(R[k]+.202)-cz*offset*.48; z[i]=cz*(R[k]+.202)+cx*offset*.48;
+      u[i]=cx*speed; w[i]=cz*speed; v[i]=.09+.16*rand();
       gate.credit--; outgoing[k]++;
       population[k]--; population[k-1]++;
       stream[i]=gate.id;
       born[i]=clock;
       tier[i]--; spray[i]=0; continue;
     }
-    if(radius<core[k] || (!open && radius>R[k])){
-      const bound=radius<core[k]?core[k]:R[k];
+    if(radius<core[k] || (radius>R[k]-.035)){
+      const bound=radius<core[k]?core[k]:R[k]-.035;
       const dx=x[i]/radius,dz=z[i]/radius;
       vr=dx*u[i]+dz*w[i];
       x[i]=dx*bound; z[i]=dz*bound;
@@ -355,8 +408,10 @@ const get=id=>document.getElementById(id);
 const radiusOf=o=>Math.hypot(o.x,o.z), dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const deltaAngle=a=>Math.atan2(sin(a),cos(a));
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
-const princess={x:2.52,z:1.18,facing:-1.04,glide:0};
-const INNER=2.80, OUTER=10.38, SPEED=3.85;
+// The .649 scalloped hem reaches .679 before sway. Allow another .04
+// for lean and clearance over the pedestal's widest 2.43 step.
+const INNER=3.16, OUTER=9.9, SPEED=3.85, WALK=3.205;
+const spawn={x:3.06,z:1.025,facing:-.91,glide:0},princess={...spawn};
 const keys=new Set();
 let destination=null,phase='ready',paused=false,muted=false,raw=false;
 let elapsedTicks=0, sustained=0, best=0, record=false, unlocked=false, nextLeak=0;
@@ -370,7 +425,7 @@ const pipes=Array.from({length:8},(_,i)=>{
   const a=-PI/2-.15+i*PI/4, r=i%2 ? 4.36 : 6.28;
   return {id:i,angle:a,x:r*cos(a),z:r*sin(a),pipe:true,active:false,age:0};
 });
-for(const g of gates) Object.assign(g,{x:3.12*cos(g.angle),z:3.12*sin(g.angle),slipped:false,twist:0});
+for(const g of gates) Object.assign(g,{x:WALK*cos(g.angle),z:WALK*sin(g.angle),slipped:false,twist:0});
 const openCount=k=>gates.reduce((n,g)=>n+(g.k===k&&g.open?1:0),0);
 const leaks=()=>pipes.filter(p=>p.active);
 const locked=g=>g.k===1 && !unlocked;
@@ -381,7 +436,7 @@ function nextRandom(){
 function initialRoute(){
   for(const g of gates){
     g.open=[1,7,9].includes(g.id);
-    g.credit=0; g.slipped=false; g.twist=g.open ? PI/2 : 0;
+    g.credit=0; g.slipped=false; g.travel=g.aperture=+g.open; g.twist=PI/2*g.travel;
   }
   guide();
 }
@@ -393,7 +448,10 @@ function ripple(o,kind){
 }
 function interact(o){
   if(paused || phase==='won') return;
-  if(!o || locked(o)){fold(true);return}
+  if(!o || locked(o)){
+    if(o){strike(285,.102,.23,0,'triangle',.53);ripple(o,'coral')}
+    fold(true);return;
+  }
   start();
   if(o.pipe){
     if(!o.active || dist(o,princess)>1.32) return;
@@ -419,6 +477,7 @@ function burst(){
   const choices=pipes.filter(p=>!p.active && p.id!==lastPipe);
   if(choices.length && leaks().length<3){
     const p=choices[Math.floor(nextRandom()*choices.length)];
+    strike(165,.13,.36,0,'triangle',.42);strike(1560,.08,.32,.025,'sine',.44);
     p.active=true; p.age=0; lastPipe=p.id; leakNumber++;
     if(leakNumber%3===0){
       const k=1+(leakNumber/3-1)%2;
@@ -456,7 +515,11 @@ function ledger(){
       levels[k]=clamp(levels[k]+net/capacity[k]-loss,0,1.12);
     }
     if(!unlocked && levels[1]>=.25){unlocked=true;unlockSound();UIClock=0}
+    const last=sustained;
     sustained=levels.every(q=>q>=1) ? sustained+1 : 0;
+    if(last && !sustained)strike(550,.09,.52,0,'sine',.47);
+    if(sustained===1 || (sustained>0 && sustained%450===0 && sustained<1800))
+      strike(810+sustained*.21,.076,.86);
     if(sustained>=1800) win();
   }else if(phase==='won'){
     celebration+=dt; grand=smooth(celebration/.78);
@@ -474,21 +537,21 @@ function freshRun(){
   levels.splice(0,3,.12,.14,.26);
   for(const p of pipes){p.active=false;p.age=0}
   keys.clear();pulse=destination=null;
-  Object.assign(princess,{x:2.52,z:1.18,facing:-1.04,glide:0});
+  Object.assign(princess,spawn);
   initialRoute();
   incoming.fill(0);outgoing.fill(0);UIClock=0;
 }
 
 // Gesture-unlocked Web Audio foley. A filtered air jet, short valve
 // transients and a struck bell with independently decaying partials.
-let audio,master,hiss,air;
+let audio,master,hiss,air,brook,gliding;
 function enableAudio(){
   try{
     if(!audio){
       const Audio=window.AudioContext||window.webkitAudioContext;
       if(!Audio) return;
       audio=new Audio();
-      master=audio.createGain();master.gain.value=muted?0:.46;master.connect(audio.destination);
+      master=audio.createGain();master.gain.value=muted||paused?0:.46;master.connect(audio.destination);
       const buf=audio.createBuffer(1,audio.sampleRate*1.7,audio.sampleRate),data=buf.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
       const noise=audio.createBufferSource(),filter=audio.createBiquadFilter();
@@ -496,6 +559,14 @@ function enableAudio(){
       hiss=audio.createGain();hiss.gain.value=0;
       air=audio.createStereoPanner ? audio.createStereoPanner() : audio.createGain();
       noise.connect(filter).connect(hiss).connect(air).connect(master);
+      const low=audio.createBiquadFilter();
+      low.type='bandpass';low.frequency.value=940;low.Q.value=.68;
+      brook=audio.createGain();brook.gain.value=.027;
+      noise.connect(low).connect(brook).connect(master);
+      gliding=audio.createGain();gliding.gain.value=0;
+      const swish=audio.createBiquadFilter();
+      swish.type='lowpass';swish.frequency.value=560;
+      noise.connect(swish).connect(gliding).connect(master);
       noise.start();
     }
     if(audio.state==='suspended')audio.resume().catch(()=>{});
@@ -509,6 +580,8 @@ function soundscape(){
     intensity+=amt;
     pan+=amt*((p.x-princess.x)*cos(yaw)-(p.z-princess.z)*sin(yaw))/Math.max(.1,d);
   }
+  brook.gain.setTargetAtTime(.022+.004*gates.reduce((q,g)=>q+g.aperture,0)+.04*grand,audio.currentTime,.15);
+  gliding.gain.setTargetAtTime(princess.glide*.107,audio.currentTime,.08);
   hiss.gain.setTargetAtTime(intensity,audio.currentTime,.045);
   if(air.pan) air.pan.setTargetAtTime(clamp(pan/(intensity||1),-.9,.9),audio.currentTime,.08);
 }
@@ -567,13 +640,14 @@ const bank=new Map(), tmp=new T.Object3D();
 const orb=new T.IcosahedronGeometry(1,1), bud=new T.IcosahedronGeometry(1),
       box=new T.BoxGeometry(), rod=new T.CylinderGeometry(1,1,1,12),
       point=new T.ConeGeometry(1,1,8), jewel=new T.OctahedronGeometry(1);
-let frame=new T.Matrix4();
+let frame=new T.Matrix4(), cluster=null;
 function put(g,c,X,H,Z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0){
   tmp.position.set(X,H,Z); tmp.scale.set(sx,sy,sz);
   if(rx.isQuaternion) tmp.quaternion.copy(rx); else tmp.rotation.set(rx,ry,rz,'YXZ');
   tmp.updateMatrix();
-  const key=g.uuid+c;
-  if(!bank.has(key)) bank.set(key,{g,c,list:[]});
+  const key=g.uuid+c+(cluster?"garden":"court");
+  if(!bank.has(key)) bank.set(key,{g,c,list:[],anchors:[]});
+  if(cluster)bank.get(key).anchors.push(...cluster);
   bank.get(key).list.push(tmp.matrix.clone().premultiply(frame));
 }
 function round(g,c,n,r,height,sx,sy,sz,offset=0,rx=0){
@@ -597,7 +671,7 @@ function contact(X,Z,r,y,parent=scene){
   }
 }
 // A radial mosaic set in a circular garden walk.
-put(rod,'lawn',0,-.21,0,40,.3,40);
+put(rod,'lawn',0,-.127,0,40,.3,40);
 put(new T.CylinderGeometry(4.65,4.72,.13,96),'grout',0,-.037,0);
 for(const [inner,outer,n] of [[.01,2.68,36],[2.68,3.52,36],[3.52,4.63,48]]){
   const slab=new T.RingGeometry(inner+.007,outer-.007,4,1,0,TAU/n-.004);
@@ -605,6 +679,11 @@ for(const [inner,outer,n] of [[.01,2.68,36],[2.68,3.52,36],[3.52,4.63,48]]){
 }
 band('teal',3.54,.025,.046); band('gold',3.45,.031,.016);
 round(jewel,'teal',48,3.72,.03,.064,.009,.103);
+band('bronze',4.56,.024,.013);
+band('teal',4.615,.021,.021);
+round(jewel,'bronze',48,4.46,.03,.105,.011,.039,PI/48);
+round(jewel,'pearl',48,4.46,.036,.064,.009,.022,PI/48);
+round(jewel,'teal',48,2.585,.031,.034,.009,.061);
 contact(0,0,2.63,.04);
 
 for(let k=0;k<3;k++){
@@ -620,86 +699,202 @@ for(let k=0;k<3;k++){
     band('teal',r-.055,b-.155,.036);
     round(orb,'gold',18,t*.78,b-.48,.036,.14,.035);
   }
-  lathe('teal',[[r+.045,b-.08],[r+d,b-.02],[r+d,b+.14],[r,b+.14],[r,b],[0,b]]);
-  band('gold',r+d,b+.018,.019);
-  band('pearl',r+d*.63,b+.157,.056);
-  band('gold',r+d+.009,b+.118,.014);
-  round(jewel,'gold',k?36:60,r+d+.01,b+.071,.048,.044,.019);
-  if(k){
-    const off=k===1?0:PI/6;
-    round(orb,'gold',6,r+.05,b+.115,.175,.09,.17,off);
-    round(orb,'teal',6,r+.139,b+.167,.126,.064,.104,off);
+  // A sloped porcelain shelf exposes an expanding waterline. Split the
+  // parapet and both mouldings into six real spans around the outlets.
+  const start=k===1?0:PI/6,gap=k?Math.asin(.146/r):0;
+  lathe('porcelain',[[r-.012,b+.148],[r*.77,b+.001],[0,b+.001]],96);
+  for(let i=1;i<=3;i++){
+    const f=i*.24;
+    band(i===3?'gold':'jade',r*.77+(r*.23-.012)*f,b+.002+.147*f,.006);
+  }
+  const profile=[[r+.033,b-.079],[r+d,b-.02],[r+d,b+.144],[r,b+.144],[r-.012,b+.148],[r-.012,b]];
+  const span=(c,path)=>round(new T.LatheGeometry(path.map(q=>new T.Vector2(...q)),k?16:96,
+      start+gap,k?turn-2*gap:TAU),c,k?6:1,0,0,1,1,1);
+  span('teal',profile);
+  for(const [c,offset,height,thick] of [['pearl',d*.63,.157,.044],['gold',d+.009,.118,.014],['gold',d,.018,.014]]){
+    span(c,Array.from({length:11},(_,i)=>[r+offset+thick*cos(i*TAU/10),b+height+thick*sin(i*TAU/10)]));
+  }
+  const count=k?36:60;
+  for(let j=0;j<count;j++){
+    const a=j*TAU/count;
+    if(k && Math.abs(sin((a-start)*3))*r<.54)continue;
+    put(jewel,'gold',(r+d+.01)*sin(a),b+.071,(r+d+.01)*cos(a),.048,.044,.019,0,a);
   }
 }
-lathe('gold',[[.145,2.55],[.105,2.83],[.18,3],[.13,3.055],[0,3.055]]);
+// Open central floret with six upward jets seated on its outer rim.
+lathe('gold',[[.145,2.55],[.105,2.83],[.18,3],[.174,3.045],[.15,3.055],[.144,3.004],[.096,3.004],[.078,3.058],[0,3.06]]);
 round(orb,'teal',6,.112,2.94,.047,.117,.052,0,.3);
+round(new T.TorusGeometry(.036,.008,6,16),'gold',6,.125,3.05,1,1,1,0,PI/2);
 
-// Repeated arches, clipped yews, orchard blossom and low flower beds.
-const arch=new T.TorusGeometry(1.08,.166,6,16,0,PI);
+// The same circular footprints govern joystick-free keyboard sliding and
+// automatic routes. The outer arcade and fountain bound the walk.
+const beds=[],orchard=[],solids=[{x:0,z:0,r:INNER}];
+for(const p of pipes) solids.push({x:p.x,z:p.z,r:1.04});
+for(let j=0;j<8;j++){
+  // Leave clear radial aisles on both sides of the four outer pipes.
+  const a=pipes[j].angle+PI/8+(j%2?-.117:.117);
+  beds.push({a,x:5.39*cos(a),z:5.39*sin(a),r:1.49});
+  for(let l=0;l<2;l++){
+    const t=pipes[j].angle+(l+.5)*PI/8;
+    orchard.push({a:t,x:8.41*cos(t),z:8.41*sin(t),r:1.40,flower:l===1});
+  }
+}
+solids.push(...beds,...orchard);
+// One anchor per tree, planted island or arcade bay. Its geometry and
+// contact shade always share the same cutaway at close camera distances.
+const arch=new T.TorusGeometry(1.08,.147,8,20,PI);
+function anchor(a,r,radius,height){
+  const X=r*cos(a),Z=r*sin(a);
+  frame.makeRotationY(PI/2-a).setPosition(X,0,Z);
+  cluster=[X,Z,radius,height];
+}
 for(let j=0;j<32;j++){
-  const a=j*TAU/32+.39, size=.95+.57*rand();
+  const a=j*TAU/32+.39;
   frame.makeRotationY(a);
-  put(orb,'hills',0,0,-24,5,3.3*size,5);
-  put(rod,'stone',0,1.3,-11,.18,2.6,.18);
-  for(const H of [.2,2.53]) put(box,'pearl',0,H,-11,.55,.29,.55);
-  put(arch,'stone',-1.075,2.63,-10.89,1,1,1,0,PI/32);
-  put(box,'sand',0,.36,-11,2.2,.66,.24);
-  put(orb,'pine',.4,1,-13,2.6,1.7,2.4);
-  put(orb,'leaf',0,.17,-7.95,.98,.53,.88);
-  if(j%4===0){
-    put(rod,'wood',0,1.44,-8,.19,2.86,.19);
-    for(const s of [-1,1]) put(rod,'wood',s*.33,2.33,-8,.1,1.4,.1,0,0,-s*.55);
-    for(let l=0;l<17;l++)
-      put(orb,['coral','blush','bloom','blush'][l%4],2*rand()-1,2.8+rand()*1.55,-8+rand(),.95,.92,1);
+  put(orb,'hills',0,0,-24,5,3.3*(.95+.57*rand()),5);
+  frame.identity();
+}
+for(let j=0;j<32;j++){
+  const a=j*TAU/32;
+  // Pair the springers with their own arch. Each end rests on its
+  // own half of a twin pier even where the next bay is cut away.
+  anchor(a,11,2.44,4);
+  for(const s of [-1,1]){
+    const b=a+s*(PI/32-.0116);
+    frame.makeRotationY(PI/2-b).setPosition(11*cos(b),0,11*sin(b));
+  put(rod,'stone',0,1.3,0,.121,2.6,.18);
+  for(const H of [.2,2.53]){
+    put(box,'pearl',0,H,0,.244,.29,.55);
+    put(rod,'sand',0,H+(H<1?.18:-.18),0,.124,.088,.226);
+  }
+  }
+  anchor(a,11,2.44,4);
+  put(arch,'stone',0,2.63,-.046,.887,1,1);
+  put(box,'pearl',0,3.694,-.046,.242,.346,.358);
+  put(box,'sand',0,.36,0,2.2,.66,.24);
+  put(box,'pearl',0,.7,0,2.2,.095,.32);
+  put(orb,'pine',0,.86,1.6,1.51,1.58,.77);
+  put(orb,'leaf',0,.32,1.1,1.4,.77,.72);
+}
+for(const o of orchard){
+  anchor(o.a,8.41,o.flower?1.94:.88,o.flower?5.25:4.2);
+  put(rod,'moss',0,.021,0,.79,.011,.72);
+  put(orb,'leaf',0,.19,0,.635,.48,.62);
+  for(let l=0;l<26;l++){
+    const a=l*2.4,r=.48+.12*sin(27*l);
+    put(bud,l%3?'lime':'leaf',r*cos(a),.23,r*sin(a),.084,.18,.084,.18,a,.18);
+    put(bud,l%3?'butter':'cloud',r*cos(a),.4+.064*cos(l),r*sin(a),.065,.06,.071);
+  }
+  if(o.flower){
+    put(rod,'wood',0,1.54,0,.176,3.08,.176);
+    for(const s of [-1,1])put(rod,'wood',s*.34,2.33,0,.094,1.49,.094,0,0,-s*.53);
+    for(let l=0;l<15;l++){
+      const a=l*2.4,r=l<11?.93:.5;
+      const X=r*cos(a),Z=r*sin(a),H=3.22+.47*rand()+(l<11?0:.71);
+      put(orb,['coral','blush','bloom','blush'][l%4],X,H,Z,.76,.73,.74);
+      for(let i=0;i<4;i++){
+        const t=a+rand()*2-1;
+        put(bud,['blush','cloud','bloom','blush'][i],X+.695*cos(t),H+.27-rand()*.61,Z+.695*sin(t),.12,.104,.12);
+      }
+    }
   }else{
-    put(orb,j%2?'pine':'leaf',0,1.61,-8.45,.7,1.86*size,.62);
+    const size=.84+.29*rand();
+    put(orb,'pine',0,1.43*size,0,.61,1.57*size,.62);
+    put(orb,'leaf',0,2.02*size,0,.512,1.14*size,.51);
   }
 }
-for(let j=0;j<144;j++){
-  const a=j*TAU/144;
-  if(Math.abs(sin(4*a+.6))<.28) continue;
-  frame.makeRotationY(a);
-  put(orb,'leaf',0,.21,-5.4,.49,.55,.54);
-  put(bud,'lime',0,.56,-5.17,.31,.29,.35);
-  for(let i=0;i<11;i++){
-    const X=rand()*.3,H=.19+rand()*.37,Z=-4.65-rand()*.36;
-    put(bud,'leaf',X,H*.39,Z,.11,H*.68,.1,.2,0,rand()-.5);
-    const c=['butter','blush','coral','lilac','bloom'][(i+(j>>2))%5];
-    put(bud,c,X,H,Z,.087,.1,.09,0,0,rand());
-    put(bud,'butter',X,H+.055,Z+.04,.042,.044,.047);
+for(const o of beds){
+  anchor(o.a,5.39,.92,1);
+  frame.scale(new V(.915,1,.915));
+  put(rod,'moss',0,.021,0,.91,.012,.75);
+  put(rod,'moss',.19,.02,-.09,.88,.011,.724);
+  put(orb,'leaf',0,.195,0,.82,.52,.63);
+  for(let i=0;i<9;i++)put(bud,'lime',.5*cos(i*2.4),.47+.07*sin(i),.31*sin(i*2.4),.253,.27,.256);
+  for(let i=0;i<54;i++){
+    const a=i*2.4,X=.724*cos(a),Z=.584*sin(a),H=.34+rand()*.32;
+    put(bud,'leaf',X,H*.42,Z,.113,H*.59,.13,.2,0,rand()-.5);
+    const c=['butter','blush','coral','lilac','bloom'][i%5];
+    put(bud,c,X,H,Z,.1,.093,.096,0,0,rand());
+    put(bud,'butter',X,H+.066,Z-.015,.045,.046,.047);
   }
 }
-
+cluster=null;frame.identity();
+// Low, flush details on the lawn use an independent sequence so they
+// never alter the first warm-up or a leak roll.
+for(let i=0;i<930;i++){
+  const a=2.399963*i,r=4.71+5.75*((i*.754877666)%1),X=r*cos(a),Z=r*sin(a);
+  const size=.021+.026*(.5+.5*sin(7*i));
+  put(bud,i%3===0?'grass':'meadow',X,.023,Z,size,.012,size*1.76,0,2*a);
+  if(i%7===0){
+    put(bud,'grass',X+.055,.027,Z+.04,.036,.013,.056,0,-a);
+    put(bud,i%2?'cloud':'butter',X+.04,.04,Z,.027,.015,.035,0,a);
+  }
+}
+const paving=new T.CylinderGeometry(1,1,1,8);
+for(const q of pipes)if(!(q.id%2)){
+  frame.makeRotationY(PI/2-q.angle);
+  for(let j=0;j<4;j++){
+    const r=4.887+j*.303;
+    put(paving,j%2?'path':'sand',.059*(j%2?1:-1),.023,r,.31,.016,.134,0,.083*sin(j));
+    put(jewel,'pearl',0,.032,r,.062,.004,.027);
+  }
+}
+frame.identity();
 const actor=new T.Group(), footShade=new T.Group();
-scene.add(actor,footShade);contact(0,0,.69,.041,footShade);
+scene.add(actor,footShade);contact(0,0,.701,.038,footShade);
 const mats={};
-function install(parent,scenery){
-for(const {g,c,list} of bank.values()){
-  const mat=mats[c+scenery]??=new T.MeshStandardMaterial({
-    color:C[c],roughness:c==='gold' ? .33 : .79,metalness:c==='gold' ? .36 : 0,flatShading:true
-  });
-  // Hide near-side orchard instances that would pass through the camera.
-  if(scenery) mat.onBeforeCompile=shader=>{
-    shader.uniforms.walker={value:actor.position};
-    shader.vertexShader='uniform vec3 walker;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
-      #include <project_vertex>
-      vec2 ground=instanceMatrix[3].xz;
-      vec2 sight=normalize(cameraPosition.xz-walker.xz);
-      vec2 rel=ground-walker.xz;
-      float ahead=dot(sight,rel);
-      bool inWay=ahead>-.45 && length(rel-ahead*sight)<1.55;
-      if((length(ground)>6.0 && (dot(ground,normalize(cameraPosition.xz))>5.6 || inWay))
-        || (length(ground)>4.7 && length(rel)<.72))
-        gl_Position=vec4(2.,2.,2.,1.);
-    `);
-  };
-  const group=new T.InstancedMesh(g,mat,list.length);
-  list.forEach((m,i)=>group.setMatrixAt(i,m));
-  group.castShadow=scenery; group.receiveShadow=true;
-  parent.add(group);
+function finish(c){
+  if(!mats[c]){
+    const [roughness,metalness]=({
+      gold:[.26,.48],bronze:[.36,.45],copper:[.24,.51],brass:[.31,.43],
+      grip:[.64,.05],teal:[.33,.18],silk:[.52,0],veil:[.66,0],pearl:[.4,.04],
+      gem:[.21,.2],hair:[.58,0],porcelain:[.31,.06]
+    })[c]||[.81,0];
+    mats[c]=new T.MeshStandardMaterial({color:C[c],roughness,metalness,
+      flatShading:!['gold','bronze','brass','copper','pearl','silk','veil','skin','porcelain'].includes(c)});
+  }
+  return mats[c];
 }
-bank.clear();
+function install(parent,scenery){
+  for(const {g,c,list,anchors} of bank.values()){
+    const garden=anchors.length>0,mat=garden?finish(c).clone():finish(c);
+    const shape=garden?g.clone():g;
+    if(garden){
+      mat.transparent=true;mat.depthWrite=true;
+      shape.setAttribute('plant',new T.InstancedBufferAttribute(new Float32Array(anchors),4));
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.walker={value:actor.position};
+        shader.vertexShader='uniform vec3 walker; attribute vec4 plant; varying float veil;\n'+shader.vertexShader;
+        shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+          #include <project_vertex>
+          vec2 eye=cameraPosition.xz, delta=eye-walker.xz;
+          vec2 offset=plant.xy-walker.xz;
+          // Limit the sight segment to the height of this group. The
+          // camera can be well above a tree that still covers the player.
+          float top=min(1.,(plant.w+.24)/max(.01,cameraPosition.y));
+          float u=clamp(dot(offset,delta)/max(.001,dot(delta,delta)),0.,top);
+          vec2 gap=offset-u*delta;
+          float clearance=length(gap)-plant.z;
+          if(length(plant.xy)>10.){
+            // The arcade is a row of shallow bays, with the hedge behind.
+            clearance=max(length(gap)-1.52,dot(gap,normalize(plant.xy))-.34);
+          }
+          float lens=max(cameraPosition.y-plant.w,length(eye-plant.xy)-plant.z);
+          veil=smoothstep(.12,.54,min(lens,clearance-.31));
+          if(veil<=0.)gl_Position=vec4(2.,2.,2.,1.);
+        `);
+        shader.fragmentShader='varying float veil;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          diffuseColor.a*=veil;
+          #include <opaque_fragment>
+        `);
+      };
+    }
+    const group=new T.InstancedMesh(shape,mat,list.length);
+    list.forEach((m,i)=>group.setMatrixAt(i,m));
+    group.castShadow=scenery&&!garden;group.receiveShadow=true;
+    parent.add(group);
+  }
+  bank.clear();
 }
 install(scene,true);
 // A scalloped silk skirt, puff sleeves, turned head and a little filigree crown.
@@ -715,8 +910,10 @@ function skirt(c,rows){
 skirt('lining',[[.61,.045,.012],[.6,.2,0],[.18,.92,0]]);
 skirt('silk',[[.645,.124,.035],[.61,.34,.023],[.465,.68,.015],[.168,.99,0]]);
 skirt('gold',[[.649,.125,.035],[.644,.153,.035]]);
-skirt('veil',[[.548,.504,.084],[.46,.742,.042],[.175,.991,0]]);
-skirt('pearl',[[.553,.505,.084],[.548,.533,.084]]);
+skirt('veil',[[.611,.504,.068],[.469,.742,.036],[.186,.991,0]]);
+skirt('pearl',[[.615,.504,.068],[.604,.531,.068]]);
+round(orb,'pearl',10,.578,.454,.024,.024,.024,PI/10);
+round(jewel,'gold',10,.608,.568,.028,.047,.019);
 round(jewel,'gold',10,.556,.384,.038,.076,.032,PI/10,-.37);
 lathe('silk',[[.21,.94],[.168,1.03],[.257,1.31],[.117,1.39]],20);
 band('gold',.188,1,.027);
@@ -725,8 +922,8 @@ put(jewel,'gem',0,1.31,.249,.068,.081,.036);
 for(const s of [-1,1]){
   put(orb,'lining',s*.144,.977,-.19,.166,.11,.068,0,0,s*.4);
   put(orb,'veil',s*.243,1.289,0,.162,.157,.166);
-  const elbow=new V(.354*s,s<0?1.11:1.022,.14);
-  const wrist=new V(.39*s,s<0?1.27:.866,s<0 ? .454 : .326);
+  const elbow=new V((s<0?.429:.354)*s,s<0?1.101:1.022,.14);
+  const wrist=new V((s<0?.495:.39)*s,s<0?1.293:.866,s<0 ? .449 : .326);
   function limb(a,b,r,c){
     const d=b.clone().sub(a);
     put(rod,c,...a.clone().lerp(b,.5).toArray(),r,d.length(),r,new T.Quaternion().setFromUnitVectors(up,d.normalize()));
@@ -734,7 +931,9 @@ for(const s of [-1,1]){
   limb(new V(.258*s,1.28,0),elbow,.079,'skin');
   limb(elbow,wrist,.066,'pearl');
   put(orb,'pearl',...elbow.toArray(),.078,.083,.078);
-  put(orb,'pearl',...wrist.toArray(),.08,.069,.107);
+  put(orb,'pearl',...wrist.toArray(),.084,.072,.11);
+  put(orb,'pearl',wrist.x-.061*s,wrist.y+.017,wrist.z+.015,.044,.041,.066);
+  put(rod,'gold',s<0?-.34:.302,1.191,.068,.114,.032,.111,-.43,0,s*(s<0?.62:.33));
   put(orb,'gold',...elbow.clone().lerp(wrist,.86).toArray(),.074,.073,.073);
 }
 frame.multiply(new T.Matrix4().makeTranslation(0,1.731,.032))
@@ -743,6 +942,7 @@ frame.multiply(new T.Matrix4().makeTranslation(0,1.731,.032))
 put(orb,'hair',0,.058,-.087,.438,.461,.418);
 put(new T.SphereGeometry(1,24,16),'skin',0,0,.046,.367,.37,.347);
 put(orb,'curl',0,.366,-.285,.261,.25,.252);
+for(let j=0;j<12;j++)put(orb,'gold',.209*cos(j*turn/2),.283+.155*sin(j*turn/2),-.419,.028,.028,.028);
 for(const s of [-1,1]){
   put(orb,'hair',s*.271,-.245,-.194,.167,.383,.218,.22,0,.15*s);
   put(orb,'curl',.334*s,.016,.117,.094,.263,.122,-.25,0,.12*s);
@@ -760,6 +960,7 @@ round(jewel,'gem',8,.24,.587,.03,.045,.03);
 frame.identity();
 install(actor,false);
 
+function waterDepth(k){return .026+.126*clamp(levels[k],0,1.12)}
 // Reconstruct a surface from local column mass and mean particle height.
 const poolMat=new T.MeshPhongMaterial({color:C.glint,vertexColors:true,emissive:C.teal.clone().multiplyScalar(.2),
   specular:C.glint,shininess:95});
@@ -771,21 +972,24 @@ for(const mat of [poolMat,liquid]){
     shader.fragmentShader='uniform vec3 skyTint;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
       float rim = pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
-      outgoingLight += skyTint*(rim*.53+smoothstep(.94,.99,normal.y)*.08);
+      outgoingLight += skyTint*(rim*.24+smoothstep(.94,.99,normal.y)*.066);
       #include <opaque_fragment>`);
   };
 }
 const pools=R.map((r,k)=>{
-  const extent=r+.038, n=Math.ceil(2*extent/.056), pitch=2*extent/n;
+  const extent=r-.018, n=Math.ceil(2*extent/.051), pitch=2*extent/n;
   const g=new T.PlaneGeometry(extent*2,extent*2,n,n).rotateX(-PI/2);
   const pos=g.attributes.position, sum=new Float32Array(pos.count), mass=sum.slice();
   const tint=new T.BufferAttribute(new Float32Array(pos.count*3),3),foam=mass.slice(), color=new T.Color();
   g.setAttribute('color',tint);
   const mesh=new T.Mesh(g,poolMat);
+  const relief=mass.slice(),radial=mass.slice();
+  let last=-1;
   mesh.position.y=Y[k]; mesh.receiveShadow=true; scene.add(mesh);
   for(let i=0;i<pos.count;i++){
     const X=pos.getX(i),Z=pos.getZ(i), scale=Math.min(1,extent/Math.hypot(X,Z));
-    pos.setXYZ(i,X*scale,.148,Z*scale);
+    radial[i]=Math.hypot(X*scale,Z*scale);
+    pos.setXYZ(i,X*scale,waterDepth(k),Z*scale);
   }
   return {mesh,update(){
     mass.fill(0); sum.fill(0);
@@ -800,27 +1004,42 @@ const pools=R.map((r,k)=>{
           mass[j]+=q*q; sum[j]+=q*q*(y[i]-Y[k]);
         }
     }
+    // Filter only the local SPH relief, never the ledger. Do not feed
+    // the previous frame's foam waves back into the next height sample.
+    const depth=waterDepth(k), mix=last<0||clock<last?1:1-Math.exp(-13*(clock-last));
+    last=clock;
     for(let i=0;i<pos.count;i++){
-      const m=mass[i],target=.006+.077*Math.min(1,levels[k])+.62*sum[i]/(m+.2)+.004*Math.min(21,m);
-      pos.setY(i,.66*pos.getY(i)+.34*target);
+      const m=mass[i],target=clamp(.32*(sum[i]/(m+.15)-.072)+.0012*(m-6),-.013,.018);
+      relief[i]+=(target-relief[i])*mix;
+      const X=pos.getX(i),Z=pos.getZ(i);
+      const wave=.0036*sin(7*X+2.7*clock+sin(6*Z))+.003*cos(10*Z-2*clock+3*X);
+      pos.setY(i,depth+(relief[i]+wave)*(1-.76*smooth((radial[i]/r-.73)/.23)));
     }
+    const waterEdge=r*.77+(r*.23-.012)*clamp((depth-.001)/.147,0,1);
     foam.fill(0);
     for(const hit of hits) if(hit.k===k){
       const age=clock-hit.time,r=.9*age,limit=Math.ceil((r+.1)/pitch);
-      const X=Math.round((hit.X+extent)/pitch), Z=Math.round((hit.Z+extent)/pitch);
+      const damp=Math.min(1,(waterEdge+.03)/(Math.hypot(hit.X,hit.Z)||1));
+      const hx=hit.X*damp,hz=hit.Z*damp;
+      const X=Math.round((hx+extent)/pitch), Z=Math.round((hz+extent)/pitch);
       for(let b=Math.max(0,Z-limit);b<=Math.min(n,Z+limit);b++)
         for(let a=Math.max(0,X-limit);a<=Math.min(n,X+limit);a++){
           const i=b*(n+1)+a;
-          const d=Math.sqrt((pos.getX(i)-hit.X)**2+(pos.getZ(i)-hit.Z)**2)-r;
+          const d=Math.sqrt((pos.getX(i)-hx)**2+(pos.getZ(i)-hz)**2)-r;
           if(Math.abs(d)<.09){
             const wave=(1-age/.47)*(1-Math.abs(d)/.09);
-            pos.setY(i,pos.getY(i)+.012*wave*cos(46*d));
+            pos.setY(i,pos.getY(i)+.008*wave*cos(46*d));
             foam[i]+=wave**3;
           }
         }
     }
     for(let i=0;i<pos.count;i++){
-      color.copy(C.deep).lerp(C.flow,.22*levels[k]).lerp(C.ice,Math.min(1,foam[i]*1.65));
+      const X=pos.getX(i),Z=pos.getZ(i);
+      const edge=smooth((radial[i]/r-.68-.185*levels[k])/.16);
+      const ray=sin(11*X+clock+1.9*cos(6*Z-clock))*.51+.49*cos(14*Z-.79*clock+sin(9*X+clock));
+      const caustic=Math.max(0,1-6*Math.abs(ray))**2;
+      pos.setY(i,clamp(pos.getY(i),depth-.019,depth+.026));
+      color.copy(C.deep).lerp(C.flow,.19+.14*levels[k]+.56*edge).lerp(C.ice,Math.min(.95,foam[i]*1.14+.15*caustic));
       tint.setXYZ(i,color.r,color.g,color.b);
     }
     tint.needsUpdate=true; pos.needsUpdate=true; g.computeVertexNormals();
@@ -851,7 +1070,7 @@ function connect(){
   for(const pt of center) pt.set(0,0,0);
   for(let i=0;i<N;i++){
     const s=stream[i];
-    if(s<0 || (s<12 && !gates[s].open)) continue;
+    if(s<0) continue;
     const phase=(clock-born[i])*(s>=12?25-10*grand:41);
     for(let j=Math.max(1,Math.floor(phase)-3);j<Math.min(slices,phase+4);j++){
       const a=s*slices+j, f=Math.max(0,1-((phase-j)/4)**2)**2;
@@ -861,8 +1080,9 @@ function connect(){
   }
   for(let s=0;s<18;s++){
     const k=Math.floor(s/6), a=(s%6+(k===1?0:.5))*turn, start=s*slices;
-    const r=k===2 ? .125 : R[k+1]+.13;
-    center[start].set(r*cos(a),k===2?3.034:Y[k+1]+.18,r*sin(a));
+    const gate=gates[s], feed=k===2?1:gate.aperture;
+    const r=k===2 ? .125 : R[k+1]+.137;
+    center[start].set(r*cos(a),k===2?3.048:Y[k+1]+.12+.078*(1-feed),r*sin(a));
     for(let j=1;j<slices;j++){
       const n=start+j;
       if(weights[n]>.005) center[n].divideScalar(weights[n]);
@@ -873,7 +1093,8 @@ function connect(){
       tangent.subVectors(center[Math.min(n+1,start+slices-1)],center[Math.max(n-1,start)]).normalize();
       side.set(-sin(a),0,cos(a));
       normal.crossVectors(tangent,side).normalize(); side.crossVectors(normal,tangent);
-      const d=(k===2 ? .036 : .063)*(1-.25*j/slices)*Math.min(1,(slices-1-j)/4);
+      const d=(k===2 ? .034 : .062*Math.min(Math.sqrt(feed),feed*1.16))*
+        (1-.29*j/slices)*Math.min(1,(slices-1-j)/4,weights[start+1]*.72,weights[n]||+(j===0));
       for(let l=0;l<sides;l++){
         const t=TAU*l/sides;
         dir.copy(center[n]).addScaledVector(side,d*cos(t)).addScaledVector(normal,d*sin(t));
@@ -894,12 +1115,17 @@ function water(){
   let j=0;
   for(let i=0;i<N;i++){
     const height=y[i]-Y[tier[i]];
-    if(!raw && height<.169 && stream[i]<0) continue;
+    if(!raw && stream[i]<0 && (!spray[i] || height<.158)) continue;
     dir.set(u[i],v[i],w[i]);
     const speed=dir.length();
-    const r=raw ? .032 : (spray[i] ? .016 : .015)+.004*(i%4);
-    tmp.position.set(x[i],y[i],z[i]);
-    tmp.scale.set(r,r+(raw?0:speed*(spray[i] ? .007 : .014)),r);
+    const r=raw ? .031 : (spray[i] ? .013 : .011)+.003*(i%4);
+    // Below the waterline the solver is a fixed-size recirculating
+    // sample. Bring impacts down to the visible surface at low fill.
+    const k=tier[i],shelf=.001+.147*clamp((Math.hypot(x[i],z[i])-R[k]*.77)/(R[k]*.23-.012),0,1);
+    const surface=Math.max(waterDepth(k),shelf+.012);
+    const sink=raw?0:(.159-surface)*(1-smooth((height-.17)/.32));
+    tmp.position.set(x[i],y[i]-sink,z[i]);
+    tmp.scale.set(r,r+(raw?0:speed*(spray[i] ? .007 : .012)),r);
     tmp.quaternion.setFromUnitVectors(up,speed>.001?dir.normalize():up);
     tmp.updateMatrix(); drops.setMatrixAt(j++,tmp.matrix);
   }
@@ -910,16 +1136,30 @@ function water(){
 // Each wheel sits just to one side of its own stream. The matching tile
 // on the garden walk is the place to stand when operating it.
 const hoop=new T.TorusGeometry(1,.118,7,32), line=new T.TorusGeometry(1,.034,6,48);
-const plate=new T.CylinderGeometry(1,1,1,28);
+const plate=new T.CylinderGeometry(1,1,1,28), newRim=new T.TorusGeometry(1,.008,6,96);
 for(const g of gates){
-  const a=g.angle, r=R[g.k]+.128, h=Y[g.k]+.142;
-  const b=a+.215/r;
-  g.hub=new V(r*cos(b),h,r*sin(b));
-  g.face=new T.Matrix4().makeRotationY(PI/2-b).setPosition(g.hub)
-    .multiply(new T.Matrix4().makeRotationX(-.54));
+  const a=g.angle,r=R[g.k],h=Y[g.k],X=.32;
+  g.channel=new T.Matrix4().makeRotationY(PI/2-a).setPosition(r*cos(a),h,r*sin(a));
+  frame.copy(g.channel);
+  // Open trough with a transverse slot, a guide at each side and a
+  // below-lip pocket for the retracted blade.
+  put(box,'teal',0,.009,.016,.296,.054,.15);
+  put(box,'gold',0,.016,.164,.302,.04,.092);
+  put(box,'bronze',0,-.104,.132,.318,.24,.027);
+  put(box,'teal',0,-.105,.151,.238,.165,.02);
+  for(const s of [-1,1]){
+    put(box,'bronze',s*.153,.054,.075,.04,.33,.238);
+    put(box,'gold',s*.151,.22,.074,.048,.021,.242);
+    put(rod,'copper',s*.14,.082,.118,.016,.3,.016);
+    put(orb,'gold',s*.151,.223,.195,.032,.032,.032);
+  }
+  g.face=g.channel.clone().multiply(new T.Matrix4().makeTranslation(X,.128,.227));
+  g.hub=new V().setFromMatrixPosition(g.face);
   frame.copy(g.face);
-  put(plate,'bronze',0,0,-.057,.088,.14,.088,PI/2);
-  put(hoop,'gold',0,0,.018,.166,.166,.166);
+  put(plate,'bronze',0,0,-.197,.087,.202,.087,PI/2);
+  put(plate,'grip',0,0,-.108,.132,.034,.132,PI/2);
+  put(plate,'copper',0,0,-.052,.051,.166,.051,PI/2);
+  put(hoop,'gold',0,0,.018,.161,.161,.161);
   put(line,'bronze',0,0,.018,.136,.136,.136);
   frame.makeRotationY(PI/2-a).setPosition(g.x,.039,g.z);
   put(plate,'bronze',0,0,0,.248,.013,.248);
@@ -938,14 +1178,18 @@ for(const g of gates){
 }
 // Eight short bronze pipe elbows are set into the garden's two walks.
 for(const p of pipes){
-  frame.makeRotationY(PI/2-p.angle).setPosition(p.x,p.id%2?.032:-.052,p.z);
-  put(plate,'sand',0,.017,0,.30,.072,.30);
-  put(plate,'teal',0,.074,0,.221,.065,.221);
-  put(rod,'bronze',0,.207,0,.121,.28,.121);
-  put(rod,'teal',0,.25,0,.139,.099,.139);
-  for(const H of [.12,.295,.355])put(rod,'gold',0,H,0,.158,.041,.158);
-  put(plate,'ink',0,.378,0,.115,.025,.115);
-  put(orb,'bronze',0,.15,.162,.095,.095,.162);
+  frame.makeRotationY(PI/2-p.angle).setPosition(p.x,p.id%2?.032:.024,p.z);
+  lathe('sand',[[.30,-.019],[.30,.031],[.282,.053],[.121,.053]],32);
+  lathe('teal',[[.221,.041],[.221,.088],[.196,.106],[.12,.106]],32);
+  // Section from the foot, up the outer wall, over the annular seat
+  // and back down the bore. The removable plug is the only cap.
+  p.mouth=(p.id%2?.032:.024)+.391;
+  lathe('bronze',[[.124,0],[.126,.342],[.15,.354],[.15,.38],[.115,.38],[.114,.356],[.091,.35],[.091,0]],32);
+  lathe('teal',[[.128,.195],[.139,.2],[.139,.282],[.126,.29]],32);
+  lathe('gold',[[.15,.352],[.16,.36],[.16,.383],[.152,.391],[.116,.391],[.113,.38]],32);
+  for(const H of [.128,.298])put(hoop,'gold',0,H,0,.138,.138,.138,PI/2);
+  for(let j=0;j<6;j++)put(rod,'brass',.138*cos(j*turn),.391,.138*sin(j*turn),.012,.013,.012);
+  put(orb,'bronze',0,.15,.192,.081,.082,.125);
   put(rod,'gold',0,.088,.256,.096,.152,.096);
 }
 frame.identity();
@@ -962,8 +1206,10 @@ function mark(geom,name,count,X,H,Z,sx,sy=sx,sz=sx,rx=0,ry=0,rz=0,parent=null,li
   const key=geom.id+name+lit;
   let batch=batches.get(key);
   if(!batch){
-    const mat=lit ? (mats[name+'false']??mats[name+'true']) : enamel(name);
-    batch=new T.InstancedMesh(geom,mat,count);
+    const mat=lit ? finish(name) : enamel(name);
+    // A shared colour batch can first appear on one wheel, then serve
+    // every rim, the clock and the finale at once.
+    batch=new T.InstancedMesh(geom,mat,Math.max(count,geom===jewel?320:128));
     batch.frustumCulled=false;batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
     batch.count=0;batches.set(key,batch);scene.add(batch);
   }
@@ -1008,51 +1254,93 @@ function finale(){
 function adorn(seconds,near){
   for(const b of batches.values()) b.count=0;
   const t=clock, beat=.5+.5*sin(5*t);
+  let suggest=null,score=-Infinity;
+  if(phase!=='won' && !pipes.some(p=>p.active) && !gates.some(g=>g.slipped)){
+    for(const k of [2,1]){
+      const diff=targets[k]-openCount(k);
+      if(!diff || (k===1&&!unlocked))continue;
+      for(const g of gates)if(g.k===k && g.open===(diff<0)){
+        const v=(g.x*sin(yaw)+g.z*cos(yaw))-.08*dist(g,princess);
+        if(v>score){suggest=g;score=v}
+      }
+      break;
+    }
+  }
   for(const g of gates){
     const selected=near===g && phase!=='won', F=g.face;
     const warning=g.slipped && !g.open;
-    const gem=warning ? (beat>.5?'butter':'coral') : g.open?'waterline':locked(g)?'grout':'ruby';
-    g.twist+=((g.open?PI/2:0)-g.twist)*(1-Math.exp(-9*seconds));
-    for(let j=0;j<3;j++)mark(box,'gold',72,0,0,.018,.038,.33,.022,0,0,g.twist+j*turn,F,true);
+    const turning=g.travel>0 && g.travel<1;
+    const gem=turning?'butter':warning?'coral':g.travel===1?'waterline':locked(g)?'grout':'ruby';
+    const top=bladeTop(g),D=g.channel;
+    mark(box,'bronze',32,0,top-.115,.105,.278,.23,.028,0,0,0,D,true);
+    mark(box,'gold',96,0,top-.01,.106,.28,.021,.037,0,0,0,D,true);
+    if(g.aperture>0 && !raw && weights[g.id*slices+1]>.015){
+      const y=.12+.078*(1-g.aperture),h=.058*g.aperture;
+      mark(orb,'flow',96,0,y,.116,.071,h,.086,0,0,0,D,true);
+    }
+    mark(box,'brass',48,.163,top-.004,.105,.019,.313,.033,0,0,0,D,true);
+    mark(jewel,'gold',96,.163,top+.15,.105,.024,.044,.027,0,0,0,D,true);
+    // Twelve teeth advance three pitches per quarter turn.
+    for(let j=0;j<5;j++)mark(box,'copper',256,.176,top+.145-j*stroke/3,.105,.025,.034,.029,0,0,0,D,true);
+    for(let j=0;j<12;j++){
+      const a=g.twist+(j+.5)*PI/6;
+      mark(box,'copper',256,.14*cos(a),.14*sin(a),-.122,.029,.038,.035,0,0,a,F,true);
+    }
+    for(let j=0;j<3;j++)mark(box,'gold',96,0,0,.018,.038,.316,.022,0,0,g.twist+j*turn,F,true);
     for(let j=0;j<6;j++){
       const a=j*turn+g.twist;
-      mark(orb,'bronze',96,.168*cos(a),.168*sin(a),.018,.028,.028,.031,0,0,0,F,true);
+      mark(orb,'grip',96,.162*cos(a),.162*sin(a),.018,.032,.03,.031,0,0,0,F,true);
+      mark(orb,'gold',96,.162*cos(a),.162*sin(a),.048,.014,.014,.009,0,0,0,F,true);
     }
     mark(plate,gem,36,0,0,.043,.083,.046,.083,PI/2,0,0,F);
     mark(box,'glint',16,0,0,.069,.108,.023,.009,0,0,g.twist,F);
-    mark(orb,gem,96,g.x,.09,g.z,.095,.072,.095);
-    if(!g.open){
-      const r=R[g.k]+.145;
-      mark(box,'bronze',16,r*cos(g.angle),Y[g.k]+.21,r*sin(g.angle),.252,.137,.046,0,PI/2-g.angle,0,null,true);
-    }
-    if(selected || warning){
-      const size=.222+.016*beat;
-      mark(line,warning?'coral':'butter',48,0,0,.044,size,size,size,0,0,0,F);
-      mark(line,warning?'coral':'butter',48,g.x,.075,g.z,.435,.435,.4,PI/2);
-      mark(jewel,warning?'coral':'gold',96,0,.336+.049*beat,0,.067,.113,.067,0,t*1.8,0,F);
+    mark(orb,gem,96,g.x,.063,g.z,.094,.028,.094);
+    if(selected || warning || g===suggest){
+      const color=warning?'coral':g===suggest?'butter':'ice';
+      const size=.212+.024*beat;
+      mark(line,color,48,0,0,.044,size,size,size,0,0,0,F);
+      mark(line,color,48,g.x,.075,g.z,.38+.028*beat,.38+.028*beat,.35,PI/2);
+      if(warning || g===suggest){
+        mark(jewel,color,96,0,.36+.045*beat,0,.079,.118,.079,0,t*1.8,0,F);
+        mark(jewel,warning?'ruby':'gold',96,0,.36+.045*beat,.051,.044,.079,.037,0,t*1.8,0,F);
+      }
     }
   }
   for(let k=0;k<3;k++){
     const r=R[k]+(k?.106:.174),n=k?36:60;
-    for(let j=0;j<n*levels[k] && j<n;j++){
+    if(levels[k]>=1)mark(newRim,'butter',4,0,Y[k]+.164,0,R[k]-.018,R[k]-.018,1,PI/2);
+    for(let j=0;j<Math.floor(n*levels[k]) && j<n;j++){
       const a=j*TAU/n;
+      if(k && Math.abs(sin((a-(k===1?0:PI/6))*3))*R[k]<.54)continue;
       mark(jewel,levels[k]>=1?'butter':'waterline',220,r*sin(a),Y[k]+.072,r*cos(a),.039,.035,.018,0,a);
     }
   }
   for(const p of pipes){
-    const H=p.id%2?.425:.34;
+    const H=p.mouth;
     if(!p.active){
-      mark(orb,'teal',16,p.x,H,p.z,.106,.046,.106,0,0,0,null,true);continue;
+      mark(plate,'teal',16,p.x,H-.003,p.z,.11,.046,.11,0,0,0,null,true);
+      mark(orb,'jade',16,p.x,H+.016,p.z,.103,.046,.103,0,0,0,null,true);
+      mark(jewel,'gold',96,p.x,H+.058,p.z,.052,.02,.043,0,p.angle,0,null,true);continue;
     }
-    mark(line,'coral',48,p.x,H-.018,p.z,.20,.20,.20,PI/2);
+    mark(line,'coral',48,p.x,H-.018,p.z,.19+.034*beat,.19+.034*beat,.28,PI/2);
+    mark(rod,'flow',16,p.x,H+.033,p.z,.066,.196,.066);
+    mark(orb,'ice',16,p.x,H+.204,p.z,.055,.173,.055);
     const radius=.39+.48*(p.age%1);
     mark(line,'ice',48,p.x,H-.31,p.z,radius,radius,.28,PI/2);
     for(let i=0;i<98;i++){
       const f=(p.age*.83+i*.618034)%1;
+      if(f>p.age*.83 || H+f*(5.9+.81*cos(i)-6.93*f)<.066)continue;
       const a=2.4*i+.24*sin(6*t),r=f*(.42+.26*sin(i*7)+.4*f);
       const s=(.016+(i%6)*.004)*(1-.48*f);
       mark(bud,i%3===0?'ice':i%3===1?'flow':'deep',450,p.x+cos(a)*r,H+f*(5.9+.81*cos(i)-6.93*f),p.z+sin(a)*r,
         s,s*(1+Math.abs(1-2*f)*3),s,.14,0,.12);
+    }
+  }
+  if(sustained){
+    for(let j=0;j<20;j++){
+      const a=TAU*j/20,f=clamp(sustained/90-j,0,1);
+      const scale=.034+.037*f;
+      mark(jewel,f?'butter':'teal',96,2.205*sin(a),.543+.077*f,2.205*cos(a),scale,.057+.117*f,scale,0,a);
     }
   }
   if(destination){
@@ -1072,61 +1360,126 @@ function adorn(seconds,near){
   for(const b of batches.values()) b.instanceMatrix.needsUpdate=true;
 }
 
-// Camera-relative walking, plus tangent / arc / tangent paths for taps
-// whose direct line would cut through the fountain.
+function constrain(b){
+  for(let pass=0;pass<18;pass++){
+    let moved=false;
+    for(const o of solids){
+      const dx=b.x-o.x,dz=b.z-o.z,d2=dx*dx+dz*dz;
+      if(d2>=o.r*o.r-1e-10)continue;
+      const d=Math.sqrt(d2);
+      b.x=o.x+o.r*(d?dx/d:1);b.z=o.z+o.r*(d?dz/d:0);moved=true;
+    }
+    const d=radiusOf(b);
+    if(d>OUTER){b.x*=OUTER/d;b.z*=OUTER/d;moved=true}
+    if(!moved)break;
+  }
+  // At intersecting borders a projection may converge slowly. Use a
+  // reachable tangent in the same neighbourhood in that case.
+  if(!clearPath(b,b)){
+    let best=Infinity,pick;
+    for(const p of nodes){
+      const d=dist(p,b);if(d<best){best=d;pick=p}
+    }
+    b.x=pick.x;b.z=pick.z;
+  }
+  return b;
+}
+function clearPath(a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,n=dx*dx+dz*dz||1;
+  for(const o of solids){
+    const x=o.x-a.x,z=o.z-a.z,t=clamp((x*dx+z*dz)/n,0,1);
+    if((x-dx*t)**2+(z-dz*t)**2<o.r*o.r-1e-7)return false;
+  }
+  return true;
+}
+// Tangent waypoints are just outside each obstacle. Cache the local
+// visibility graph once, then choose the shortest walk to each new tap.
+const nodes=[];
+for(const o of solids){
+  const n=o.r===INNER?64:16;
+  for(let i=0;i<n;i++){
+    const a=i*TAU/n,r=o.r/Math.cos(PI/n)+.012;
+    const pt={x:o.x+r*cos(a),z:o.z+r*sin(a),edges:[]};
+    if(radiusOf(pt)>OUTER || !clearPath(pt,pt))continue;
+    for(const q of nodes){
+      const d=dist(pt,q);
+      if(d>4 || !clearPath(pt,q))continue;
+      pt.edges.push([q,d]);q.edges.push([pt,d]);
+    }
+    nodes.push(pt);
+  }
+}
+function route(a,b){
+  if(clearPath(a,b))return [b];
+  let best=Infinity,end;
+  for(const p of nodes){
+    p.cost=clearPath(a,p)?dist(a,p):Infinity;p.prev=null;p.done=false;
+    p.left=dist(p,b);
+  }
+  while(true){
+    let q,limit=best;
+    for(const p of nodes)if(!p.done && p.cost+p.left<limit){limit=p.cost+p.left;q=p}
+    if(!q)break;
+    if(clearPath(q,b)){end=q;best=limit;break}
+    q.done=true;
+    for(const [p,d] of q.edges)if(q.cost+d<p.cost){p.prev=q;p.cost=q.cost+d}
+  }
+  if(!end)return [];
+  const path=[b];
+  for(let node=end;node;node=node.prev)path.unshift(node);
+  return path;
+}
 const motionKeys=['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
 function sendTo(point,action=null){
   if(paused)return;
   start();cancelShot();
-  let {x,z}=point;
-  const r=Math.hypot(x,z);
-  if(r<.001)return;
-  const s=clamp(r,INNER,OUTER)/r;
-  destination={x:x*s,z:z*s,action};
+  const {x,z}=point;
+  if(action?.pipe && dist(princess,action)<=1.32){destination=null;interact(action);return}
+  const goal=action?.pipe ? {x:x*(1-1.075/radiusOf(point)),z:z*(1-1.075/radiusOf(point))} :
+    constrain({x,z});
+  const path=route(princess,goal);
+  destination=path.length?{...goal,action,path}:null;
+  strike(540,.046,.106,0,'sine',1.3);
 }
 function move(seconds){
-  const b=princess,ox=b.x,oz=b.z,r=radiusOf(b);
+  const b=princess,ox=b.x,oz=b.z;
   const pressed=(a,d)=>+(keys.has(a)||keys.has(d));
   const side=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft');
   const toward=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp');
-  let dx=side*cos(yaw)+toward*sin(yaw),dz=toward*cos(yaw)-side*sin(yaw);
   let stride=SPEED*seconds;
-  if(dx||dz) destination=null;
+  if(side||toward){
+    destination=null;
+    stride/=Math.hypot(side,toward);
+    b.x+=stride*(side*cos(yaw)+toward*sin(yaw));
+    b.z+=stride*(toward*cos(yaw)-side*sin(yaw));
+    constrain(b);
+  }
   if(destination){
-    const target=destination, d=dist(target,b);
-    const a=Math.atan2(b.z,b.x), rot=deltaAngle(Math.atan2(target.z,target.x)-a);
-    const tang=Math.acos(clamp(INNER/r,0,1));
-    const stop=target.action?.pipe ? .98 : .055;
-    if(d<=stop){
+    const {action,path}=destination;
+    while(path.length && stride>0){
+      const p=path[0],d=dist(b,p);
+      if(d>stride){b.x+=(p.x-b.x)*stride/d;b.z+=(p.z-b.z)*stride/d;break}
+      b.x=p.x;b.z=p.z;stride-=d;path.shift();
+    }
+    if(!path.length || (action?.pipe && dist(b,action)<1.18)){
       destination=null;
-      if(target.action){
-        b.facing=Math.atan2(target.action.pipe?target.x-b.x:-b.x,target.action.pipe?target.z-b.z:-b.z);
-        interact(target.action);
+      if(action){
+        b.facing=Math.atan2(action.pipe?action.x-b.x:-b.x,action.pipe?action.z-b.z:-b.z);
+        interact(action);
       }
-    }else if(Math.abs(rot)>tang+Math.acos(clamp(INNER/radiusOf(target),0,1))+.0001){
-      const t=a+Math.sign(rot)*(r<INNER+.008?stride/INNER:tang);
-      dx=INNER*cos(t)-b.x;dz=INNER*sin(t)-b.z;
-      stride=Math.min(stride,Math.hypot(dx,dz));
-    }else{
-      dx=target.x-b.x;dz=target.z-b.z;
-      stride=Math.min(stride,d);
     }
   }
-  const len=Math.hypot(dx,dz);
-  if(len>0){
-    b.x+=stride*dx/len;b.z+=stride*dz/len;
-    const R=radiusOf(b),s=clamp(R,INNER,OUTER)/R;
-    b.x*=s;b.z*=s;
-  }
   const moved=Math.hypot(b.x-ox,b.z-oz)>.00001;
-  if(moved)b.facing+=deltaAngle(Math.atan2(b.x-ox,b.z-oz)-b.facing)*(1-Math.exp(-16*seconds));
+  if(moved && (side||toward||destination))b.facing+=deltaAngle(Math.atan2(b.x-ox,b.z-oz)-b.facing)*(1-Math.exp(-16*seconds));
   b.glide+=((moved?1:0)-b.glide)*(1-Math.exp(-11*seconds));
 }
 let yaw=-.09,pitch=.284,zoom=1,shot=null;
 const focus=new V(.3,1.67,0),targetFocus=new V();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function beginShot(){
-  shot={yaw,pitch,zoom,focus:focus.clone()};
+  const angle=Math.atan2(princess.x,princess.z);
+  const side=sin(angle-yaw)<0?-1:1;
+  shot={yaw,pitch,zoom,focus:focus.clone(),side,turn:deltaAngle(angle-side*1.31-yaw)};
 }
 function cancelShot(){shot=null}
 function home(){
@@ -1136,19 +1489,24 @@ function home(){
 function size(){
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(1.65,devicePixelRatio));
+  const budget=Math.sqrt(2300000/(innerWidth*innerHeight));
+  renderer.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.max(.8,budget)));
   renderer.setSize(innerWidth,innerHeight);
 }
 function view(seconds){
   const b=princess;
-  actor.position.set(b.x,.04+b.glide*(.046+.023*sin(clock*8)),b.z);
+  const floorLift=.057*(1-smooth((radiusOf(b)-3.96)/.52));
+  actor.position.set(b.x,.019+floorLift+b.glide*(.021+.009*sin(clock*8)),b.z);
   actor.rotation.set(0,b.facing,.028*b.glide*sin(6*clock),'YXZ');
-  footShade.position.set(b.x,radiusOf(b)>4.68?-.094:0,b.z);
+  footShade.position.set(b.x,-.009*smooth((radiusOf(b)-4.63)/.13),b.z);
   if(shot){
-    const f=smooth(celebration/2.1);
-    yaw=shot.yaw+(reduced?0:1.05*smooth(celebration/8));
-    pitch=shot.pitch+(.214-shot.pitch)*f;zoom=shot.zoom+(1.27-shot.zoom)*f;
-    focus.lerpVectors(shot.focus,targetFocus.set(0,2.51,0),f);
+    // Frame the keeper and the full height of the jet. Put the keeper
+    // slightly in front on the nearer side of the composition.
+    const f=reduced?1:smooth(celebration/1.92);
+    yaw=shot.yaw+shot.turn*f+(reduced?0:shot.side*.16*smooth(celebration/8));
+    const z=Math.max(1.43,(radiusOf(b)*.67+1.38)/(3.03*Math.max(1.09,camera.aspect)));
+    pitch=shot.pitch+(.187-shot.pitch)*f;zoom=shot.zoom+(z-shot.zoom)*f;
+    focus.lerpVectors(shot.focus,targetFocus.set(b.x*.29,2.91,b.z*.29),f);
   }else{
     const r=radiusOf(b),close=smooth((1-zoom)/.61);
     const follow=1-Math.min(1,2.61*zoom/r)*(1-close);
@@ -1156,11 +1514,19 @@ function view(seconds){
     if(phase==='ready' && zoom===1)targetFocus.set(.3,1.67,0);
     focus.lerp(targetFocus,1-Math.exp(-8*seconds));
   }
-  const distance=9.72*Math.sqrt(zoom);
-  camera.zoom=Math.min(1,camera.aspect/1.09)/Math.sqrt(zoom);
+  // Keep the lens inside the distant hills. Compensate the field of
+  // view if the camera boom is shortened. Lift it clear of the fountain
+  // during inward orbits and the travelling victory shot.
+  const desired=9.72*Math.sqrt(zoom);
+  const forward=focus.x*sin(yaw)+focus.z*cos(yaw);
+  const lateral=focus.x*cos(yaw)-focus.z*sin(yaw);
+  const distance=Math.min(desired,(Math.sqrt(18**2-lateral*lateral)-forward)/cos(pitch));
+  camera.zoom=Math.min(1,camera.aspect/1.29)/Math.sqrt(zoom)*distance/desired;
   camera.updateProjectionMatrix();
   camera.position.set(focus.x+distance*cos(pitch)*sin(yaw),focus.y+distance*sin(pitch),
                       focus.z+distance*cos(pitch)*cos(yaw));
+  const range=radiusOf(camera.position);
+  camera.position.y=Math.max(camera.position.y,1.45+2.08*smooth((3.72-range)/2));
   camera.lookAt(focus);camera.updateMatrixWorld();
 }
 
@@ -1210,8 +1576,16 @@ function placePins(){
     const pad=px*.72;
     const f=Math.max(1,Math.abs(sx-W/2)/Math.max(1,W/2-pad),Math.abs(sy-H/2)/Math.max(1,H/2-pad));
     sx=W/2+(sx-W/2)/f;sy=H/2+(sy-H/2)/f;
-    if(sx>W-235)sy=Math.min(H-111,sy);
-    for(const q of shown) if(Math.hypot(q.sx-sx,q.sy-sy)<40)sy+=sy>H/2?-43:43;
+    // Resolve collisions along both axes, including crowded corners.
+    const ox=sx,oy=sy;
+    let min=Infinity;
+    for(let i=0;i<=8 && (i-1)**2*46*46<min;i++)for(let j=-i;j<=i;j++)for(let h=-i;h<=i;h++){
+      if(Math.max(Math.abs(j),Math.abs(h))!==i)continue;
+      const x=clamp(ox+46*j,pad,W-pad),y=clamp(oy+46*h,pad,H-pad);
+      const cost=(x-ox)**2+(y-oy)**2;
+      if(cost>=min || (x>W-235 && y>H-111) || shown.some(q=>Math.hypot(q.sx-x,q.sy-y)<45))continue;
+      min=cost;sx=x;sy=y;
+    }
     pin.sx=sx;pin.sy=sy;shown.push(pin);
     s.position.set((sx-W/2)/unit,(H/2-sy)/unit,-d).applyMatrix4(camera.matrixWorld);
     s.scale.set(px/unit,px*128/112/unit,1);
@@ -1220,11 +1594,12 @@ function placePins(){
 function tap(X,Y){
   if(paused)return;
   const W=innerWidth,H=innerHeight;
-  for(const pin of pins){
-    if(pin.icon.visible && pin.obj!==princess && Math.hypot(X-pin.sx,Y-pin.sy)<32){
-      sendTo(pin.obj,pin.obj);return;
-    }
+  let closestPin=null,range=32;
+  for(const pin of pins)if(pin.icon.visible && pin.obj!==princess){
+    const d=Math.hypot(X-pin.sx,Y-pin.sy);
+    if(d<range){range=d;closestPin=pin.obj}
   }
+  if(closestPin){sendTo(closestPin,closestPin);return}
   ndc.set(2*X/W-1,1-2*Y/H);ray.setFromCamera(ndc,camera);
   let nearest=null,error=Infinity;
   function test(o,x,y,z,r,min){
@@ -1250,7 +1625,12 @@ function separation(){
   const [a,b]=pointers.values();
   return Math.max(8,Math.hypot(b.x-a.x,b.y-a.y));
 }
-const magnify=z=>{cancelShot();zoom=clamp(z,.36,2.68)};
+let zoomSound=-1;
+const magnify=z=>{
+  cancelShot();
+  if(performance.now()-zoomSound>220){strike(z<zoom?750:480,.035,.11);zoomSound=performance.now()}
+  zoom=clamp(z,.36,2.68);
+};
 canvas.onpointerdown=e=>{
   if(e.button!==0)return;
   canvas.setPointerCapture(e.pointerId);
@@ -1260,7 +1640,7 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=e=>{
   const p=pointers.get(e.pointerId);if(!p)return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;
-  if(Math.hypot(e.clientX-p.X,e.clientY-p.Y)>6)p.drag=true;
+  if(!p.drag && Math.hypot(e.clientX-p.X,e.clientY-p.Y)>6){p.drag=true;strike(405,.032,.109,0,'triangle',.8)}
   if(!p.drag)return;
   const old=pointers.size===2 ? separation() : 0;
   p.x=e.clientX;p.y=e.clientY;
@@ -1288,6 +1668,7 @@ const rows=names.map((name,k)=>{
   return {row,note:row.querySelector('span'),read:row.querySelector('strong'),bar:row.querySelector('i')};
 });
 function fold(on){
+  if(on===journal.hidden)strike(on?478:620,.06,.12,0,'triangle',on?1.45:.7);
   journal.hidden=!on;book.setAttribute('aria-expanded',on);
   book.setAttribute('aria-label',on?'Fold guide':'Open the water keeper’s guide');
   if(on)journal.scrollTop=0;
@@ -1326,13 +1707,22 @@ function panel(near){
   act.classList.toggle('near',!!near && !won);
   act.classList.toggle('repair',!!near?.pipe);
   setIcon(act,icon);setIcon(book,won?'cup':'guide');
-  act.setAttribute('aria-label',won?'View result':!near?'Open instructions':near.pipe?'Seal pipe':
+  act.setAttribute('aria-label',paused?'Resume':won?'View result':!near?'Open instructions':near.pipe?'Seal pipe':
     locked(near)?'Rose wheels locked':(near.open?'Close ':'Open ')+names[near.k]+' gate');
   book.classList.toggle('ready',(phase==='ready'||won||paused)&&journal.hidden);
   book.classList.toggle('alarm',!!count || gates.some(g=>g.slipped));
   book.classList.toggle('won',won);
+  book.classList.toggle('stopped',paused);
+  const holding=!!sustained&&!won&&!paused;
+  book.classList.toggle('holding',holding);
+  get('countdown').hidden=!holding;
+  if(holding)get('countdown').textContent=Math.floor(sustained/90)+'s';
   get('rim').setAttribute('stroke-dasharray',progress+' 100');
   if(journal.hidden)return;
+  const urgent=get('urgent'),tripped=gates.some(g=>g.slipped);
+  urgent.hidden=won||(!count&&!tripped);
+  urgent.textContent=count?'Repair · '+count+(count===1?' leak':' leaks'):'Restore gate';
+  urgent.disabled=paused;
   get('title').textContent=won?'The Court in Bloom':'Water Keeper';
   const hint=guidance(count,near);
   if(lastMessage!==hint){get('hint').textContent=hint;lastMessage=hint}
@@ -1343,7 +1733,8 @@ function panel(near){
   get('hold').textContent=Math.floor(sustained/90)+' / 20';
   rows.forEach(({row,note,read,bar},k)=>{
     row.classList.toggle('full',levels[k]>=1);
-    note.textContent=won?'Full':!k?'Lower pool':k===1&&!unlocked?'Locked · 25%':
+    const turning=gates.some(g=>g.k===k && g.travel>0 && g.travel<1);
+    note.textContent=won?'Full':!k?'Lower pool':k===1&&!unlocked?'Locked · 25%':turning?'Turning…':
       openCount(k)+' open · aim for '+targets[k];
     read.textContent=Math.floor(levels[k]*100)+'%';
     bar.style.width=(100*levels[k]/1.12)+'%';
@@ -1355,6 +1746,7 @@ function togglePause(value){
   get('pause').querySelector('span').textContent=paused?'Resume':'Pause';
   get('pause').querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8z':'M8 5v14M16 5v14');
   if(audio)master.gain.setTargetAtTime(muted||paused?0:.46,audio.currentTime,.025);
+  strike(paused?430:660,.116,.14,0,'triangle',paused?.65:1.38);
   soundscape();UIClock=0;
 }
 function action(){
@@ -1367,16 +1759,24 @@ function action(){
 book.onclick=()=>fold(journal.hidden);
 get('close').onclick=()=>fold(false);
 act.onclick=action;
-get('home').onclick=home;
+get('home').onclick=()=>{home();strike(560,.08,.24,0,'sine',1.4)};
+get('urgent').onclick=()=>{
+  const o=pipes.find(p=>p.active)||gates.find(g=>g.slipped);
+  if(o&&!paused){fold(false);sendTo(o,o)}
+};
 get('restart').onclick=()=>{
   freshRun();restoreWater();home();togglePause(false);fold(false);debt=0;water();
+  strike(440,.08,.48,0,'sine',1.72);
 };
 get('pause').onclick=()=>togglePause(!paused);
 get('dots').onclick=function(){
-  raw=!raw;this.setAttribute('aria-pressed',raw);water();
+  raw=!raw;strike(raw?940:610,.065,.19);this.setAttribute('aria-pressed',raw);water();
 };
 get('sound').onclick=function(){
-  muted=!muted;this.setAttribute('aria-pressed',muted);
+  if(!muted)strike(490,.13,.12);
+  muted=!muted;
+  if(!muted)strike(840,.085,.26);
+  this.setAttribute('aria-pressed',muted);
   this.querySelector('span').textContent=muted?'Unmute':'Mute';
   if(audio)master.gain.setTargetAtTime(muted||paused?0:.46,audio.currentTime,.025);
 };
