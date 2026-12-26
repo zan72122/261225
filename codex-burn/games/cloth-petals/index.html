@@ -461,7 +461,49 @@ flush();
 
 // Stonework. Circular gold wind rose inlaid in a field of bevelled, clipped tiles.
 const radial=(a,r,y)=>V(sin(a)*r,y,cos(a)*r);
+// At long range the terrace stands on a vaulted gallery cut into the rock.
+// Keep the plinth and arcades below the walking surface and out of the wind stream.
 box(0,-.25,0,12,.46,9.4,'grout','floor');
+for(const [y,w,h,d,c] of [[-.085,12.12,.135,9.49,'lime'],[-.186,12,.075,9.4,'sand'],
+  [-.249,11.98,.051,9.35,'oldGold'],[-.38,11.83,.224,9.21,'stone'],[-.51,11.92,.062,9.31,'cream'],
+  [-2.41,10.86,4,8.22,'carved'],[-3.69,11.78,.21,9.15,'sand'],[-3.918,11.95,.25,9.32,'lime']])
+  box(0,y,0,w,h,d,c,'floor');
+for(let s=0;s<4;s++){
+  const bays=s%2?6:8,span=s%2?8.75:11.39,step=span/bays;
+  local(V(),orient(0,PI*s/2),()=>{
+    const z=s%2?5.69:4.375;
+    for(let i=0;i<=bays;i++){
+      const x=(i-bays/2)*step;
+      box(x,-2.17,z,.32,2.96,.343,'stone','floor');
+      for(const [y,w,h,c] of [[-1.41,.42,.096,'cream'],[-1.51,.365,.12,'sand'],[-3.48,.414,.232,'sand']])
+        box(x,y,z,w,h,w,c,'floor');
+      if(i===bays)break;
+      const cx=x+step/2;
+      box(cx,-2.265,z-.184,step-.27,2.7,.1,'slate','floor');
+      const arch=(u,v,r)=>V(cx-cos(u*PI)*(step/2-.15+r),-1.42+sin(u*PI)*(.625+r),z+v);
+      bake(surface(20,1,(u,v)=>v?V(arch(u,0,.16).x,-.521,z+.128):arch(u,.128,.16)),'sand',V(),V(1,1,1),orient(),'floor');
+      bake(surface(20,1,(u,v)=>arch(u,.13,v*.16)),(i)=>i%2?C('stone'):C('lime'),V(),V(1,1,1),orient(),'floor');
+      bake(surface(20,1,(u,v)=>arch(u,.13-.31*v,0)),'carved',V(),V(1,1,1),orient(),'floor');
+      box(cx,-.725,z+.143,.155,.155,.072,'oldGold','floor',orient(0,0,PI/4));
+      box(cx,-3.11,z,step-.32,.972,.222,'stone','floor');
+      box(cx,-2.638,z,step-.32,.091,.294,'cream','floor');
+      box(cx,-3.1,z+.115,step-.54,.58,.037,'sand','floor');
+      box(cx,-3.1,z+.151,.273,.273,.047,'lime','floor',orient(0,0,PI/4));
+      box(cx,-3.1,z+.181,.165,.165,.032,'oldGold','floor',orient(0,0,PI/4));
+      for(const dx of [-.18,.18])box(cx+dx,-1.936,z-.08,.035,1.37,.092,'oldGold','floor');
+      box(cx,-1.77,z-.08,step-.33,.043,.088,'gilt','floor');
+    }
+  });
+}
+// The gallery rests on a continuous stone shelf. Recess the crags so
+// that they never poke through the lower cornice in the portrait view.
+box(0,-4.28,0,11.34,.59,8.75,'carved','floor');
+box(0,-4.61,0,11.56,.114,8.94,'sand','floor');
+for(let j=0;j<23;j++){
+  const a=TAU*j/23;
+  rock(4.38*sin(a),-10.7-.31*cos(5*a),3.25*cos(a),2.86,6.44,2.24,
+    j%3?'islet':'ridge','floor',orient(0,a,.08*sin(j)),1);
+}
 for(let i=-7;i<=7;i++) for(let j=-5;j<=5;j++) {
   const x=i*.8,z=j*.8,d=.394,t=.298;
   patch([[-t,d],[t,d],[d,t],[d,-t],[t,-d],[-t,-d],[-d,-t],[-d,t]].map(([dx,dz])=>V(x+dx,0,z+dz)),
@@ -593,10 +635,30 @@ for(let i=-6;i<=6;i++){
   box(i*.627,3.96,-.393,.085,.086,.011,'sand');
   box(i*.627,3.96,-.386,.046,.046,.012,'oldGold','gold',orient(0,0,PI/4));
 }
-rod(V(-4.11,3.526,railZ),V(4.11,3.526,railZ),.031,.031,'oldGold','gold');
+const railY=3.526,railEnd=4.215;
+rod(V(-railEnd,railY,railZ),V(railEnd,railY,railZ),.031,.031,'oldGold','gold',18);
+function ferrule(x,y,z,r,t,col='foil'){
+  bake(cached('collar'+[r,t],()=>new THREE.TorusGeometry(r,t,8,24)),col,
+    V(x,y,z),V(1,1,1),orient(0,PI/2),'gold');
+}
+// Cast sockets are outside the run of each curtain's thirteen rings.
+// A diagonal strut returns the bending load to the fascia behind the pole.
 for(const s of [-1,1]){
-  ball(s*4.12,3.526,railZ,.071,.061,.061,'foil','gold');
-  rod(V(s*postX,3.526,railZ),V(s*postX,3.67,postZ),.022,.032,'oldGold','gold');
+  for(const x of [s*1.775,s*4.119]){
+    const z=postZ+.16;
+    box(x,3.688,z,.128,.177,.051,'bronze','gold');
+    box(x,3.696,z+.032,.095,.138,.023,'gilt','gold');
+    rod(V(x,3.72,z),V(x,3.72,railZ),.034,.027,'oldGold','gold');
+    rod(V(x,3.72,railZ),V(x,railY+.038,railZ),.028,.023,'gilt','gold');
+    line([[x,3.61,z],[x,3.597,z+.162],[x,railY,railZ-.038]],.02,'gilt','gold',10,8);
+    ferrule(x,railY,railZ,.048,.021,'oldGold');
+    for(const t of [-1,1])ferrule(x+.021*t,railY,railZ,.041,.011);
+    ball(x,3.72,railZ,.041,.041,.041,'foil','gold');
+    rock(x,railY,railZ+.068,.03,.038,.017,'enamel','gold',orient(),1);
+  }
+  ferrule(s*4.177,railY,railZ,.047,.021);
+  ball(s*4.248,railY,railZ,.084,.068,.068,'gilt','gold',orient(),20);
+  ball(s*4.318,railY,railZ,.029,.036,.036,'foil','gold');
 }
 flush();
 
@@ -831,7 +893,7 @@ function skirtAt(v,a) {
   const r=skirtRadius(v)+(.007+.039*v)*cos(18*a+.18*sin(v*5))+.012*v*sin(9*a);
   return V(sin(a)*r,waist-v*1.301+v*.011*cos(18*a),cos(a)*r*.893-.064*v);
 }
-textile(surface(144,19,(u,v)=>world(skirtAt(v,TAU*(u-.5))),true),'Fluted ivory petticoat','underskirt');
+const lining=textile(surface(144,19,(u,v)=>world(skirtAt(v,TAU*(u-.5))),true),'Fluted ivory petticoat','underskirt');
 function tuft(points,widths,depth,col,roll=0) {
   const curve=new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
   // A swept, tapering lock with broad planar highlights.
@@ -1057,6 +1119,8 @@ local(origin,bodyRot,()=>{
   for(const s of [-1,1])rose(V(.173*s,1.357,.111),.065,orient(1.04,s*.89),0);
 });
 flush(princess);
+const liningAttr=lining.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+const liningRest=liningAttr.array.slice();
 const contacts=new THREE.Group();princess.add(contacts);
 for(const s of [-1,1]){
   const a=world(V(.118*s,0,.173-s*.09));
@@ -1072,13 +1136,19 @@ function capsule(a,b,r) {
 }
 const sphere=(p,r)=>capsule(p,p,r);
 const body=[
-  sphere(fromHead(V(0,0,-.025)),.315), sphere(fromHead(V(0,.235,-.224)),.183),
+  sphere(fromHead(V(0,.02,-.051)),.337), sphere(fromHead(V(0,.235,-.218)),.205),
   capsule(world(V(0,1.39,0)),world(V(0,1.749,0)),.186),
   capsule(world(V(-.264,1.776,0)),world(V(.264,1.776,0)),.126),
   capsule(world(V(-.287,1.789,0)),world(V(-.461,1.48,.169)),.089),
   capsule(world(V(-.461,1.48,.169)),world(V(-.566,1.798,.408)),.071),
   capsule(world(V(.287,1.789,0)),world(V(.48,1.505,.055)),.088),
-  capsule(world(V(.48,1.505,.055)),world(V(.75,1.26,.237)),.071)
+  capsule(world(V(.48,1.505,.055)),world(V(.75,1.26,.237)),.071),
+  capsule(world(V(.74,1.26,.237)),world(V(.836,1.208,.26)),.059),
+  capsule(world(V(-.531,1.60,.463)),world(V(-.655,2.012,.463)),.025),
+  sphere(world(V(-.655,2.012,.463)),.118),
+  capsule(world(V(-.286,1.776,0)),world(V(.286,1.776,0)),.145),
+  sphere(world(V(0,1.804,.186)),.057),
+  sphere(fromHead(V(0,.299,-.027)),.257)
 ];
 // A curtain stays on the audience side of the post and behind the bench.
 // One-sided contact cannot flip to the wrong face under a strong gust.
@@ -1104,6 +1174,84 @@ function clearPetticoat(p,k) {
     p[k]+=s*(cy*x-sy*z*.893);p[k+2]+=s*(sy*x+cy*z*.893);
   }
 }
+// In the princess's frame, put a tangent plane between her and each
+// neighbouring obstacle. A one-sided stop cannot tunnel through the shaft
+// when the centre slides around it. Use the square plinth's support function
+// below the moulding and the circumscribed column radius above it.
+const stops=[];
+function fitGown(){
+  const ca=cos(princess.rotation.y),sa=sin(princess.rotation.y);
+  const wasNear=stops.length;
+  stops.length=0;
+  for(const [x,z] of solids){
+    const dx=x-player.x,dz=z-player.z,d=Math.hypot(dx,dz);
+    const square=(abs(dx)+abs(dz))/d;
+    stops.push({nx:(ca*dx-sa*dz)/d,nz:(sa*dx+ca*dz)/d,
+      d,base:.405*square,isTable:x===table.x});
+  }
+  if(wasNear||stops.length){
+    liningAttr.array.set(liningRest);
+    gather(liningAttr.array,true);
+    liningAttr.needsUpdate=true;lining.geometry.computeVertexNormals();
+  }
+}
+// Map both layers through the same smooth compression field. The lining
+// gives a little more, leaving space for the embroidered outer hem. Work
+// on the displayed positions only, so releasing a fold cannot kick the
+// Verlet history or fight the body and petticoat constraints.
+function gather(p,inner){
+  for(const {nx,nz,d,base,isTable} of stops){
+    const start=inner?0:3*(sheets[0].nx+1);
+    for(let k=start;k<p.length;k+=3){
+      const along=p[k]*nx+p[k+2]*nz;
+      if(along<d-.83)continue;
+      const y=p[k+1]+player.y;
+      const radius=isTable?.559:mix(base,.271,smooth((y-.84)/.245));
+      const clearance=d-radius-(inner?.072:.031);
+      const slack=min(.187,clearance*.54);
+      const excess=along-clearance+slack;
+      if(excess<=0)continue;
+      const press=excess*excess/(slack+excess);
+      p[k]-=nx*press;p[k+2]-=nz*press;
+    }
+  }
+}
+// The free end of the veil can pass round a pillar or over a bouquet.
+// Transform the static colliders once per step, then resolve with the arms.
+const nearby=[];
+// Resolve the moving obstacles before the local body. Re-check contacts
+// at the overlapping edges of the shoulders, crown and coiffure.
+function separate(p,i,objects){
+  let touched=false;
+  for(let j=0;j<objects.length;j++){
+    const {a,d,inv,r}=objects[j];
+    let x=p[i]-a.x,y=p[i+1]-a.y,z=p[i+2]-a.z;
+    const t=sat((x*d.x+y*d.y+z*d.z)*inv);
+    x-=d.x*t;y-=d.y*t;z-=d.z*t;
+    const d2=x*x+y*y+z*z;
+    if(d2<r*r-1e-7){
+      const s=r/sqrt(d2+1e-15)-1;
+      p[i]+=x*s;p[i+1]+=y*s;p[i+2]+=z*s;
+      touched=true;
+    }
+  }
+  return touched;
+}
+function veilSolids(){
+  const ca=cos(princess.rotation.y),sa=sin(princess.rotation.y);
+  nearby.length=0;
+  for(const [x,z] of solids){
+    const dx=x-player.x,dz=z-player.z;
+    const vx=ca*dx-sa*dz,vz=sa*dx+ca*dz;
+    const span=(low,high,r)=>nearby.push(capsule(V(vx,low-player.y,vz),V(vx,high-player.y,vz),r));
+    if(x===table.x){
+      span(.28,.802,.602);span(.87,1.29,.39);
+      if(run.count)span(1.59,1.948,.639);
+    }else{
+      span(.18,.645,.507);span(.645,3.41,.306);span(3.49,3.67,.565);
+    }
+  }
+}
 class Cloth {
   constructor(type,name,nx,ny,at,pinned,objects,drag,bend) {
     this.type=type;this.name=name;this.nx=nx;this.ny=ny;
@@ -1113,6 +1261,7 @@ class Cloth {
     const attr=geo.getAttribute('position').setUsage(THREE.DynamicDrawUsage);
     const p=this.p=attr.array;this.last=p.slice();this.initial=p.slice();
     this.uv=geo.attributes.uv.array;
+    if(type==='skirt')this.ungathered=p.slice();
     const count=attr.count,n=nx+1;
     const free=this.free=new Uint8Array(count);
     for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++)free[j*n+i]=pinned(i,j)?0:1;
@@ -1138,6 +1287,7 @@ class Cloth {
   }
   advance(t,w) {
     const {p,last,initial,uv,drag,type,free}=this;
+    if(this.ungathered)p.set(this.ungathered);
     const worn=type==='veil'||type==='skirt';
     const ca=worn?cos(princess.rotation.y):1,sa=worn?sin(princess.rotation.y):0;
     const wx=ca*air.x-sa*air.z,wz=sa*air.x+ca*air.z;
@@ -1184,6 +1334,10 @@ class Cloth {
       this.relax(pass%2);
       if(pass%2===1)this.collide();
     }
+    if(this.ungathered){
+      this.ungathered.set(p);
+      if(stops.length)gather(p,false);
+    }
   }
   relax(reverse) {
     const {edges,length,weight,p}=this;
@@ -1198,23 +1352,33 @@ class Cloth {
     }
   }
   collide() {
-    const {p,objects,free}=this;
+    const {p,last,objects,free,type}=this;
     for(let i=0;i<p.length;i+=3) {
-      if(this.type==='curtain')drapeContact(p,i);
+      if(type==='curtain')drapeContact(p,i);
       if(!free[i/3])continue;
-      for(let j=0;j<objects.length;j++){
-        const {a,d,inv,r}=objects[j];
-        let x=p[i]-a.x,y=p[i+1]-a.y,z=p[i+2]-a.z;
-        const t=sat((x*d.x+y*d.y+z*d.z)*inv);
-        x-=d.x*t;y-=d.y*t;z-=d.z*t;
-        const d2=x*x+y*y+z*z;
-        if(d2<r*r) {
-          const s=r/sqrt(d2+1e-15)-1;
-          p[i]+=x*s;p[i+1]+=y*s;p[i+2]+=z*s;
-        }
-      }
       p[i+1]=max(.043,p[i+1]);
-      if(this.type==='skirt'||this.type==='veil')clearPetticoat(p,i);
+      if(type==='veil'){
+        // Limit inertial overshoot at the moving contact, not the final
+        // push-out. Contacts can still carry the fabric along the surface.
+        const dx=p[i]-last[i],dy=p[i+1]-last[i+1],dz=p[i+2]-last[i+2];
+        const dist2=dx*dx+dy*dy+dz*dz;
+        if(dist2>.010816){
+          const f=.104/sqrt(dist2);
+          p[i]=last[i]+dx*f;p[i+1]=last[i+1]+dy*f;p[i+2]=last[i+2]+dz*f;
+        }
+        separate(p,i,nearby);
+        clearPetticoat(p,i);
+        for(let j=0;j<4&&separate(p,i,objects);j++){
+          // Preserve tangential motion without re-applying the impulse
+          // that pushed a fold away from a hairpin in this step.
+          last[i]=mix(last[i],p[i],.18);
+          last[i+1]=mix(last[i+1],p[i+1],.18);
+          last[i+2]=mix(last[i+2],p[i+2],.18);
+        }
+      }else{
+        separate(p,i,objects);
+        if(type==='skirt')clearPetticoat(p,i);
+      }
     }
   }
   commit() {
@@ -1230,7 +1394,9 @@ new Cloth('skirt','Open rose overskirt',48,18,(u,v)=>{
   return world(V(sin(a)*r,waist+.008-v*(1.086+.17*sweep)+.018*v*sin(12*PI*u),
     cos(a)*r*.925-.143*v*sweep));
 },header,body,.979,.38);
-function comb(q) {return fromHead(V(.145*q,.178+.023*(1-q*q),-.379+.055*q*q))}
+function comb(q) {return fromHead(V(.145*q,.178+.023*(1-q*q),-.429+.051*q*q))}
+line(Array.from({length:15},(_,i)=>comb(i/7-1)),.011,'oldGold');
+for(const q of [-.72,0,.72])rod(comb(q),fromHead(V(.132*q,.187,-.285)),.009,.006,'gilt','gold');
 new Cloth('veil','Gauze veil',14,24,(u,v)=>{
   const q=1-2*u;
   return comb(q).add(V(2.054*v+.10*q*v,-.79*v+.446*q*v+.097*sin(TAU*v),
@@ -1250,12 +1416,20 @@ function canopy(s,u,v) {
   return V(s*(x+width*q),3.484-v*3.31+.038*fall*sin(6*PI*u)*v,
     mix(-.574,below?-.606:railZ,fall)+r*cos(12*PI*u+.36*sin(v*TAU))-.012*q*q);
 }
+const sideSilks=[];
 for(const s of [-1,1]) {
-  new Cloth('curtain',s<0?'West curtain':'East curtain',24,28,(u,v)=>canopy(s,u,v),
+  const sheet=new Cloth('curtain',s<0?'West curtain':'East curtain',24,28,(u,v)=>canopy(s,u,v),
     (i,j)=>j===0||j===16,[],.981,.32);
+  // One leading edge brightens before the first petals leave the rail.
+  const material=sheet.mesh.material=fabricMats.curtain.clone();
+  sideSilks.push({s,material});
   for(let j=0;j<=12;j++) {
     const a=canopy(s,j/12,0);
-    bake(cached('loop',()=>new THREE.TorusGeometry(.068,.012,6,12)),'gilt',V(a.x,3.511,railZ),V(1,1,1),orient(0,PI/2),'gold');
+    // The inner crown bears on the pole. The lower eye meets a rivet.
+    const center=railY+.031-(.064-.011);
+    ferrule(a.x,center,railZ,.064,.011,'gilt');
+    rod(V(a.x,center-.064,railZ),V(a.x,a.y-.041,a.z),.014,.012,'oldGold','gold');
+    ball(a.x,a.y-.041,a.z+.006,.021,.023,.013,'foil','gold');
   }
   const y=3.484-3.31*16/28,x=s*3.334;
   for(let j=0;j<3;j++)ring(x,y+(j-1)*.04,-.574,.245,.022,j===1?'foil':'oldGold','gold',.615,24);
@@ -1281,16 +1455,46 @@ for(const s of [-1,1]) {
   }
 }
 
-const flagX=2.05,flagZ=-2.53;
-rod(V(flagX-.635,3.439,flagZ),V(flagX+.635,3.439,flagZ),.026,.026,'gilt','gold');
+const flagX=2.05,flagZ=-2.53,axleY=3.465,flagTop=3.335;
+rod(V(flagX-.751,axleY,flagZ),V(flagX+.751,axleY,flagZ),.024,.024,'oldGold','gold');
 for(const s of [-1,1]){
-  const x=flagX+s*.55;
-  ball(flagX+s*.64,3.439,flagZ,.054,.064,.054,'foil','gold');
-  rod(V(x,3.439,flagZ),V(s>0?2.508:1.881,3.918,flagZ),.014,.014,'oldGold','gold');
+  const x=flagX+s*.671,bx=s>0?2.508:1.881;
+  ball(flagX+s*.75,axleY,flagZ,.051,.059,.051,'foil','gold');
+  ferrule(x,axleY,flagZ,.041,.019,'gilt');
+  rod(V(x,axleY+.035,flagZ),V(bx,3.918,flagZ),.016,.021,'oldGold','gold');
+  box(bx,3.884,flagZ,.128,.054,.109,'gilt','gold');
 }
+flush();
+// The visible roll loses cross-sectional area as warp pays out. The carriers
+// slide on the axle with the pinned row. Their tabs bridge the pleats.
+const roll=new THREE.Group(),carriers=new THREE.Group(),tabs=new THREE.Group();
+for(const g of [roll,carriers,tabs]){g.position.set(flagX,axleY,flagZ);scene.add(g)}
+rod(V(-.625,0,0),V(.625,0,0),.067,.067,'banner','portrait',28);
+for(const x of [-.609,-.583,.583,.609])ferrule(x,0,0,.066,.005);
+flush(roll);
+for(let i=0;i<=14;i+=2){
+  ferrule((i/14-.5)*.948,0,0,.083,.009,'gilt');
+}
+flush(carriers);
+const tabY=flagTop-.022;
+tabs.position.y=tabY;
+for(let i=0;i<=14;i+=2){
+  const x=(i/14-.5)*.948,z=.036*sin(6*PI*i/14);
+  rod(V(x,axleY-.083-tabY,0),V(x,0,z),.012,.014,'oldGold','gold');
+  ball(x,0,z+.008,.02,.019,.012,'foil','gold');
+}
+flush(tabs);
+function headerHardware(f){
+  const radius=.067*sqrt(1-.84*f);
+  roll.scale.z=roll.scale.y=radius/.067;
+  carriers.scale.x=tabs.scale.x=1+.21*f;
+  carriers.position.y=axleY+radius-(.083-.009);
+  tabs.scale.y=(carriers.position.y-.083-tabY)/(axleY-.083-tabY);
+}
+headerHardware(0);
 const banner=new Cloth('banner','House banner',14,28,(u,v)=>{
   const hem=.214*(1-abs(2*u-1));
-  return V(flagX+(u-.5)*.948,3.439-(1.433-hem*pow(v,3))*v,flagZ+.036*sin(6*PI*u)+v*.08);
+  return V(flagX+(u-.5)*.948,flagTop-(1.36-hem*pow(v,3))*v,flagZ+.036*sin(6*PI*u)+v*.08);
 },header,[capsule(V(3.62,0,-3.39),V(3.62,3.58,-3.39),.3)],.984,.21);
 flush();
 
@@ -1302,10 +1506,11 @@ let released=0;
 function unfurl(f) {
   if(f===released)return;
   released=f;
+  headerHardware(f);
   const {p,last,initial:q,edges,length,free}=banner;
   for(let i=0;i<q.length;i+=3){
     q[i]=flagX+(shortFlag[i]-flagX)*(1+.21*f);
-    q[i+1]=3.439+(shortFlag[i+1]-3.439)*(1+.635*f);
+    q[i+1]=flagTop+(shortFlag[i+1]-flagTop)*(1+.66*f);
     if(!free[i/3])p[i]=last[i]=q[i];
   }
   for(let i=0;i<length.length;i++) {
@@ -1321,11 +1526,12 @@ const table=V(-1.79,0,.42),neck=table.clone().add(V(0,1.29,0));
 const pedestal=new THREE.Group();pedestal.position.copy(table);
 pedestal.name='Gilt posy table';scene.add(pedestal);
 shadow(table.x,table.z,1.73,1.49,.47);
+shadow(table.x,table.z,.994,.994,.87,.014);
 // Carved limestone, a band of enamel and a footed, fluted amphora.
-lathe(0,0,0,[[.02,.03],[.37,.03],[.38,.082],[.31,.108],[.30,.136],[.19,.16],
+lathe(0,0,0,[[0,0],[.358,0],[.371,.019],[.371,.044],[.38,.055],[.38,.082],[.31,.108],[.30,.136],[.19,.16],
   [.105,.24],[.089,.52],[.14,.591],[.135,.62],[.32,.694],[.48,.704],[.53,.736],[.53,.78]],'lime','stone',32);
 cyl(0,.79,0,.547,.547,.05,'cream','stone',48);
-for(const [y,r,t,c] of [[.123,.304,.014,'oldGold'],[.24,.108,.017,'gilt'],[.536,.104,.015,'gilt'],
+for(const [y,r,t,c] of [[.043,.37,.007,'bronze'],[.123,.304,.014,'oldGold'],[.24,.108,.017,'gilt'],[.536,.104,.015,'gilt'],
   [.735,.524,.021,'oldGold'],[.799,.542,.009,'foil'],[.816,.486,.008,'gilt'],[.816,.236,.007,'oldGold']])ring(0,y,0,r,t,c);
 lathe(0,.815,0,[[.03,0],[.145,0],[.16,.026],[.099,.055],[.098,.101],[.166,.136],[.225,.236],
   [.218,.291],[.148,.384],[.132,.429],[.169,.475],[.171,.50],[.135,.50],[.118,.43]],'banner','gold',32);
@@ -1475,7 +1681,8 @@ function windLight(){
   const lane=clamp(g.startZ,-2.97,3.59);
   const source=-g.side;
   const phase=.5+.5*sin(4*time);
-  fabricMats.curtain.emissiveIntensity=.062+lift*.27;
+  for(const {s,material} of sideSilks)
+    material.emissiveIntensity=.062+lift*(s===source?.48:.096);
   fabricMats.banner.emissiveIntensity+=lift*.5;
   hemGlow.material.opacity=.64*(1-smooth((time-glideStart)/.41));
   flashLane.visible=lift>0;
@@ -1545,7 +1752,7 @@ function sparkleFlights(){
     p.mesh.quaternion.copy(camera.quaternion);
     p.mesh.rotateZ(p.phase+time*2.3);p.mesh.rotateY(.92*sin(5.2*time+p.phase));
     p.mesh.rotateX(.52*cos(time*4.9+p.phase));
-    const size=(p.gold?.32:.264)*mix(1.28,1,smooth((camera.aspect-.44)/.65));p.mesh.scale.set(size,size*1.09,size);
+    const size=(p.gold?.32:.264)*mix(1.73,1,smooth((camera.aspect-.44)/.93));p.mesh.scale.set(size,size*1.09,size);
     if(destination?.petal===p){
       for(let i=0;i<4;i++){
         const a=i*PI/2+time*2.7;
@@ -1588,20 +1795,24 @@ for(let i=0;i<rain.count;i++){
 }
 rain.count=0;
 const light=new THREE.PointLight(C('aureole'),0,5.6,1.55);
-light.position.copy(neck).add(V(.38,1.11,.51));scene.add(light);
+light.position.copy(neck).add(V(.47,1.32,.86));scene.add(light);
 const gleam=halo(scene,'foil',2.75),sunHalo=halo(scene,'sunlight',6.5);
+// Tint the air with translucent light. Additive sprites clipped the
+// warm petals and obliterated the distant shoreline at the bell strike.
+for(const glow of [gleam,sunHalo])glow.material.blending=THREE.NormalBlending;
+gleam.material.color.copy(C('peach'));
 gleam.position.copy(neck).add(V(0,.56,.18));sunHalo.position.set(.32,2.76,-2.86);
 function celebrate(){
   const t=run.finale,done=run.mode==='won';
   const flash=done?exp(-(((t-1.63)/.73)**2)):0;
   const blush=exp(-(((time-run.bloomTime-.87)/.5)**2));
   const radiance=flash+.52*blush;
-  light.intensity=4.0*radiance+(done?.68:0);
-  key.intensity=2.72+.86*flash;
-  renderer.toneMappingExposure=1.04+.19*flash;
-  fabricMats.banner.emissiveIntensity=.062+.5*flash+(done?.16:0);
-  gleam.material.opacity=.63*radiance;sunHalo.material.opacity=.78*flash;
-  sunHalo.scale.setScalar(3.6+3.7*flash);
+  light.intensity=1.26*radiance+(done?.38:0);
+  key.intensity=2.72+.32*flash;
+  renderer.toneMappingExposure=1.04+.032*flash;
+  fabricMats.banner.emissiveIntensity=.062+.34*flash+(done?.14:0);
+  gleam.material.opacity=.21*radiance;sunHalo.material.opacity=.24*flash;
+  sunHalo.scale.setScalar(3.6+2.95*flash);
   rain.count=0;
   if(!done)return;
   for(const d of drops){
@@ -1729,7 +1940,9 @@ function complete(){
   for(const p of flying)hidePetal(p);
   // The last catch ends the glide over the beds. Only a *new* movement
   // gesture should interrupt the return to the mosaic for the portrait.
-  clearInput();run.interrupted=false;frameFinale();strike('bell');
+  clearInput();run.interrupted=false;
+  velocity.set(0,0,0);marker.visible=false;
+  frameFinale();strike('bell');
 }
 function catchPetal(p){
   const layer=layers[run.count++];
@@ -1808,7 +2021,8 @@ function weather(){
 const keys=new Set(),taps=new Set(),pointers=new Map(),axis={x:0,y:0};
 const solids=[[table.x,table.z,1.105]],beds=[];
 for(const s of [-1,1]){
-  solids.push([s*postX,postZ,.675],[s*postX,-3.39,.63]);
+  // Leave room for the gathered lining above the widest stone course.
+  solids.push([s*postX,postZ,.831],[s*postX,-3.39,.831]);
   beds.push([s*2.71,2.06,1.125,.6,1],[s*2.13,3.30,.82,.485,1],
     [s*3.05,-2.28,1.37,.47,.77],[s*4.79,.34,.395,1.61,1],
     [s*seatX,seatZ,1.095,seatDepth/2,.65],[s*2.13,-1.34,.3,.3,.87],[s*3.2,1.38,.32,.32,1.16]);
@@ -1838,14 +2052,15 @@ function restrict(p){
 function begin(){
   if(run.mode!=='ready')return;
   run.mode='play';updateMeter();
+  if(gust.age<gust.lead)effect('wind');
   if(!manualView)overview();
 }
-function steerTo(dest){
+function steerTo(dest,tolerance=.07){
   const point=dest.petal?dest.petal.pos:dest;
   const lead=dest.petal?air.x*gust.rate*.175:0;
   travel.set(point.x+lead-player.x,0,point.z-player.z);
   const dist=travel.length();
-  if(dist<.07){travel.set(0,0,0);if(!dest.petal)destination=null;return}
+  if(dist<tolerance){travel.set(0,0,0);if(!dest.petal)destination=null;return}
   travel.divideScalar(dist);
   // Pass a pedestal on the nearer side when a tap lies beyond it.
   for(const [x,z,r] of solids){
@@ -1869,7 +2084,7 @@ function glide(){
   if(travel.lengthSq()>.002)destination=null;
   else if(destination)steerTo(destination);
   if(run.mode==='won'&&run.finale<3.12&&!run.interrupted){
-    steerTo({x:-.115,z:0});
+    steerTo({x:-.115,z:0},.008);
   }
   velocity.lerp(travel.multiplyScalar(3.82),1-exp(-dt*17));
   restrict(player.addScaledVector(velocity,dt));
@@ -1892,42 +2107,50 @@ function glide(){
 // Free orbit keeps the source framing at rest and eases out to a playing view.
 // Close zoom follows the brooch. Wide zoom includes the surrounding garden.
 const view={},target={},focus=V(),projected=V(),viewport=new THREE.Vector2();
-let manualView=false,fit=1,arc=0;
+let manualView=false,fit=1,arc=0,playingDistance=0;
 const cutaway={value:new THREE.Vector4()};
 // A foreground arch or curtain can pass between the lens and the player.
 // Feather a small window through only the intervening architecture.
 for(const m of scene.children){
   if(!m.isMesh||!['stone','facet','botanical','gold','East curtain','West curtain','House banner'].includes(m.name))continue;
+  // Depth-test the intervening scenery after the opaque figure. Keep
+  // full depth on stone and fabric, with a continuous alpha falloff at
+  // the sightline instead of screen-space noise around the crown and hem.
+  m.material.transparent=true;
+  m.material.forceSinglePass=true;
+  m.renderOrder=-1;
   m.material.onBeforeCompile=shader=>{
     shader.uniforms.heroWindow=cutaway;
     shader.fragmentShader='uniform vec4 heroWindow;\n'+shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+      '#include <color_fragment>',`#include <color_fragment>
         float frontGap = heroWindow.z - 1.0 / gl_FragCoord.w;
-        if (frontGap > 0.38) {
+        if (frontGap > 0.24) {
           vec2 uvGap = (gl_FragCoord.xy - heroWindow.xy) / (heroWindow.w * vec2(1.32, 1.89));
-          float uncover = (1.0 - smoothstep(.77,1.13,length(uvGap))) * smoothstep(.38,.85,frontGap);
-          float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.005837))));
-          if (uncover > grain) discard;
+          float uncover = (1.0 - smoothstep(.79,1.16,length(uvGap))) * smoothstep(.24,.68,frontGap);
+          if (uncover > .996) discard;
+          diffuseColor.a *= 1.0 - uncover;
         }`);
   };
 }
 function resize(){
   const w=max(1,innerWidth),h=max(1,innerHeight);
   camera.aspect=w/h;
-  fit=max(1,min(2.48,pow(1.13/camera.aspect,.89)));
+  const span=max(.94,camera.aspect);
+  fit=1+1.62*(1-smooth((camera.aspect-.47)/.83));
+  playingDistance=clamp(18.65/span+3.92,11.42,24);
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(min(devicePixelRatio||1,2,sqrt(2450000/(w*h))));
   renderer.setSize(w,h,false);renderer.getDrawingBufferSize(viewport);
   if(!manualView)defaultView();
 }
-function opening(){return {azimuth:0,elevation:.117+.078*(fit-1),distance:6.62*fit}}
+function opening(){return {azimuth:0,elevation:.117+.042*(fit-1),distance:6.62*fit}}
 function overview(){
-  Object.assign(target,{azimuth:0,elevation:.52,distance:clamp(18.15/camera.aspect,11.42,19.6)});
+  Object.assign(target,{azimuth:0,elevation:.46+.024*(fit-1),distance:playingDistance});
 }
 function frameFinale(){
   manualView=false;
   view.azimuth=atan2(sin(view.azimuth),cos(view.azimuth));
-  Object.assign(target,{azimuth:-.114,elevation:.183,distance:clamp(8.05/camera.aspect,6.95,18.8)});
+  Object.assign(target,{azimuth:-.114,elevation:.125,distance:clamp(9.45/max(.94,camera.aspect),6.95,18.8)});
 }
 function defaultView(){
   manualView=false;
@@ -1970,15 +2193,20 @@ function applyView(elapsed){
     }else if(run.mode==='won'){
       const u=smooth((run.finale-1.1)/5.3);
       target.azimuth=mix(-.114,.096,u);
-      target.elevation=.183+.11*sin(u*PI);
+      target.elevation=.125+.067*sin(u*PI);
     }
   }
   const transition=!manualView&&(run.mode==='won'||run.mode==='play');
   const f=reduced&&!manualView?1:1-exp(-elapsed*(pointers.size?23:transition?2.25:10));
   for(const k of ['azimuth','elevation','distance'])view[k]=mix(view[k],target[k],f);
   const distance=view.distance;
+  // In portrait the long lens alone cannot fit the windward rail.
+  // Widen the field at terrace scale, easing back to the portrait lens
+  // for close inspection. Manual zoom and the near-plane test share it.
+  const width=mix(1,max(1,.94/camera.aspect),smooth((distance-3.4)/6.25));
+  if(camera.zoom!==1/width){camera.zoom=1/width;camera.updateProjectionMatrix()}
   const close=sat((6.62-distance)/3.45);
-  const follow=manualView||run.mode!=='ready'?1-.91*smooth((distance*camera.aspect-4.25)/13.5):1;
+  const follow=manualView||run.mode!=='ready'?1-.975*smooth((distance*camera.aspect*width-4.25)/13.5):1;
   focus.set(player.x*follow,1.392+.389*close+player.y*(.29+.71*follow),player.z*follow);
   if(run.mode==='ready'&&!manualView){
     focus.x=.046;focus.y+=.28*(fit-1);
@@ -2002,7 +2230,8 @@ function zoomBy(factor){
 }
 const picker=new THREE.Raycaster(),cursor=new THREE.Vector2(),ground=new THREE.Plane(up,0);
 function tap(x,y){
-  begin();run.interrupted=true;
+  begin();
+  if(run.mode==='won')run.interrupted=true;
   let selected=null,distance=54;
   for(const p of flying){
     if(!p.live)continue;
@@ -2054,7 +2283,11 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 let stickMoving=false;
-function startGlide(){begin();glideStart=time;effect('glide')}
+function startGlide(){
+  begin();
+  if(run.mode==='won')run.interrupted=true;
+  glideStart=time;effect('glide');
+}
 function moveStick(e){
   if(e.pointerId!==stickId)return;
   const dx=e.clientX-stickX,dy=e.clientY-stickY,length=Math.hypot(dx,dy);
@@ -2063,7 +2296,7 @@ function moveStick(e){
   el('knob').style.transform='translate('+axis.x*22+'px,'+axis.y*22+'px)';
   if(gain>0){
     if(!stickMoving)startGlide();
-    run.interrupted=true;destination=null;
+    destination=null;
   }
   stickMoving=gain>0;
 }
@@ -2091,7 +2324,7 @@ window.addEventListener('keydown',e=>{
     if(e.repeat&&!keys.has(e.code))return;
     unlock();
     if(!keys.has(e.code)){startGlide();taps.add(e.code)}
-    run.interrupted=true;keys.add(e.code);destination=null;
+    keys.add(e.code);destination=null;
   }
   if(e.code==='Home'){e.preventDefault();unlock();effect('home');defaultView()}
   if(e.code==='Equal'||e.code==='Minus'){e.preventDefault();zoomBy(e.code==='Equal'?.85:1.18)}
@@ -2196,7 +2429,8 @@ function restart(){
   ribbons.length=pollen.length=0;
   for(const layer of layers){layer.part.visible=false;layer.arrive=Infinity}
   unfurl(0);
-  for(const s of sheets){s.p.set(s.initial);s.last.set(s.initial)}
+  fitGown();veilSolids();
+  for(const s of sheets){s.p.set(s.initial);s.last.set(s.initial);s.ungathered?.set(s.initial)}
   for(let i=0;i<22;i++)for(const s of sheets)s.advance(i*dt,pressure);
   newGust(true);defaultView();Object.assign(view,target);updateMeter();resetClock();
 }
@@ -2205,7 +2439,7 @@ function simulate(){
   time+=dt;
   if(run.mode==='play')run.elapsed+=dt;
   if(run.mode==='won')run.finale+=dt;
-  glide();weather();
+  glide();weather();fitGown();veilSolids();
   for(const sheet of sheets)sheet.advance(time,pressure);
 }
 function draw(elapsed){
