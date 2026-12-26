@@ -46,20 +46,16 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap
 #action[data-phase=watch]{background:radial-gradient(at top,var(--cue),var(--night))}
 #action[data-phase=ready]::after{content:"";position:absolute;inset:-4px;border:1px solid var(--gold);border-radius:50%;animation:breathe 2.4s infinite}
 @keyframes breathe{0%{opacity:.9}80%,100%{transform:scale(1.34);opacity:0}}
-#action>canvas{pointer-events:none;position:absolute;width:244px;height:80px;left:50%;top:50%;transform:translate(-50%,-50%)}
-#action .legend{
-  pointer-events:none;position:absolute;bottom:50%;width:88px;padding-bottom:6px;
-  color:var(--cream);font:small-caps 600 15px/1.2 Georgia,serif;letter-spacing:.08em;
-  text-shadow:0 1px 3px var(--night),0 1px 7px var(--night),0 0 10px var(--night)
-}
-#intent{right:calc(100% + 5px)}
-#count{left:calc(100% + 5px);font-variant-numeric:tabular-nums}
+#action>canvas{pointer-events:none;position:absolute;width:244px;height:88px;left:50%;top:50%;transform:translate(-50%,-50%)}
 #action:not([data-phase=ready])::before{
   content:"";position:absolute;pointer-events:none;width:278px;height:78px;z-index:-1;
   background:radial-gradient(ellipse closest-side,oklch(15% .06 281/.76) 30%,transparent);
 }
 #action[data-phase=watch],#action[data-phase=approach]{cursor:help}
 #action[data-phase=watch] svg{filter:drop-shadow(0 1px 2px var(--night)) drop-shadow(0 0 3px var(--night))}
+#action[data-phase=watch][data-outside=yes][data-lit=yes]{
+  border-color:var(--sun);box-shadow:0 0 0 3px var(--ink),0 0 0 5px var(--cue),0 0 30px 9px var(--cue),inset 0 0 0 4px var(--night)
+}
 @keyframes attend{50%{box-shadow:0 0 20px var(--cream),inset 0 0 0 3px var(--night),inset 0 0 0 4px var(--cream)}}
 #action.signal{animation:attend .34s ease-out}
 @media(hover:hover){button:hover{filter:brightness(1.23)}.coin:hover{transform:translateY(-2px)}}
@@ -101,9 +97,7 @@ footer{display:flex;gap:10px;margin-top:22px}
     <svg viewBox="0 0 24 24"><path d="M4.5 9a8.4 8.4 0 1 1-.1 6M4 3v6h6"/><path fill="currentColor" stroke="none" d="M12 7l1.35 3.65L17 12l-3.65 1.35L12 17l-1.35-3.65L7 12l3.65-1.35Z"/></svg>
   </button>
   <button id="action" class="coin" aria-label="Start" data-phase="ready">
-    <span class="legend" id="intent" aria-hidden="true"></span>
-    <span class="legend" id="count" aria-hidden="true"></span>
-    <canvas id="chain" width="610" height="200" aria-hidden="true"></canvas>
+    <canvas id="chain" width="610" height="220" aria-hidden="true"></canvas>
     <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M10 6L26 16 10 26Z"/></svg>
   </button>
 </div>
@@ -118,7 +112,7 @@ footer{display:flex;gap:10px;margin-top:22px}
   </dl>
   <h2 id="chapter">Follow the glass</h2>
   <p id="task"></p>
-  <p>Watch the window. When the footsteps appear, glide into the matching pools in order. A wrong step shows the same sequence again.</p>
+  <p>Watch the window or the symbols on the lower button. When the footsteps appear, glide into the matching pools in order. The jewels above the button mark your progress. A wrong step shows the same sequence again.</p>
   <p>Each ring adds a step. From the third round, the light moves. The glow at her feet hints at the next color. Follow the symbols as the colors shift.</p>
   <h2>In the hall</h2>
   <p>Tap a pool or the floor to glide, or use WASD or the arrow keys. Drag to orbit, pinch or scroll to zoom. Double-tap or press 0 to reset the view. Q and E turn, − and = zoom.</p>
@@ -4004,6 +3998,10 @@ const transmission=`
 const front=new T.Group(),vault=new T.Group(),rear=new T.Group(),sides=[];
 scene.add(front,vault,rear);
 
+// The inlaid floor edge runs just outside the travelling hem. Its
+// footprint stays put even when the corresponding bay is cut away.
+const hemRadius=.97,limits={x:8.36,near:1.64+hemRadius,far:17.10};
+const sidePiers=[.38,5.6,10.82,16.04];
 // Project the glass along the light vector before Three's PCF visibility test.
 const slope=new T.Vector2();
 const stone=new T.MeshStandardMaterial({color:C.opal,roughness:.77});
@@ -4054,6 +4052,28 @@ stone.onBeforeCompile=shader=>{
     float swatch(vec3 color,vec3 sampleColor){
       return 1.-step(.001,distance(color,sampleColor));
     }
+    vec3 borderStone(vec3 tile,vec2 p){
+      float side=${(limits.x+hemRadius).toFixed(3)}-abs(p.x);
+      float back=${(limits.far+hemRadius).toFixed(3)}-p.y;
+      float end=p.y-${(limits.near-hemRadius).toFixed(3)};
+      float d=min(side,min(back,end));
+      float z=clamp(floor((p.y-.38)/5.22+.5),0.,3.)*5.22+.38;
+      float x=clamp(floor(abs(p.x)/4.7+.5),0.,2.)*4.7;
+      d=min(d,length(vec2(abs(p.x)-9.3,p.y-z))-.68);
+      d=min(d,length(vec2(abs(p.x)-x,p.y-18.4))-.56);
+      float aa=clamp(.55*fwidth(d),.001,.15);
+      float rail=1.-smoothstep(.14-aa,.14+aa,abs(d-.14));
+      float bevel=abs(abs(d-.14)-.109);
+      float gilt=1.-smoothstep(.018-aa,.018+aa,bevel);
+      float u=side<min(back,end)?p.y-8.3:p.x;
+      float lozenge=abs(fract(u/1.175+.5)-.5)*.56+abs(d-.14);
+      float jewel=1.-smoothstep(.076-aa,.076+aa,lozenge);
+      vec3 gold=vec3(${C.gold.toArray().join(',')});
+      vec3 slate=vec3(${C.basalt.toArray().join(',')});
+      tile*=.37+.63*smoothstep(-.34,.05,d);
+      tile=mix(tile,slate*.74,rail);
+      return mix(tile,gold*(.72+.43*jewel),max(gilt,jewel));
+    }
   `+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec3 base=diffuseColor.rgb;
@@ -4067,6 +4087,7 @@ stone.onBeforeCompile=shader=>{
       float vein=sin(P.x*1.75+P.z*3.2+1.9*sin(P.z+P.x*1.37)+.38*sin(P.x*7.5));
       diffuseColor.rgb*=(.84+.26*hash(floor(p)))*(.97-.57*joint+.18*edge+.038*vein);
       diffuseColor.rgb*=.62+.38*smoothstep(.4,3.2,P.z);
+      diffuseColor.rgb=borderStone(diffuseColor.rgb,P.xz);
     }else if(figurePass<.5 && metal<.5 && silk<.5 && (abs(P.x)>9.48||P.z<-.2||P.z>18.66)){
       vec2 stoneUV=vec2(abs(P.x)>9.48?P.z:P.x,P.y)/vec2(1.64,.83);
       stoneUV.x+=.5*mod(floor(stoneUV.y),2.);
@@ -4203,6 +4224,11 @@ for(let j=0;j<3;j++){
   put(cube,'rock',0,.1+j*.2,.68-j*.21,19,.2,1.85-j*.42);
   put(cube,'rim',0,.19+j*.2,1.59-j*.42,19,.04,.07);
   put(cube,'brass',0,.145+j*.2,1.616-j*.42,19,.026,.031);
+  // Return the nosing down both exposed ends of each tread.
+  for(const s of [-1,1]){
+    put(cube,'rim',s*9.526,.19+j*.2,.68-j*.21,.052,.04,1.87-j*.42);
+    put(cube,'brass',s*9.514,.145+j*.2,.68-j*.21,.028,.026,1.87-j*.42);
+  }
 }
 section([[4.53,-.215],[0,-.215],[0,-.865],[4.53,-.865],[4.53,-.215]],'rock');
 section([[4.125,-.045],[4.22,-.045],[4.22,.042],[4.44,.042],[4.61,-.01],
@@ -4352,8 +4378,9 @@ for(const s of [-1,1]){
     put(rod,'basalt',x+b*1.73,5.16,.217,.14,6.12,.14);
     put(rod,'brass',x+b*1.73,5.16,.351,.027,6.12,.027);
   }
+  // Finish this bay before the next side wall starts a new batch.
+  build(front);
 }
-build(front);
 
 // Continue the side aisles around the open end, visible only on orbit.
 // Each wall is a cutaway once the camera passes it.
@@ -4402,26 +4429,67 @@ for(const s of [-1,1]){
   put(ball,'skin',s*.58,1.19,.26,.094,.114,.088);
   put(ball,'curl',s*.29,1.95,-.223,.22,.53,.19,s*.21);
 }
-put(ball,'curl',0,2.36,-.118,.555,.575,.45);
-put(ball,'skin',0,2.315,.065,.47,.464,.446);
-put(ball,'wheat',0,2.824,-.156,.307,.283,.281);
+put(ball,'curl',0,2.36,-.118,.555,.557,.45);
+// Paint on the head itself. Front-hemisphere UVs use local x and y so
+// the smile foreshortens and vanishes precisely at the profile.
+const headShape=new T.SphereGeometry(1,56,40);
+const headSkin=canvas(1024);
+{
+  const {position,uv}=headShape.attributes;
+  for(let i=0;i<position.count;i++){
+    const u=.5+.5*position.getX(i);
+    uv.setXY(i,u,position.getZ(i)<-1e-5?0:.5+.5*position.getY(i));
+  }
+  const ctx=headSkin;
+  ctx.fillStyle=C.skin.getStyle();ctx.fillRect(0,0,1024,1024);
+  ctx.setTransform(512/.47,0,0,512/.464,512,512);
+  for(const s of [-1,1]){
+    ctx.save();ctx.translate(s*.265,.097);ctx.scale(.071,.035);
+    const rouge=ctx.createRadialGradient(0,0,0,0,0,1.23);
+    for(const [r,a] of [[0,.93],[.64,.86],[.84,.56],[1,0]])rouge.addColorStop(r,alpha(C.blush,a));
+    ctx.fillStyle=rouge;ctx.fillRect(-1.3,-1.3,2.6,2.6);ctx.restore();
+    const x=s*.173;
+    const iris=ctx.createLinearGradient(0,-.06,0,.082);
+    iris.addColorStop(0,C.ink.getStyle());iris.addColorStop(.59,C.ink.getStyle());
+    iris.addColorStop(1,C.wine.getStyle());
+    ctx.beginPath();ctx.ellipse(x,.006,.046,.078,0,0,tau);
+    ctx.fillStyle=iris;ctx.fill();
+    ctx.fillStyle=C.opal.getStyle();disc(ctx,.014,x-.012,-.026);ctx.fill();
+    ctx.fillStyle=C.petal.getStyle();disc(ctx,.006,x+.016,.046);ctx.fill();
+  }
+  ctx.strokeStyle=C.ink.getStyle();ctx.lineWidth=.022;ctx.lineCap='round';
+  ctx.beginPath();ctx.arc(0,.115,.078,PI/2-.93,PI/2+.93);ctx.stroke();
+}
+put(headShape,'opal',0,2.315,.065,.47,.464,.446);
+// The knot is tucked behind the band and overlaps the sweep at the nape.
+put(ball,'wheat',0,2.685,-.537,.272,.231,.215);
 for(const s of [-1,1]){
   put(ball,'wheat',s*.237,2.645,.299,.323,.148,.167,-s*.47);
   put(ball,'wheat',s*.452,2.36,.09,.092,.31,.157,s*.15);
   put(ball,'gold',s*.456,2.101,.171,.052);
   put(cut,'mint',s*.456,2.021,.177,.043,.081,.043);
-  put(ball,'ink',s*.173,2.309,.477,.049,.079,.023);
-  put(ball,'opal',s*.173-.012,2.341,.499,.015);
-  put(ball,'blush',s*.269,2.218,.411,.071,.035,.014,0,s*.61);
 }
-put(new T.TorusGeometry(.078,.011,5,12,1.86),'ink',0,2.2,.49,1,1,1,-PI/2-.93);
-put(rod,'gold',0,2.877,.011,.302,.11,.302);
+// Eight tapered leaves mortised into a double rolled rim. The lowest
+// point of every leaf is above both the hair and the bun.
+const crownZ=.012,crownBand=new T.CylinderGeometry(.317,.308,1,64);
+put(crownBand,'gold',0,2.882,crownZ,1,.142,1);
+const trim=new T.TorusGeometry(.316,.012,8,64);
+put(trim,'thread',0,2.944,crownZ,1,1,1,0,0,PI/2);
+put(trim,'brass',0,2.825,crownZ,.986,.986,1,0,0,PI/2);
+// Inset cap and central button, visible when looking down into the rim.
+put(ball,'velvet',0,2.942,crownZ,.225,.062,.225);
+put(ball,'gold',0,3.003,crownZ,.041,.017,.041);
+put(ball,'pearl',0,3.018,crownZ,.019);
 for(let j=0;j<8;j++){
-  const a=tau*j/8;
-  put(spike,'gold',.26*sin(a),2.993,.26*cos(a),.103,.258,.103);
-  put(ball,'sun',.26*sin(a),3.123,.26*cos(a),.035);
+  const a=tau*j/8,x=.268*sin(a),z=crownZ+.268*cos(a);
+  const h=j%2?.169:.213;
+  put(spike,'gold',x,2.936+h*.5,z,.109,h,.042,0,a);
+  put(ball,'sun',x,2.932+h,z,.031);
+  const b=a+PI/8;
+  put(ball,'pearl',.313*sin(b),2.884,crownZ+.313*cos(b),.017);
+  put(cut,'brass',.315*sin(a),2.884,crownZ+.315*cos(a),.052,.066,.022,0,a);
+  put(cut,j%2?'enamel':'poppy',.324*sin(a),2.884,crownZ+.324*cos(a),.035,.049,.022,0,a);
 }
-put(cut,'poppy',0,2.942,.31,.057,.094,.043);
 // A ribbon at the nape, with a pair of folded tails.
 for(const s of [-1,1]){
   put(ball,'berry',s*.159,2.083,-.514,.179,.115,.072,s*.23);
@@ -4436,7 +4504,10 @@ figureMaterial.onBeforeCompile=shader=>{
   stone.onBeforeCompile(shader);
   shader.uniforms.figurePass={value:1};
 };
-for(const part of girl.children)part.material=figureMaterial;
+const faceMaterial=figureMaterial.clone();
+faceMaterial.onBeforeCompile=figureMaterial.onBeforeCompile;
+faceMaterial.map=texture(headSkin);
+for(const part of girl.children)part.material=part.geometry===headShape?faceMaterial:figureMaterial;
 
 // Soft contact at the hem, lanterns and dust.
 const glow=canvas(128);
@@ -4696,7 +4767,7 @@ function scatter(center,color,n,force=1){
     const a=rand()*tau,r=.4+rand()*.65;
     flecks.push({x:center.x+r*cos(a),z:center.z+r*sin(a),y:center.y+.14,
       vx:force*cos(a)*r*.8,vz:force*sin(a)*r*.8,vy:force*(1.1+rand()*2.6),
-      color:j%3===0?C.sun:color.clone(),age:0,life:.63+rand()*.83});
+      color:j%3===0?C.sun:color.clone(),age:0,life:.63+rand()*.83,phase:flecks.length});
   }
 }
 function particles(t,dt,blaze){
@@ -4718,7 +4789,7 @@ function particles(t,dt,blaze){
     v.x+=v.vx*dt;v.z+=v.vz*dt;v.y+=v.vy*dt;v.vy-=dt*2.22;
   }
   flecks.forEach((v,i)=>{
-    const e=(1-v.age/v.life)*(.9+.6*sin(v.age*13+i));
+    const e=(1-v.age/v.life)*(.9+.6*sin(v.age*13+v.phase));
     xyz.setXYZ(i,v.x,v.y,v.z);
     rgb.setXYZ(i,v.color.r*e,v.color.g*e,v.color.b*e);
   });
@@ -4806,8 +4877,8 @@ const paths={
 };
 function drawChain(){
   const ctx=chain;
-  ctx.setTransform(2.5,0,0,2.5,305,100);
-  ctx.clearRect(-122,-40,244,80);
+  ctx.setTransform(2.5,0,0,2.5,305,110);
+  ctx.clearRect(-122,-44,244,88);
   ctx.strokeStyle=C.gold.getStyle();ctx.lineWidth=1.15;
   ctx.shadowColor=C.twilight.getStyle();ctx.shadowBlur=6;
   for(const s of [-1,1]){
@@ -4825,8 +4896,8 @@ function drawChain(){
   const len=run.phase==='ready'?0:finished?run.won:phrase().length;
   for(let i=0;i<len;i++){
     const a=(i-(len-1)*.5)*.396;
-    ctx.save();ctx.translate(35*sin(a),-35*cos(a));ctx.rotate(a);
-    polygon(ctx,[[0,-4.6],[4.4,0],[0,5],[-4.4,0]]);
+    ctx.save();ctx.translate(36*sin(a),-36*cos(a));ctx.rotate(a);
+    polygon(ctx,[[0,-5.6],[5.2,0],[0,5.6],[-5.2,0]]);
     const flash=run.phase==='watch'&&action.dataset.lit==='yes'&&i===run.note;
     ctx.fillStyle=finished?C.sun.getStyle():flash||i<run.cursor?pools[phrase()[i]].color.getStyle():C.shade.getStyle();
     ctx.fill();ctx.strokeStyle=(flash||finished||i<run.cursor?C.cream:C.gold).getStyle();ctx.stroke();ctx.restore();
@@ -4842,9 +4913,6 @@ function markPhase(){
   })[phase]);
   action.querySelector('svg').innerHTML=paths[phase]||paths.watch;
   action.style.setProperty('--cue',C.rock.getStyle());
-  const captions={ready:'',watch:'Watch',approach:'Watch',answer:'Your turn',wrong:'Try again',ring:'Ring lit',won:'Score'};
-  byId('intent').textContent=captions[phase];
-  byId('count').textContent=phase==='ready'?'':(phase==='ring'||phase==='won'?run.won+' / 6':(phase==='watch'?Math.max(1,run.note+1):run.cursor)+' / '+phrase().length);
   drawChain();
 }
 function paintSound(){
@@ -4862,7 +4930,9 @@ function openGuide(){
   byId('chapter').textContent=complete?'All six rings are alight':idle?'Follow the glass':'Round '+(run.won+1)+' of 6';
   byId('task').textContent=complete?(run.record?'A new best time! ':'')+'You recalled all 33 steps. Start again for a new pattern.':
     idle?'Light six rings of the rose window, beginning with three colors.':
-    (run.phase==='answer'?run.cursor+' of '+phrase().length+' steps recalled.':'Listen and remember '+phrase().length+' colors.');
+    run.phase==='answer'?'Your turn. '+run.cursor+' of '+phrase().length+' steps recalled.':
+    run.phase==='watch'?'Watch the window. Step '+(run.note+1)+' of '+phrase().length+'.':
+    (run.phase==='wrong'?'Try again. ':run.phase==='ring'?'Ring lit! ':'')+'Listen and remember '+phrase().length+' colors.';
   byId('resume').textContent=complete?'Play again':idle?'Begin':'Resume';
   book.showModal();
 }
@@ -4944,7 +5014,6 @@ function visit(p){
 function cueAt(index){
   run.note=index;action.dataset.lit='yes';
   const p=pools[phrase()[index]];
-  byId('count').textContent=(index+1)+' / '+phrase().length;
   strike(p);action.style.setProperty('--cue',p.color.getStyle());
   action.querySelector('svg').innerHTML='<path fill="currentColor" stroke="none" transform="translate(16 16) scale(12)" d="'+stamps[p.id]+'"/>';
   drawChain();
@@ -4993,20 +5062,18 @@ function advance(dt){
 
 // Walk in the camera's horizontal frame. A tap on a moving pool follows it.
 let goal=null,pointed=null;
-const keys=new Set(),travel=new T.Vector3();
+const keys=new Set(),taps=new Set(),travel=new T.Vector3();
 const walkCodes=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'];
 // Include the wide, rotating hem in every constraint. The first tread
 // projects to z=1.632 and the outer radius of the skirt is .935.
-const hemRadius=.97,limits={x:8.36,near:1.64+hemRadius,far:17.10};
 const obstacles=[];
 for(const sign of [-1,1]){
   obstacles.push([sign*5.12,2.04,.42],[sign*5.15,.38,.68]);
 
 }
 for(const x of [-9.4,-4.7,0,4.7,9.4])obstacles.push([x,18.4,.56]);
-const sidePiers=[.38,5.6,10.82,16.04];
 function stopMoving(){
-  keys.clear();goal=pointed=null;tap=null;view.style.cursor='';
+  keys.clear();taps.clear();goal=pointed=null;tap=null;view.style.cursor='';
 }
 function constrain(v){
   v.x=limit(v.x,-limits.x,limits.x);v.z=limit(v.z,limits.near,limits.far);
@@ -5030,8 +5097,11 @@ function constrain(v){
 let stride=0;
 function moveGirl(dt){
   const pos=girl.position;
-  const down=(letter,arrow)=>Number(keys.has('Key'+letter)||keys.has('Arrow'+arrow));
+  // A key pressed and released between two frames still gets one substep.
+  const held=code=>keys.has(code)||taps.has(code);
+  const down=(letter,arrow)=>Number(held('Key'+letter)||held('Arrow'+arrow));
   const x=down('D','Right')-down('A','Left'),z=down('S','Down')-down('W','Up');
+  if(dt>0)taps.clear();
   if(x||z){
     travel.set(x*cos(yaw)+z*sin(yaw),0,z*cos(yaw)-x*sin(yaw)).normalize();
     goal=null;
@@ -5120,14 +5190,26 @@ function composeView(dt){
   transmissionOn.value=rose.visible?1:0;
   heart.visible=heart.visible&&front.visible;
   aura.visible=aura.visible&&front.visible;lightWave.visible=front.visible;
+  if(run.phase==='watch'){
+    const c=pixels(heart.position);
+    const outside=!front.visible||Math.abs(c.z)>1||c.x<0||c.x>innerWidth||c.y<0||c.y>innerHeight;
+    const flag=outside?'yes':'no';
+    if(action.dataset.outside!==flag)action.dataset.outside=flag;
+  }
   layoutSeals(dt);
 }
+let controls=[];
 function resize(){
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.75,Math.sqrt(2850000/(innerWidth*innerHeight))));
   renderer.setSize(innerWidth,innerHeight);
   camera.aspect=innerWidth/innerHeight;
   camera.fov=2*Math.atan(Math.max(.493,.435/camera.aspect))*180/PI;
   camera.updateProjectionMatrix();
+  // Include safe-area insets and the scaled, offset landscape button.
+  controls=[byId('guide'),byId('again'),action].map(btn=>{
+    const r=btn.getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2,r:r.width/2,bottom:btn===action};
+  });
   for(const p of pools)p.label.r=0;
 }
 // Project into CSS pixels once. Place the medallions clear of the figure
@@ -5151,9 +5233,11 @@ function layoutSeals(dt){
   for(const p of pools){
     const badge=p.emblem,l=p.label,a=pixels(badge.position);
     const depth=-from.copy(badge.position).applyMatrix4(camera.matrixWorldInverse).z;
-    badge.visible=depth>1.2&&a.z<1&&a.x>-60&&a.x<innerWidth+60&&a.y>-60&&a.y<innerHeight+60;
+    const edge=Math.min(a.x,innerWidth-a.x,a.y,innerHeight-a.y);
+    badge.visible=depth>1.2&&a.z<1&&edge>-60;
     p.tether.visible=false;
     if(!badge.visible){l.r=0;l.dx=l.dy=0;continue}
+    badge.material.opacity*=step(edge,-60,-6)*step(depth,1.2,1.52);
     const scale=focal/depth;
     const size=limit(badge.scale.x*scale,minSize,Math.max(minSize,Math.min(innerHeight*.142,innerWidth*.16)));
     badge.scale.setScalar(size/scale);
@@ -5168,16 +5252,27 @@ function layoutSeals(dt){
     const drop=seat*Math.max(0,foot.y+radius+.44*unit-a.y);
     const baseY=arcY+drop;
     const margin=radius+3;
-    const left=margin,right=innerWidth-margin,top=margin,bottom=innerHeight-margin;
+    const left=margin,right=innerWidth-margin;
+    // Follow a continuous envelope around each control. Apply it to the
+    // interpolated position as well, so a moving target cannot cut across
+    // a button on its way between two otherwise safe destinations.
+    function clearControls(x,y){
+      let top=margin,bottom=innerHeight-margin;
+      for(const c of controls){
+        const r=c.r+radius+6;
+        const arc=r-(x-c.x)**2/(2*r);
+        if(c.bottom)bottom=Math.min(bottom,c.y-arc);
+        else top=Math.max(top,c.y+arc);
+      }
+      return limit(y,top,bottom);
+    }
     const near=(x,y,bx,by,r)=>Math.max(0,r-Math.hypot(x-bx,y-by));
     let best=Infinity,dx=0,dy=0;
     function trySpot(u,v){
-      const x=limit(a.x+u,left,right),y=limit(a.y+v+baseY,top,bottom);
+      const x=limit(a.x+u,left,right),y=clearControls(x,a.y+v+baseY);
       let conflict=near(x,y,foot.x,limit(y,Math.min(head.y,foot.y),foot.y),
         radius+unit*(y>foot.y-.75*unit?.88:.53)+2);
       for(const q of placed)conflict+=near(x,y,q.x,q.y,radius+q.r+3);
-      if(!(innerHeight<=520&&camera.aspect>=1.5)&&y>innerHeight-(innerHeight<=520?64:103))
-        conflict+=near(x,y,innerWidth*.5,innerHeight-(innerHeight<=520?35:54),radius+41);
       const score=conflict*60+Math.hypot(x-a.x,y-a.y-baseY)+.48*Math.hypot(x-a.x-l.dx,y-a.y-l.dy);
       if(score<best){best=score;dx=x-a.x;dy=y-a.y}
     }
@@ -5193,7 +5288,8 @@ function layoutSeals(dt){
     const speed=(goal||keys.size||resetting?16:7)*radius;
     const f=l.r&&dt>0?Math.min(1-Math.exp(-dt*21),dt*speed/Math.max(.01,change)):1;
     l.dx+=(dx-l.dx)*f;l.dy+=(dy-l.dy)*f;
-    l.x=a.x+l.dx;l.y=a.y+l.dy;l.r=radius;
+    l.x=limit(a.x+l.dx,left,right);l.y=clearControls(l.x,a.y+l.dy);l.r=radius;
+    l.dx=l.x-a.x;l.dy=l.y-a.y;
     placed.push(l);
     atPixel(badge.position,l.x,l.y,a.z);
     if(Math.hypot(l.dx,l.dy)>4){
@@ -5316,6 +5412,7 @@ window.addEventListener('keydown',e=>{
     if(canMove()){
       if(e.repeat&&!keys.has(e.code))return;
       wake();if(!e.repeat)bell(294,.026,.29);
+      if(!e.repeat)taps.add(e.code);
       keys.add(e.code);goal=null;
     }else if(!e.repeat)signal();
   }else if(e.code==='Space'||e.code==='Enter'){
@@ -5327,8 +5424,8 @@ window.addEventListener('keydown',e=>{
   else if(e.code==='KeyQ'||e.code==='KeyE'){adjustment();orbit(e.code==='KeyQ'?23:-23,0)}
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
-window.addEventListener('blur',()=>{keys.clear();pointers.clear()});
-document.addEventListener('visibilitychange',()=>{last=performance.now();keys.clear();pointers.clear()});
+window.addEventListener('blur',()=>{keys.clear();taps.clear();pointers.clear()});
+document.addEventListener('visibilitychange',()=>{last=performance.now();keys.clear();taps.clear();pointers.clear()});
 window.addEventListener('resize',resize);
 
 // The last ring holds its light. After the camera sweep the hall stays explorable.
