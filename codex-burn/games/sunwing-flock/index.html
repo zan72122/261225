@@ -19,17 +19,17 @@ nav>*{pointer-events:auto}
 .medal{position:absolute;width:50px;height:50px;padding:10px;border:1.5px solid var(--honey);border-radius:50%;color:var(--sun);background:linear-gradient(150deg,var(--twilight),var(--ink) 76%);box-shadow:inset 0 0 0 3px var(--ink),inset 0 0 0 4px color-mix(in srgb,var(--gold),transparent 50%),0 3px 10px oklch(28% .035 272/.27);transition:transform .2s,color .25s;display:grid;place-items:center}
 @media(hover:hover){.medal:hover{transform:translateY(-2px);color:var(--honey)}}
 .medal:active{transform:scale(.93)}
-#flock{position:absolute;top:6px;left:24px;display:grid;grid-template-columns:23px auto;column-gap:7px;row-gap:3px;align-items:center;pointer-events:none;padding:5px 15px 7px 42px;border:1px solid var(--honey);border-radius:0 24px 24px 0;background:linear-gradient(135deg,var(--twilight),var(--ink));box-shadow:0 3px 10px oklch(28% .035 272/.23);font:600 16px/1.27 system-ui;font-variant-numeric:tabular-nums;color:var(--pearl)}
-#flock svg{width:23px;height:21px;stroke:none;fill:currentColor}
-#flock small{font-size:12px;color:var(--honey);font-weight:500}
-#petals{display:flex;justify-content:space-between;align-items:center;grid-column:1/-1;height:7px;gap:4px}
-#petals i{width:6px;height:6px;transform:rotate(45deg);background:var(--roof);border:1px solid var(--sky)}
+#petals{position:absolute;bottom:9px;display:flex;align-items:center;gap:3px;pointer-events:none}
+#petals i{width:4px;height:4px;transform:rotate(45deg);background:var(--roof);border:1px solid var(--sky)}
+#petals i:is(:first-child,:last-child){translate:0 -8px}
+#petals i:is(:nth-child(2),:nth-child(6)){translate:0 -3px}
+#petals i:is(:nth-child(3),:nth-child(5)){translate:0 -1px}
+#book,#crown{transform:translateY(-2px)}
 #petals .filled{background:var(--honey);border-color:var(--sun);box-shadow:0 0 4px var(--gold)}
 #petals .low{background:var(--nectar);border-color:var(--blush)}
-#notice{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);pointer-events:none;max-width:calc(100% - 178px);padding:8px 17px;border-radius:22px;box-shadow:0 3px 13px oklch(28% .035 272/.23);text-align:center;color:var(--pearl);font:550 14px/1.35 system-ui;background:var(--ink);border:1px solid var(--honey);transition:opacity .21s;opacity:0}
-#notice.active{opacity:.96}
-#journal[aria-expanded=true]~#notice{opacity:0}
-@media(max-width:540px){#notice{left:0;bottom:10px;transform:none;max-width:calc(100% - 88px);font-size:13px}}
+#notice{margin-top:8px;color:var(--honey);font-weight:550}
+#notice:empty{display:none}
+#scatter.miss{color:var(--blush);border-color:var(--blush);box-shadow:0 0 0 5px color-mix(in srgb,var(--nectar),transparent 35%)}
 #journal{left:0;top:0;width:58px;height:58px;padding:14px;box-shadow:0 3px 10px oklch(28% .035 272/.24)}
 #journal[aria-expanded=true],#journal.won{background:linear-gradient(145deg,var(--silk),var(--wine))}
 #restart{top:4px;right:0;width:47px;height:47px}
@@ -62,17 +62,14 @@ summary{color:var(--honey);font-weight:550;cursor:pointer}
 details p{margin:7px 0 4px;font-size:14px}
 b{color:var(--pearl)}
 #return{width:100%;border-radius:30px;background:var(--honey);color:var(--ink);border:none;font-weight:650;margin-top:16px;padding:10px}
-@media(max-height:550px){#flock{display:none}#page{top:0;left:70px;max-height:100%;width:min(360px,100% - 140px)}}
+@media(max-height:550px){#page{top:0;left:70px;max-height:100%;width:min(360px,100% - 140px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <nav hidden aria-label="Courtyard">
-<div id="flock" aria-label="Recruited doves">
-<svg viewBox="0 0 32 26" aria-hidden="true"><path d="M28 10c0 8-6 14-15 12L2 25l3-7-4-3 8-1C3 10 4 5 5 1l9 6-1-6q9 6 8 11c0-10 8-9 7-2Z"/><circle cx="25.6" cy="8" r="1.1" fill="var(--ink)"/><path d="m28 7 4 2-4 1Z" fill="var(--honey)"/></svg>
-<span><span id="friends">0</span><small> / 21</small></span><div id="petals" aria-hidden="true"></div>
-</div>
 <button class="medal" type="button" id="journal" aria-label="Open field journal and pause" aria-controls="page" aria-expanded="false">
+<span id="petals" aria-hidden="true"></span>
 <svg class="dial" viewBox="0 0 60 60" aria-hidden="true"><circle r="25" cx="30" cy="30" stroke="var(--twilight)"/><g id="feathers"></g></svg>
 <svg viewBox="0 0 32 32" id="book" aria-hidden="true"><path d="M16 9Q10 4 3 6v19q8-2 13 2 5-4 13-2V6q-7-2-13 3v18"/><path stroke="var(--honey)" d="M7 12q3 0 5 1m-5 4q3 0 5 1m8-5q2-1 5-1m-5 6q2-1 5-1"/></svg>
 <svg viewBox="0 0 32 32" id="crown" hidden aria-hidden="true"><path fill="var(--honey)" d="m5 23-2-14 8 6 5-11 5 11 8-6-2 14Z"/><path d="M6 27h20"/></svg>
@@ -83,12 +80,11 @@ b{color:var(--pearl)}
 <svg id="seeds" viewBox="0 0 36 36" aria-hidden="true"><path d="m2 23 6-4h8c3 0 3 4 0 4h-4m4 0h5l9-5c3-1.5 5 .8 2 3L20 30H9l-4 2"/><g stroke="var(--honey)" fill="var(--honey)"><path d="M12 12q-5 0-5-6 5 0 5 6Zm6 2q0-5 6-5-1 5-6 5Zm-1-8q-2-3 0-5 3 2 0 5Z"/></g></svg>
 <svg id="water" viewBox="0 0 36 36" aria-hidden="true" hidden><path d="M3 21q15 17 30 0H3Zm15 7v4m-5 1h10M18 20v-8c0-11-13-11-13 0m13 8v-8c0-11 13-11 13 0M18 4V1M5 15v1m26-1v1"/></svg>
 </button>
-<div id="notice" role="status" aria-live="polite"></div>
 <section id="page" hidden aria-label="Field journal">
 <header><div id="caption" class="ribbon">Sunwing Courtyard</div><h1 lang="ja">鳩の友</h1><p>Dove Friend</p></header>
 <dl id="metrics"><div><dt>Flock</dt><dd id="count"></dd></div><div><dt>Time</dt><dd id="time"></dd></div><div><dt>Best</dt><dd id="best"></dd></div></dl>
 <canvas id="atlas" width="640" height="314" aria-label="Courtyard map, aligned with your view"></canvas>
-<h2 id="objective"></h2><p id="hint"></p><p id="bonus" hidden></p>
+<h2 id="objective"></h2><p id="hint"></p><p id="bonus" hidden></p><p id="notice" role="status"></p>
 <details open><summary>How to glide</summary>
 <p>Tap or click the paving or a floating emblem to glide there. Inside a circle, tap the hand or tap that circle again. Gold leaves and a sunlit ring mark the next stop. A coral ring warns when fewer than 10 seconds remain. Drag to orbit. Pinch or scroll to zoom.</p>
 <p>Use <b>WASD</b> or the <b>arrow keys</b> to glide and <b>Space</b> or <b>E</b> to scatter. The journal pauses play. The curved arrow starts a new flight.</p>
@@ -96,7 +92,7 @@ b{color:var(--pearl)}
 <details><summary>Feeding the flock</summary>
 <p>Light all <b>seven</b> circles at once. Grain lasts <b>41 seconds</b>. Top up fading rings. A dove stays with you even when its grain runs out.</p>
 <p>Glide through the big pink flower under the butterflies. For <b>30 seconds</b> one scatter feeds two different circles. The pink arc shows the time left.</p>
-<p>When the fountain blooms, the rings stay lit. Visit its glowing rim for a scoop, then scatter at a marked circle. Tap the fountain icon to glide back for more. Feed a second dove at every circle, then a third. Seven diamonds by the book show this flight’s progress. Each new dove adds a gold mark around the book.</p>
+<p>When the fountain blooms, the rings stay lit. Visit its glowing rim for a scoop, then scatter at a marked circle. Tap the fountain icon to glide back for more. Feed a second dove at every circle, then a third. Seven diamonds below the book show this flight’s progress. Each new dove adds a gold mark around the book.</p>
 <p>All <b>21 doves</b> will circle you when the last one joins. Your time runs from your first glide to that moment. Fastest wins.</p>
 </details>
 <button id="return" type="button">Return to the garden</button>
@@ -3990,14 +3986,24 @@ function step(dt,t){
     for(const b of flock){
       const {p,v,a,i}=b;
       repel.setScalar(0);avg.setScalar(0);center.setScalar(0);avoid.setScalar(0);
-      const space=bird?1.2:.57;
       let n=0;
       for(const other of flock){
         if(b===other)continue;
         delta.subVectors(other.p,p);
         const d=delta.length();
         if(d>(bird?2.55:1.24))continue;
+        const space=bird?(b.size+other.size)*(won?.57:.74):.57;
         if(d<space)repel.addScaledVector(delta,1/space-1/Math.max(d,.001));
+        if(bird){
+          // Start banking apart before two approaching birds are shoulder to shoulder.
+          scratch.subVectors(other.v,v);
+          const ahead=clamp(-scratch.dot(delta)/(scratch.lengthSq()+.01),0,.18);
+          if(ahead>0){
+            scratch.multiplyScalar(ahead).add(delta);
+            const gap=scratch.length();
+            if(gap<space)repel.addScaledVector(scratch,.78*(1/space-1/Math.max(gap,.001)));
+          }
+        }
         avg.add(other.v);center.add(delta);n++;
       }
       if(n){avg.divideScalar(n).sub(v);center.divideScalar(n)}
@@ -4045,7 +4051,8 @@ function step(dt,t){
         if(bird)p.y=Math.max(p.y,.193);
       }
     }
-    resolveSpacing(flock,bird);
+    // Revisit contacts displaced by a neighbour or the edge of the courtyard.
+    for(let pass=0;pass<(bird?4:1);pass++)resolveSpacing(flock,bird);
     for(const b of flock){
       // Bound even the correction of an initially crowded group.
       delta.subVectors(b.p,b.prev).clampLength(0,(bird?6.35:3.8)*dt);
@@ -4061,18 +4068,19 @@ function step(dt,t){
       b.pitch+=(clamp(-Math.atan2(v.y,speed+.12),-.52,.54)-b.pitch)*(1-Math.exp(-10*dt));
       b.bank+=(clamp((v.x*a.z-v.z*a.x)*.016,-.47,.47)-b.bank)*(1-Math.exp(-8*dt));
     }
+    if(bird)fitWings(dt);
   }
 }
-// Enforce a small core after the predictive separation force. A pecking bird keeps its place.
+// Protect the body and the inner wing. A feeding bird has the right of way.
 function resolveSpacing(list,bird){
   for(let i=0;i<list.length;i++){
     const b=list[i],p=b.p;
     for(let j=i+1;j<list.length;j++){
-      const other=list[j],r=(b.size+other.size)*(bird?.361:.164);
+      const other=list[j],r=(b.size+other.size)*(bird?(won?.498:.563):.164);
       delta.subVectors(p,other.p);
       const d2=delta.lengthSq();
       if(d2>=r*r||d2<1e-10)continue;
-      const d=Math.sqrt(d2),share=b.eat?0:other.eat?1:.5;
+      const d=Math.sqrt(d2),share=b.meal&&!other.meal?0:other.meal&&!b.meal?1:.5;
       delta.divideScalar(d);
       p.addScaledVector(delta,(r-d)*share);other.p.addScaledVector(delta,(d-r)*(1-share));
       const closing=Math.min(0,scratch.subVectors(b.v,other.v).dot(delta));
@@ -4100,6 +4108,43 @@ function resolveSpacing(list,bird){
       p.addScaledVector(delta,space-dist);
       b.v.addScaledVector(delta,-Math.min(0,b.v.dot(delta)));
     }
+  }
+}
+// A plane between the two centres divides the air in proportion to bird size.
+// Bound every feather through a whole beat, bank or folding motion. Both
+// hinges rotate about the origin, so the vertex radius is invariant under
+// either rotation. Only its local X coordinate changes as the wing flexes.
+const wingEdges=[];
+function strokeLimit(room){
+  if(room>=.62)return 1;
+  let span=1;
+  for(const {x,yz} of wingEdges){
+    if((.036+x*span)**2+yz>room*room)
+      span=Math.min(span,(Math.sqrt(Math.max(0,room*room-yz))-.036)/x);
+  }
+  return Math.max(.001,span);
+}
+function fitWings(dt){
+  for(const b of doves){
+    let clear=1,ahead=1;
+    for(const other of doves){
+      if(other===b)continue;
+      delta.subVectors(other.p,b.p);
+      const size=b.size+other.size,d2=delta.lengthSq();
+      if(d2>4.84)continue;
+      const d=Math.sqrt(d2)||.0001;
+      const bob=.012*(b.fold+other.fold);
+      const room=(d-.02-bob)/size;
+      clear=Math.min(clear,room);
+      // Anticipate the closest approach over the next tenth of a second.
+      // The inner spacing constraint normally stops us before that point.
+      scratch.subVectors(other.v,b.v);
+      const t=clamp(-delta.dot(scratch)/(scratch.lengthSq()+.001),0,.1);
+      const predicted=(delta.addScaledVector(scratch,t).length()-.02-bob)/size;
+      ahead=Math.min(ahead,Math.max(won?.48:.54,predicted));
+    }
+    const soft=strokeLimit(Math.min(clear,ahead));
+    b.extension=Math.min(strokeLimit(clear),clamp(soft,b.extension-2.4*dt,b.extension+1.55*dt));
   }
 }
 // END FLIGHT
@@ -4256,11 +4301,18 @@ for(let side=0;side<4;side++){
         const y=.748+k*.856;
         put(cube,k===0?'roof':k===1?'azureTile':'glass',x+s*.422,y,-1.924,.707,.748,.079);
         put(cube,k===0?'glass':'pool',x+s*.422,y-.319,-1.88,.64,.039,.03);
-        put(cube,'bronze',x+s*.422,y+.414,-1.844,.838,.054,.09);
+        put(cube,'bronze',x+s*.422,y+.414,-1.868,.838,.054,.138);
       }
-      put(gem,'gold',x+s*.136,1.47,-1.78,.059,.129,.061);
+      // The escutcheon bites into the recessed panel (front -1.8845).
+      // Its spindle runs through the plate and into the faceted pull.
+      const handle=x+s*.164;
+      put(drum,'bronze',handle,1.47,-1.882,.079,.036,.079,Math.PI/2);
+      put(drum,'honey',handle,1.47,-1.865,.06,.024,.06,Math.PI/2);
+      rod('gold',.032,V(handle,1.47,-1.879),V(handle,1.47,-1.758));
+      put(gem,'gold',handle,1.47,-1.757,.059,.129,.061);
+      put(gem,'honey',handle,1.47,-1.709,.026,.061,.022);
     }
-    put(cube,'gold',x,1.618,-1.84,.06,2.74,.12);
+    put(cube,'gold',x,1.618,-1.86,.06,2.74,.16);
     put(cube,'gold',x,2.94,-1.842,1.746,.075,.116);
     for(let k=-2;k<=2;k++)rod('honey',.019,V(x,2.95,-1.855),V(x+.83*sin(.52*k),2.95+.822*cos(.52*k),-1.855));
     put(gem,'honey',x,2.974,-1.74,.13,.167,.073);
@@ -4276,12 +4328,21 @@ for(let side=0;side<4;side++){
     if(i%2===0){
       put(cube,'silk',u,3.62,.75,.69,1.94,.06);
       put(cube,'silk',u,2.65,.746,.48,.48,.055,0,0,.785);
-      put(cube,'gold',u,3.4,.8,.34,.34,.05,0,0,.785);
-      put(cube,'wine',u,3.4,.835,.225,.225,.036,0,0,.785);
-      put(gem,'honey',u,3.4,.87,.076,.131,.04);
-      for(const s of [-1,1])put(cube,'honey',u+.287*s,3.62,.788,.022,1.924,.019);
-      for(const y of [2.87,3.93])put(gem,'honey',u,y,.83,.046,.113,.041);
-      rod('gold',.042,V(u-.416,4.52,.83),V(u+.416,4.52,.83));
+      put(cube,'gold',u,3.4,.793,.34,.34,.052,0,0,.785);
+      put(cube,'wine',u,3.4,.822,.225,.225,.032,0,0,.785);
+      put(gem,'honey',u,3.4,.847,.076,.131,.04);
+      for(const s of [-1,1]){
+        put(cube,'honey',u+.287*s,3.62,.782,.022,1.924,.019);
+        rod('honey',.012,V(u+.287*s,2.665,.78),V(u,2.378,.772));
+        // Two wall brackets carry the rod, which passes through the silk.
+        rod('bronze',.038,V(u+.374*s,4.52,.61),V(u+.374*s,4.52,.803));
+        put(gem,'honey',u+.408*s,4.52,.799,.064,.064,.064);
+      }
+      for(const y of [2.87,3.93]){
+        put(cube,'wine',u,y,.779,.102,.102,.022,0,0,.785);
+        put(gem,'honey',u,y,.797,.046,.113,.041);
+      }
+      rod('gold',.042,V(u-.416,4.52,.799),V(u+.416,4.52,.799));
     }
     // Clusters of trailing roses
     for(let j=0;j<23;j++){
@@ -4493,6 +4554,7 @@ function flockMesh(list,bird){
     for(let i=0;i<a.count;i++){
       const x=a.getX(i),z=a.getZ(i);
       a.setY(i,.099-.442*Math.abs(x-.204)+.104*z);
+      if(x>0)wingEdges.push({x,yz:(a.getY(i)+.017)**2+z*z});
       colors.push(...C.pearl.clone().lerp(C.feather,clamp(-z*5.1+.24*x,0,1)));
     }
     wing.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -4532,7 +4594,7 @@ function flockMesh(list,bird){
     }
   }
   return t=>{
-    list.forEach(({p,v,phase,size,eat,fold,yaw,pitch,bank},i)=>{
+    list.forEach(({p,v,phase,size,eat,fold,yaw,pitch,bank,extension},i)=>{
       const flap=(1-fold)*(.29+.86*sin(t*(bird?14.4:26)/size+phase))-fold*.23;
       const peck=fold*(.29+.505*sin(t*10.6+phase));
       o.position.copy(p);
@@ -4545,7 +4607,13 @@ function flockMesh(list,bird){
         hinge.makeRotationZ(side*flap);
         if(side&&fold>.001)hinge.multiply(tmp.makeRotationY(side*fold*1.19));
         pose.multiplyMatrices(o.matrix,hinge);
-        mesh.setMatrixAt(i,tmp.multiplyMatrices(pose,local));
+        tmp.multiplyMatrices(pose,local);
+        if(bird&&side){
+          // Shorten only the spar. Preserve the shoulder, chord and body.
+          const e=tmp.elements;
+          e[0]*=extension;e[1]*=extension;e[2]*=extension;
+        }
+        mesh.setMatrixAt(i,tmp);
       }
     });
     for(const {mesh} of parts)mesh.instanceMatrix.needsUpdate=true;
@@ -4670,8 +4738,20 @@ bake(bloom);
 const corona=ring(.89,.95,'nectar'),pollen=ring(.96,1.01,'honey');
 const wellRing=ring(2.22,2.31,'honey'),wellPin=pin(enamel('pool'),1.56);
 wellRing.position.set(0,.038,-1.7);wellPin.position.set(0,3.6,-1.7);
-for(const [r,y] of [[.16,1.54],[.25,1.7],[.33,1.83]])band('gold',y,r);
 put(drum,'gold',0,1.62,0,.114,.55,.114);
+// Turn a continuous enamel capital around the stem. The two raised gold
+// fillets share its profile, and the flared lip seats inside the upper dish.
+const capital=new T.LatheGeometry([
+  [.088,1.474],[.131,1.478],[.148,1.502],[.16,1.534],[.16,1.547],
+  [.144,1.569],[.149,1.604],[.172,1.643],[.207,1.67],[.25,1.692],
+  [.25,1.709],[.275,1.746],[.334,1.778],[.436,1.806],[.09,1.814]
+].map(p=>new T.Vector2(...p)),48);
+put(capital,'azureTile',0,0,0);
+for(const [r,y] of [[.16,1.54],[.25,1.7],[.33,1.782]])band('gold',y,r);
+for(let i=0;i<12;i++){
+  const a=i*TAU/12;
+  put(leaf,'honey',.17*sin(a),1.621,.17*cos(a),.026,.073,.024,.44,a);
+}
 put(drum,'honey',0,1.84,0,.64,.096,.64);
 band('gold',1.9,.63);
 for(let i=0;i<12;i++){
@@ -4785,10 +4865,11 @@ function bell(big=false){
   }
 }
 // Small, gesture-triggered Web Audio cues. No loops or recorded material.
-let lastCue=-Infinity,noticeUntil=0;
+let lastCue=-Infinity,noticeUntil=0,missUntil=0;
 const notice=$('#notice'),petals=spots.map(()=>$('#petals').appendChild(document.createElement('i')));
 function tell(message,duration=2.05){
-  notice.textContent=message;notice.classList.add('active');noticeUntil=clock+duration;
+  notice.textContent=message;noticeUntil=clock+duration;
+  journal.setAttribute('aria-description',message);
 }
 const tones={
   glide:[415,628,.103,.047],turn:[328,410,.1,.026],zoom:[618,498,.092,.024],
@@ -4815,8 +4896,8 @@ const ticks=doves.map((b,i)=>{
   $('#feathers').append(tick);return tick;
 });
 function refreshTicks(){
-  $('#friends').textContent=joined;
-  if(joined&&!reduced)$('#flock').animate?.([{transform:'scale(1)'},{transform:'scale(1.095)'},{transform:'scale(1)'}],
+  $('#count').textContent=joined+' / '+doves.length;
+  if(joined&&!reduced)journal.animate?.([{transform:'scale(1)'},{transform:'scale(1.095)'},{transform:'scale(1)'}],
     {duration:430,easing:'ease-out'});
   ticks.forEach((tick,i)=>tick.setAttribute('stroke',ink(i<joined?'honey':'roof')));
 }
@@ -4851,7 +4932,7 @@ function rollGarden(){
   for(const b of doves){
     const a=b.i*2.4,r=2.8+b.i%4*.55;
     b.p.set(r*cos(a),2.65+rnd()*1.5,r*sin(a));b.v.set(-3*sin(a),0,3*cos(a));
-    b.a.setScalar(0);b.meal=null;b.rank=-1;b.eat=0;b.turn=rnd()*TAU;
+    b.a.setScalar(0);b.meal=null;b.rank=-1;b.eat=0;b.turn=rnd()*TAU;b.extension=1;
   }
   for(const b of bugs){
     const a=b.i*2.4,r=.5+1.08*rnd();
@@ -4861,9 +4942,11 @@ function rollGarden(){
   for(const b of [...doves,...bugs]){
     b.prev=b.p.clone();b.yaw=Math.atan2(b.v.x,b.v.z);b.pitch=b.bank=b.fold=0;b.joinedAt=-Infinity;
   }
+  fitWings(0);
 }
 function restart(){
-  closePage(true);tap=null;lastAction='';noticeUntil=0;notice.classList.remove('active');
+  closePage(true);tap=null;lastAction='';noticeUntil=missUntil=0;
+  action.classList.remove('miss');notice.textContent='';journal.removeAttribute('aria-description');
   elapsed=clock=party=joined=boost=travel=perchTime=0;
   loaded=started=won=record=perch=walking=manual=cinema=false;
   velocity.setScalar(0);hero.copy(home);turn=.48;heading.set(sin(turn),0,cos(turn));
@@ -4925,12 +5008,13 @@ function scatter(){
     if(needsWater())walkTo(fountain);
     else if(!started)openPage();
     else{
-      cue('miss');
+      cue('miss');missUntil=clock+.44;action.classList.add('miss');
       tell(s?.bird?'Let the dove finish eating':s?'This circle is full':nextSpot()?'Glide into a marked circle':'Watch the last doves join');
     }
     return;
   }
   walking=false;
+  action.classList.remove('miss');
   const flight=roundNumber();cue('seed');
   const spare=spots.filter(o=>o!==s&&available(o))
     .sort((a,b)=>a.life-b.life||a.served-b.served||a.p.distanceToSquared(s.p)-b.p.distanceToSquared(s.p))[0];
@@ -4953,7 +5037,7 @@ function joinFlock(b){
   b.rank=joined++;b.joinedAt=clock;b.eat=0;b.v.set(0,2.85,0);
   burst(b.p,'sun',14,.94);refreshTicks();
   if(joined!==doves.length){cue('join');return}
-  notice.classList.remove('active');
+  notice.textContent='';journal.removeAttribute('aria-description');
   won=true;cinema=!reduced;party=0;lastLanding.copy(princess.position);
   keys.clear();walking=false;velocity.setScalar(0);
   record=!best||elapsed<best;
@@ -5220,8 +5304,13 @@ window.addEventListener('blur',clearInput);document.addEventListener('visibility
 
 function field(dt){
   const t=clock,under=inside(),wave=roundNumber(),wet=needsWater();
-  if(t>=noticeUntil&&notice.classList.contains('active'))notice.classList.remove('active');
-  const next=!won&&!wet&&!ready(under)?nextSpot():null;
+  if(t>=noticeUntil&&notice.textContent){
+    notice.textContent='';journal.removeAttribute('aria-description');
+  }
+  if(t>=missUntil&&action.classList.contains('miss'))action.classList.remove('miss');
+  // A freshly stocked circle accepts a top-up, but keep pointing onward.
+  const here=ready(under)&&(perch||under.life<10);
+  const next=!won&&!wet&&!here?nextSpot():null;
   beacon.visible=wake.visible=!!next;
   if(next){
     beacon.position.copy(next.p);beacon.position.y=.058;wake.position.copy(beacon.position);
@@ -5238,7 +5327,7 @@ function field(dt){
   bloom.scale.setScalar(.46+.54*smooth(hero.distanceTo(bugsAt),1.06,2.02));
   let n=0;
   for(const s of spots){
-    const full=s.life>0,selected=s===under&&ready(s),active=s.served<wave;
+    const full=s.life>0,selected=s===under&&here,active=s.served<wave;
     const state=full?perch&&!active?3:1:0;
     s.pad.material.map=stamp[selected?2:state];
     s.pad.material.opacity=fading*(selected?.99:active?.94:.84);
@@ -5252,7 +5341,7 @@ function field(dt){
     s.arc.material.opacity=fading*(s.life<10?.82+.18*sin(7*t):1);
     s.arc.geometry.setDrawRange(0,6*Math.ceil(120*(full?s.life/span:1)));
     s.icon.visible=!won&&s!==under&&!s.bird&&(active||(!perch&&s.life<10));
-    s.icon.material.map=pins[urgent?2:perch&&loaded||s===next?1:0][Math.min(2,s.served)];
+    s.icon.material.map=pins[urgent?2:s===next?1:0][Math.min(2,s.served)];
     s.icon.material.opacity=wet?.6:1;
     s.icon.position.y=1.28+.09*sin(2.62*t+s.i);
     const worldSize=(urgent?1.31:s===next?1.24:1.06)+.035*sin(t*2.7+s.i);
@@ -5302,7 +5391,7 @@ function field(dt){
   cursor.visible=cursorRim.visible=walking;
   // A short trail of gold leaves points at a useful destination.
   const destination=wet?fountain:next?.p;
-  compass.visible=!!destination&&!won&&!walking&&!ready(under)&&destination.distanceTo(hero)>1.48;
+  compass.visible=!!destination&&!won&&!walking&&destination.distanceTo(hero)>1.48;
   if(compass.visible){
     const a=Math.atan2(destination.x-hero.x,destination.z-hero.z);
     for(let j=0;j<3;j++){
@@ -5323,7 +5412,7 @@ function field(dt){
     carry.instanceMatrix.needsUpdate=true;carry.instanceColor.needsUpdate=true;
   }
   // Avoid layout churn during long glides.
-  const state=[!!ready(under),wet,Math.ceil(boost*30),won].join('/');
+  const state=[!!ready(under),wet,Math.ceil(boost*30),won,started].join('/');
   if(state!==lastAction){
     if(ready(under)&&!lastAction.startsWith('true'))cue('ready');
     lastAction=state;syncAction();
