@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Twelve Suns · Voronoi glass</title>
+<style>
+body{margin:0;overflow:hidden}canvas{display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<body>
+<script type="module">
+import * as T from 'three';
+
+const PALETTE_OKLCH={
+  // Daylight, skylight, contact shade
+  key:[.94,.045,82],fill:[.78,.055,235],shade:[.28,.035,272],
+  // Glass, came and transmitted light
+  lead:[.19,.033,286],sun:[.96,.105,99],honey:[.81,.16,70],
+  poppy:[.56,.218,19],rose:[.70,.218,352],orchid:[.61,.225,312],
+  iris:[.38,.195,282],blue:[.46,.197,257],lagoon:[.74,.137,222],
+  mint:[.83,.146,175],ice:[.94,.053,196],opal:[.98,.014,94],
+  // Masonry, banners and gilt
+  rock:[.51,.044,276],rim:[.65,.043,280],slab:[.49,.036,296],
+  wine:[.40,.151,355],silk:[.53,.172,8],bronze:[.49,.094,58],
+  gold:[.79,.138,80],flame:[.85,.145,66],
+  // Court dress, complexion, hair and eyes
+  plum:[.37,.14,322],berry:[.54,.201,348],pink:[.74,.163,354],
+  petal:[.87,.077,4],cream:[.94,.039,80],skin:[.83,.089,48],
+  blush:[.71,.129,25],curl:[.64,.136,51],wheat:[.83,.128,78],
+  ink:[.24,.049,331]
+};
+function oklchToThreeColor([L,C,h]){
+  const a=C*Math.cos(h*Math.PI/180), b=C*Math.sin(h*Math.PI/180);
+  const l=(L+.3963377774*a+.2158037573*b)**3,
+        m=(L-.1055613458*a-.0638541728*b)**3,
+        s=(L-.0894841775*a-1.291485548*b)**3;
+  const fit=x=>Math.min(1,Math.max(0,x));
+  return new T.Color(fit(4.0767416621*l-3.3077115913*m+.2309699292*s),
+    fit(-1.2684380046*l+2.6097574011*m-.3413193965*s),
+    fit(-.0041960863*l-.7034186147*m+1.707614701*s));
+}
+const C={};
+for(const [k,v] of Object.entries(PALETTE_OKLCH)) C[k]=oklchToThreeColor(v);
+const {cos,sin,PI}=Math, tau=2*PI, H=6, R=4.2;
+let seed=723;
+function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(46,1,.08,65);
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.toneMapping=T.ACESFilmicToneMapping;
+renderer.outputColorSpace=T.SRGBColorSpace;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=T.PCFSoftShadowMap;
+scene.background=C.shade;
+const view=renderer.domElement;
+view.setAttribute('aria-label','Voronoi rose window. Drag to orbit, scroll to zoom, double-click to reset.');
+document.body.append(view);
+
+// A fundamental sector, rotated twelve times. All coordinates in disk radii.
+const sites=[[0,0,'sun']];
+['honey','poppy','rose sun','poppy iris','honey blue blue',
+ 'rose lagoon lagoon','poppy mint ice mint','sun iris rose rose iris',
+ 'mint blue poppy poppy blue','honey lagoon blue sun blue lagoon'].forEach((row,i)=>{
+  const names=row.split(' '),n=names.length;
+  for(let j=0;j<n;j++){
+    const r=.095*(i+1)+.042*(rand()-.5), a=(j+.23*(i%2)+.32*(rand()-.5))*tau/(12*n);
+    for(let k=0;k<12;k++){
+      const t=a+k*tau/12;
+      sites.push([r*cos(t),r*sin(t),names[j]]);
+    }
+  }
+});
+const disk=Array.from({length:192},(_,i)=>[cos(i*tau/192),sin(i*tau/192)]);
+function cell(p){
+  let poly=disk;
+  for(const q of sites){
+    if(p===q)continue;
+    const dx=q[0]-p[0],dy=q[1]-p[1],c=(dx*(q[0]+p[0])+dy*(q[1]+p[1]))/2;
+    const out=[];
+    let A=poly.at(-1),u=dx*A[0]+dy*A[1]-c;
+    for(const B of poly){
+      const v=dx*B[0]+dy*B[1]-c;
+      if((u>0)!=(v>0)){
+        const t=u/(u-v);
+        out.push([A[0]+t*(B[0]-A[0]),A[1]+t*(B[1]-A[1])]);
+      }
+      if(v<=0)out.push(B);
+      A=B;u=v;
+    }
+    poly=out;
+  }
+  return poly;
+}
+const cells=sites.map(cell);
+function canvas(n){
+  const el=document.createElement('canvas');
+  el.width=el.height=n;
+  return el.getContext('2d');
+}
+const g=canvas(2048);
+g.setTransform(1024,0,0,-1024,1024,1024);
+g.lineWidth=.008;g.lineJoin='round';g.strokeStyle=C.lead.getStyle();
+cells.forEach((poly,i)=>{
+  const [x,y,name]=sites[i],color=C[name].clone().multiplyScalar(.72+.44*rand());
+  const wash=g.createRadialGradient(x-.016,y+.02,0,x,y,.089);
+  wash.addColorStop(0,color.getStyle());
+  wash.addColorStop(1,color.multiplyScalar(.29).getStyle());
+  g.beginPath();
+  for(const v of poly)g.lineTo(...v);
+  g.closePath();
+  g.globalAlpha=.96;g.fillStyle=wash;g.fill();
+  g.globalAlpha=1;g.stroke();
+});
+const glass=new T.CanvasTexture(g.canvas);
+glass.colorSpace=T.SRGBColorSpace;
+function add(obj,x,y,z){
+  obj.position.set(x,y,z);scene.add(obj);return obj;
+}
+const basic=(color,opts={})=>new T.MeshBasicMaterial({color,...opts});
+const circle=new T.CircleGeometry(R,192);
+add(new T.Mesh(circle,basic(C.key.clone().multiplyScalar(1.55))),0,H,-.12);
+
+// Project the glass along the light vector before Three's PCF visibility test.
+const slope=new T.Vector2();
+const stone=new T.MeshStandardMaterial({color:C.opal,roughness:.74});
+stone.onBeforeCompile=shader=>{
+  shader.uniforms.rose={value:glass};
+  shader.uniforms.ray={value:slope};
+  shader.vertexShader='varying vec3 P;\n'+shader.vertexShader.replace(
+    '#include <project_vertex>',`
+    P=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+    #include <project_vertex>`);
+  shader.fragmentShader=`
+    varying vec3 P;
+    uniform sampler2D rose;
+    uniform vec2 ray;
+    vec3 pane(vec3 p,float blur){
+      vec2 uv=(p.xy-p.z*ray-vec2(0.,${H.toFixed(1)}))/${(2*R).toFixed(1)}+.5;
+      float r=length(uv-.5);
+      vec3 light=texture2D(rose,uv,blur).rgb;
+      return light*(1.-smoothstep(.472,.503,r));
+    }
+    float hash(vec2 v){
+      vec3 q=fract(v.xyx*.1031);
+      q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    if(P.y<.001){
+      vec2 p=P.xz/1.24;
+      p.x+=.5*mod(floor(p.y),2.);
+      vec2 e=.5-abs(fract(p)-.5);
+      float f=min(e.x,e.y);
+      diffuseColor.rgb*=(.81+.32*hash(floor(p)))*(.32+.68*smoothstep(.002,.014,f))
+        +.14*exp(-abs(f-.014)*240.)+.055*hash(floor(P.xz*165.));
+      diffuseColor.rgb*=.53+.47*smoothstep(.4,3.2,P.z);
+    }
+  `).replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );',`
+    getDirectionalLightInfo( directionalLight, directLight );
+    directLight.color*=.022+8.*pane(P,1.02);
+  `)).replace('#include <opaque_fragment>',`
+    vec3 mist=vec3(0.);
+    for(int i=0;i<10;i++){
+      float t=(float(i)+hash(gl_FragCoord.xy))*.1;
+      mist+=pane(mix(P,cameraPosition,t),5.3);
+    }
+    outgoingLight+=mist*.0034*length(P-cameraPosition);
+    #include <opaque_fragment>`);
+};
+const sun=add(new T.DirectionalLight(C.key,3.6),0,12,-6);
+sun.target=add(new T.Object3D(),0,0,5.5);
+sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:32});
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.normalBias=.018;
+scene.add(new T.HemisphereLight(C.fill,C.shade,1.44));
+add(new T.PointLight(C.key,29,12),-.95,4.4,8.8);
+add(new T.PointLight(C.rose,14,9),0,5,1.2);
+
+// Static architecture and figure, batched by primitive.
+const ball=new T.SphereGeometry(1,12,9), cube=new T.BoxGeometry(),
+  cut=new T.OctahedronGeometry(),rod=new T.CylinderGeometry(1,1,1,12),
+  spike=new T.ConeGeometry(1,1,8),batches=new Map(),dummy=new T.Object3D();
+function put(shape,col,x,y,z,w=1,h=w,d=w,rz=0,ry=0,rx=0){
+  dummy.position.set(x,y,z);dummy.scale.set(w,h,d);
+  dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix();
+  if(!batches.has(shape))batches.set(shape,[]);
+  batches.get(shape).push([dummy.matrix.clone(),C[col]]);
+}
+function build(parent,cast=false){
+  for(const [geo,list] of batches){
+    const obj=new T.InstancedMesh(geo,stone,list.length);
+    list.forEach(([m,c],i)=>{obj.setMatrixAt(i,m);obj.setColorAt(i,c)});
+    obj.receiveShadow=true;obj.castShadow=cast;parent.add(obj);
+  }
+  batches.clear();
+}
+// A shallow triangle fan per cell, with raised came over the shared edges.
+const panes=new T.BufferGeometry(),pos=[],uvs=[];
+const came=new T.CylinderGeometry(1,1,1,6,1,true);
+cells.forEach((poly,i)=>{
+  poly.forEach(([x,y],j)=>{
+    const [u,v]=poly[(j+1)%poly.length],dx=u-x,dy=v-y;
+    for(const [a,b,h] of [[sites[i][0],sites[i][1],.021],[x,y,0],[u,v,0]]){
+      pos.push(a*R,b*R,h);uvs.push(.5+.5*a,.5+.5*b);
+    }
+    if(dx>0 || (dx===0&&dy>0))
+      put(came,'lead',R*(x+u)/2,H+R*(y+v)/2,.012,.015,R*Math.hypot(dx,dy)+.01,.014,Math.atan2(-dx,dy));
+  });
+});
+panes.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+panes.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
+const glaze=basic(C.opal.clone().multiplyScalar(1.9),{map:glass,transparent:true});
+add(new T.Mesh(panes,glaze),0,H,0);
+
+function hoop(r,t,col,z){
+  put(new T.TorusGeometry(r,t,8,144),col,0,H,z);
+}
+put(cube,'slab',0,-.16,9,21,.32,21);
+put(cube,'rock',0,6,-.54,21,16,.65);
+put(cube,'shade',0,13,9,21,.55,20);
+for(let j=0;j<3;j++){
+  put(cube,'rock',0,.1+j*.2,.68-j*.21,19,.2,1.85-j*.42);
+  put(cube,'rim',0,.19+j*.2,1.59-j*.42,19,.04,.07);
+}
+hoop(4.18,.06,'gold',.08);hoop(4.31,.105,'lead',.04);
+hoop(4.45,.085,'gold',.07);hoop(4.67,.17,'rim',-.01);
+hoop(4.9,.045,'bronze',-.09);
+for(let i=0;i<48;i++){
+  const a=i*tau/48;
+  put(cut,'gold',4.68*cos(a),H+4.68*sin(a),.16,.063,i%4?.1:.21,.065,a-PI/2);
+}
+for(let i=0;i<96;i++){
+  const a=i*tau/96;
+  put(cut,i%4?'gold':'honey',4.32*cos(a),H+4.32*sin(a),.16,.06,i%4?.068:.14,.068,a-PI/2);
+}
+const shaft=new T.CylinderGeometry(.27,.36,1,12);
+const arch=new T.TorusGeometry(2.08,.22,8,32,PI);
+for(const s of [-1,1]){
+  put(cube,'rock',s*9.82,6,9,.5,15,19);
+  for(const [x,z] of [[5.15,.38],[9.3,.38],[9.3,5.6],[9.3,10.82]]){
+    put(shaft,'rim',s*x,6.7,z,1,12.85,1);
+    for(const b of [-1,1])put(rod,'rock',s*x+b*.28,6.7,z+.12,.145,12,.145);
+    for(const [y,r,h,c] of [[.42,.68,.84,'shade'],[.86,.62,.12,'rim'],
+      [1.02,.5,.22,'rock'],[1.18,.46,.07,'gold'],[7.8,.49,.13,'gold'],
+      [8.02,.57,.27,'rim'],[8.25,.65,.2,'rock']])
+      put(rod,c,s*x,y,z,r,h,r);
+  }
+  add(new T.PointLight(C.fill,28,13),s*6.5,9.4,4.9);
+  for(let j=0;j<2;j++){
+    const z=3+j*5.22;
+    put(arch,'rim',s*9.35,8.18,z,1.25,1,1,0,PI/2);
+    for(const y of [.32,.61,7.95,8.24])
+      put(cube,y===.61?'gold':'rim',s*9.5,y,z,.25,.135,5.26);
+    put(cube,'shade',s*9.54,4.18,z,.12,7.33,4.42);
+    for(const b of [-1,0,1]){
+      put(cube,'rock',s*9.44,4.3,z+b*1.24,.14,6.21,1.05);
+      put(cut,'gold',s*9.32,4.34,z+b*1.24,.12,1.12,.29);
+    }
+  }
+  for(const a of [6.19,6.38]){
+    put(cube,'bronze',s*a,.002,8,.037,.004,13);
+    for(let j=0;j<10;j++)put(cut,'gold',s*a,.005,2.48+j*1.24,.097,.011,.19);
+  }
+  const x=s*7.23;
+  put(arch,'rim',x,8.2,.32);
+  put(arch,'bronze',x,8.2,.31,.85,.85,.45);
+  for(let j=0;j<5;j++){
+    put(rod,'rock',x+(j-2)*.63,1.32,.13,.095,1.7,.095);
+    put(cut,'gold',x+(j-2)*.63,2.26,.13,.112,.21,.112);
+  }
+  put(cube,'rim',x,1.98,.15,3.68,.12,.31);
+  put(cube,'shade',x,4.13,-.12,3.64,8.3,.1);
+  for(const b of [-1,1])put(cut,'gold',x+1.425*b,8.56,.61,.118,.118,.118);
+  put(rod,'gold',x,8.56,.61,.055,2.85,.055,PI/2);
+  for(let j=-6;j<=6;j++){
+    const h=5.6-.155*Math.abs(j),u=x+j*.177,z=.62+.055*cos(j*1.93);
+    put(cube,Math.abs(j)==6?'gold':j%3?'silk':'wine',u,8.55-h/2,z,.18,h,.065);
+    put(cube,'gold',u,8.65-h,z+.04,.184,.094,.05);
+  }
+  for(let j=0;j<8;j++){
+    const a=j*PI/4;
+    put(cut,'gold',x+.44*sin(a),6.36+.44*cos(a),.75,.094,j%2?.19:.36,.055,-a);
+  }
+  put(ball,'gold',x,6.36,.78,.24,.24,.09);
+}
+build(scene);
+
+// The princess, in local coordinates.
+const girl=add(new T.Group(),.63,0,5.65);
+girl.rotation.y=-.54;
+const dress=new T.CylinderGeometry(.25,.89,1.21,24);
+put(dress,'berry',0,.73,0,1,1,.86);
+put(rod,'gold',0,.135,0,.926,.072,.8);
+put(rod,'plum',0,.057,0,.935,.112,.81);
+for(let j=0;j<16;j++){
+  const a=tau*j/16;
+  put(ball,j%2?'pink':'petal',.53*sin(a),.77,.46*cos(a),.17,.65,.106,0,a,-.46);
+  put(cut,'gold',.824*sin(a),.299,.724*cos(a),.052,.084,.053,0,a,-.42);
+}
+put(ball,'berry',0,1.58,0,.335,.41,.24);
+put(rod,'gold',0,1.34,0,.292,.086,.214);
+put(cut,'mint',0,1.34,.222,.075,.098,.05);
+put(rod,'skin',0,1.98,0,.131,.37,.13);
+put(ball,'cream',0,1.82,0,.35,.12,.23);
+put(cut,'blue',0,1.79,.231,.065,.097,.052);
+for(const s of [-1,1]){
+  put(ball,'pink',s*.34,1.746,0,.2,.197,.19);
+  put(ball,'skin',s*.46,1.54,.04,.085,.195,.086,s*.36);
+  put(ball,'cream',s*.535,1.35,.148,.093,.21,.091,s*.18,0,-.63);
+  put(ball,'gold',s*.565,1.236,.229,.095,.038,.094,s*.18,0,-.63);
+  put(ball,'skin',s*.58,1.19,.26,.094,.114,.088);
+  put(ball,'curl',s*.29,1.95,-.223,.22,.53,.19,s*.21);
+}
+put(ball,'curl',0,2.36,-.118,.555,.575,.45);
+put(ball,'skin',0,2.315,.065,.47,.464,.446);
+put(ball,'wheat',0,2.824,-.156,.307,.283,.281);
+for(const s of [-1,1]){
+  put(ball,'wheat',s*.237,2.645,.299,.323,.148,.167,-s*.47);
+  put(ball,'wheat',s*.452,2.36,.09,.092,.31,.157,s*.15);
+  put(ball,'gold',s*.456,2.101,.171,.052);
+  put(cut,'mint',s*.456,2.021,.177,.043,.081,.043);
+  put(ball,'ink',s*.173,2.309,.477,.049,.079,.023);
+  put(ball,'opal',s*.173-.012,2.341,.499,.015);
+  put(ball,'blush',s*.269,2.218,.411,.071,.035,.014,0,s*.61);
+}
+put(new T.TorusGeometry(.078,.011,5,12,1.86),'ink',0,2.2,.49,1,1,1,-PI/2-.93);
+put(rod,'gold',0,2.877,.011,.302,.11,.302);
+for(let j=0;j<8;j++){
+  const a=tau*j/8;
+  put(spike,'gold',.26*sin(a),2.993,.26*cos(a),.103,.258,.103);
+  put(ball,'sun',.26*sin(a),3.123,.26*cos(a),.035);
+}
+put(cut,'poppy',0,2.942,.31,.057,.094,.043);
+build(girl,true);
+
+// Soft contact at the hem, lanterns and dust.
+const glow=canvas(128);
+const grad=glow.createRadialGradient(64,64,0,64,64,64);
+for(const [r,a] of [[0,1],[.18,.55],[.5,.12],[1,0]])
+  grad.addColorStop(r,C.opal.getStyle().replace('rgb(','rgba(').replace(')',','+a+')'));
+glow.fillStyle=grad;glow.fillRect(0,0,128,128);
+const soft=new T.CanvasTexture(glow.canvas);
+soft.colorSpace=T.SRGBColorSpace;
+function contact(x,z,size){
+  const mat=basic(C.shade,{map:soft,transparent:true,depthWrite:false});
+  const pad=add(new T.Mesh(new T.PlaneGeometry(size,size*.9),mat),x,.009,z);
+  pad.rotation.x=-PI/2;
+}
+contact(.63,5.65,4);
+const halo=new T.SpriteMaterial({map:soft,color:C.flame,blending:T.AdditiveBlending,
+  depthWrite:false,transparent:true,opacity:.84});
+const fire=basic(C.honey.clone().multiplyScalar(2.9));
+for(const s of [-1,1]){
+  const x=s*5.12;
+  contact(x,2.04,2.5);
+  put(rod,'bronze',x,1.48,2.04,.084,2.42,.084);
+  for(const [y,r] of [[.064,.42],[.18,.31],[.294,.19],[2.55,.17],[2.78,.39]])
+    put(rod,'gold',x,y,2.04,r,.116,r);
+  put(spike,'bronze',x,2.6,2.04,.377,.38,.377,PI);
+  add(new T.PointLight(C.flame,12,6),x,3.22,2.19);
+  for(let j=-2;j<=2;j++){
+    const h=.38-.092*Math.abs(j);
+    add(new T.Mesh(spike,fire),x+j*.111,2.86+h*.5,2.04).scale.set(.089,h,.087);
+  }
+  add(new T.Sprite(halo),x,3,2.1).scale.setScalar(3.5);
+}
+build(scene);
+const dust=new T.BufferGeometry();
+dust.setAttribute('position',new T.Float32BufferAttribute(
+  Array.from({length:400},()=>[(rand()-.5)*14,rand()*10,rand()*9+.25]).flat(),3));
+const motes=add(new T.Points(dust,new T.PointsMaterial({color:C.key,map:soft,size:.078,
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending})),0,0,0);
+
+// Orbit within the hall. Double-click restores the opening view.
+let yaw=0,pitch=.122,zoom=1,drag=null,resume=0,phase=0;
+function reset(){yaw=0;pitch=.122;zoom=1;resume=phase=0}
+view.ondblclick=reset;
+const limit=T.MathUtils.clamp;
+view.onpointerdown=e=>{
+  view.setPointerCapture(e.pointerId);
+  if(!drag)drag=e;
+};
+view.onpointermove=e=>{
+  if(!drag||drag.pointerId!==e.pointerId)return;
+  yaw=limit(yaw-(e.clientX-drag.clientX)*.004,-.54,.54);
+  pitch=limit(pitch+(e.clientY-drag.clientY)*.004,-.145,.545);
+  drag=e;
+};
+view.onlostpointercapture=e=>{
+  if(drag?.pointerId===e.pointerId){drag=null;resume=performance.now()+3600}
+};
+view.onwheel=e=>{
+  e.preventDefault();
+  zoom=limit(zoom*Math.exp(e.deltaY*(e.deltaMode ? .028 : .001)),.535,1.16);
+};
+function resize(){
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+  renderer.setSize(innerWidth,innerHeight);
+  camera.aspect=innerWidth/innerHeight;
+  camera.fov=2*Math.atan(Math.max(.475,.312/camera.aspect))*180/PI;
+  camera.updateProjectionMatrix();
+}
+window.onresize=resize;resize();
+const start=performance.now();
+let last=start;
+const direction=new T.Vector3();
+function frame(now){
+  const t=(now-start)*.001;
+  slope.set(.225*sin(t*.115-.5),-1.145+.105*sin(t*.089));
+  sun.position.copy(sun.target.position).addScaledVector(direction.set(slope.x,slope.y,1),-10);
+  motes.position.set(.24*sin(t*.23),.22*sin(t*.31),0);
+  if(!drag&&now>resume)phase+=Math.min(now-last,100)*.000108;
+  last=now;
+  const r=14.2*zoom,cap=Math.asin(Math.min(.92,8.35/r));
+  const a=limit(yaw+.16*sin(phase)*Math.min(1,camera.aspect),-cap,cap);
+  const focus=limit((1-zoom)/.465,0,1),y=3.74-2.36*focus;
+  camera.position.set(r*cos(pitch)*sin(a),y+r*sin(pitch),3.2+r*cos(pitch)*cos(a));
+  camera.lookAt(0,y,3.2);
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
