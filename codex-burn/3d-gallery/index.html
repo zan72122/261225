@@ -1,292 +1,76 @@
 <!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
+<html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3Dギャラリー</title>
+<title>3Dギャラリー | Codex バーン</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: #171310; color: #f0e6da; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif; }
-  body { min-height: 100vh; padding: 20px 18px 40px; }
-  header { max-width: 1100px; margin: 0 auto 8px; }
-  h1 { font-size: 22px; font-weight: 700; letter-spacing: .04em; color: #ffd9a0; }
-  header p { font-size: 12.5px; color: #b8a893; margin-top: 4px; }
-  section { max-width: 1100px; margin: 26px auto 0; }
-  h2 { font-size: 15px; color: #e8b06a; border-bottom: 1px solid #3a2f24; padding-bottom: 6px; margin-bottom: 12px; letter-spacing: .05em; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-  a.card { display: block; text-decoration: none; color: inherit; background: #241c16; border: 1px solid #3a2f24; border-radius: 12px; padding: 14px 15px 12px; transition: border-color .15s, transform .15s; }
-  a.card:active, a.card:hover { border-color: #e8b06a; transform: translateY(-1px); }
-  .name { font-size: 15.5px; font-weight: 700; line-height: 1.35; }
-  .desc { font-size: 12px; color: #b8a893; margin-top: 5px; line-height: 1.5; min-height: 2.9em; }
-  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-top: 9px; background: #4a2c1e; color: #ffb08a; border: 1px solid #6e4230; }
-  .badge.none { background: #2c2c2c; color: #c9c9c9; border-color: #4a4a4a; }
-  .badge.soon { background: #233448; color: #a8c8f0; border-color: #38506e; }
-  .open { float: right; font-size: 11px; color: #e8b06a; margin-top: 11px; }
-  footer { max-width: 1100px; margin: 34px auto 0; font-size: 11.5px; color: #8a7a66; line-height: 1.7; }
-</style>
-</head>
-<body>
-<header>
-  <h1>3Dギャラリー</h1>
-  <p>作った3Dをまとめて開ける場所。判定は敵対的レビューの結果です。</p>
-</header>
-
-<section>
-  <h2>ゲーム</h2>
-  <div class="grid">
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/voxel-lamplighter/">
-      <div class="name">灯りの番人</div>
-      <div class="desc">雪の集落を地区ごとに点灯していく。吹雪で消えた灯は灯し直し、全地区点灯で鐘とオーロラ</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/bamboo-fireflies/">
-      <div class="name">蛍の番人</div>
-      <div class="desc">蛍を集めて9つの石灯籠へ順番に運ぶ。灯るほど霧が濃くなる</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/cloth-petals/">
-      <div class="name">花びらのブーケ</div>
-      <div class="desc">布の揺れで突風を読んで花びらを集め、ブーケを少しずつ育てる</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/wisteria-circuit/">
-      <div class="name">蜜の回路</div>
-      <div class="desc">蝶の示す順にアーチの蜜を集める記憶チェーン。ラウンドごとに回路が長くなる</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/rd-pattern-keeper/">
-      <div class="name">模様の番人</div>
-      <div class="desc">3つの反応拡散模様を巡回して育てる。離れると模様は衰え、完成した模様は固定される</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/voronoi-sequence/">
-      <div class="name">光の記憶</div>
-      <div class="desc">薔薇窓が示す色の順に、床の光だまりを踏んでいく記憶ゲーム</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/sunwing-flock/">
-      <div class="name">鳩の友</div>
-      <div class="desc">餌場に種をまくと鳩が1羽ずつ仲間になり、後ろに群れが育っていく</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/sph-routing/">
-      <div class="name">水の番人</div>
-      <div class="desc">SPHの水を水門で誘導して3つの水盤を満たし続ける。漏水が起きたら直しに行く</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/wfc-lamplighter/">
-      <div class="name">夕闇の点灯夫</div>
-      <div class="desc">自動生成の街を歩き、夕闇が来る前に全ての街灯を灯す。種を変えると別の街</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/lamp-keeper/">
-      <div class="name">真夜中の館の灯り番</div>
-      <div class="desc">油の残量と開いた窓の風に気をつけながら、館の両翼のランプを全て灯すと夜明けが来る</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/vacuum-cleanup/">
-      <div class="name">お掃除大作戦</div>
-      <div class="desc">逃げて増えるホコリうさぎを掃除機で吸い尽くす。電池とゴミ箱はドックで管理、床の清掃率が貯まっていく</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/flour-bakery/">
-      <div class="name">パン屋さんの朝</div>
-      <div class="desc">計量→こね→発酵→焼き→提供のチェーンで注文をさばく。焼けたパンは棚に貯まっていく</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/trumpet-fanfare/">
-      <div class="name">城の目覚ましファンファーレ</div>
-      <div class="desc">トランペットのフレーズを真似して城の地区を1つずつ起こす。フレーズは長く速くなり、後半は2本のデュエット</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/glass-harp/">
-      <div class="name">グラスハープの演奏会</div>
-      <div class="desc">水を注いで8つのグラスの音程を合わせ（注ぎすぎは排水してやり直し）、26音の曲を演奏する</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/guitar-garden/">
-      <div class="name">弦の庭</div>
-      <div class="desc">蛍の示す弦を弾いてフレーズを4音から10音へ伸ばす。進むほど庭が咲き、音楽に層が増える</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/instrument-lab/">
-      <div class="name">楽器ラボの実験</div>
-      <div class="desc">楽器を正しい順に配線すると演奏に声が1つずつ増える推理ゲーム。ミスの少なさでランクが決まる</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/nijiiro-pool-game/">
-      <div class="name">にじいろプール</div>
-      <div class="desc">虹の順にオーブを集めて虹を架ける3周勝負。色を間違うと直前の帯が濁ってやり直し</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/brush-mural/">
-      <div class="name">壁画の修復</div>
-      <div class="desc">輪郭をなぞってから中を塗る。絵の具は52秒で乾くので、筆の大きさを使い分けて時間と戦う</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/games/valley-rings/">
-      <div class="name">谷渡りの計測</div>
-      <div class="desc">秋の谷を滑空してチェックリングを順番にくぐるタイムトライアル。横風に流され、リングを外すとペナルティ</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-  </div>
-</section>
-
-<section>
-  <h2>ゲームビルド</h2>
-  <div class="grid">
-    <a class="card" href="b4-harbour/">
-      <div class="name">B4 雪明かりの港町</div>
-      <div class="desc">お姫様が滑走する港町のゲーム。灯り・扉・鐘の仕掛け入り</div>
-      <span class="badge">差し戻し S1×4</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="b1-game/">
-      <div class="name">B1 海底宮殿</div>
-      <div class="desc">海底の宮殿を舞台にしたゲームビルド</div>
-      <span class="badge none">未検証</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="b2-game/">
-      <div class="name">B2 海底とサンゴ</div>
-      <div class="desc">サンゴの海を舞台にしたゲームビルド</div>
-      <span class="badge none">未検証</span><span class="open">開く ›</span>
-    </a>
-  </div>
-</section>
-
-<section>
-  <h2>Astra 小物実験</h2>
-  <div class="grid">
-    <a class="card" href="instrument-lab-v2/">
-      <div class="name">楽器ラボ v2</div>
-      <div class="desc">実験器具と楽器の小物シーン（改訂版）</div>
-      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="guitar/">
-      <div class="name">ギター</div>
-      <div class="desc">ギター単体の3D造形実験</div>
-      <span class="badge">差し戻し S1×9</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="lamp-v2/">
-      <div class="name">ランプ v2</div>
-      <div class="desc">折りたたみランプの造形実験（改訂版）</div>
-      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="lamp-v1/">
-      <div class="name">ランプ v1</div>
-      <div class="desc">折りたたみランプの造形実験（初版）</div>
-      <span class="badge">差し戻し S0×1・S1×7</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="vacuum-v2/">
-      <div class="name">掃除機 v2</div>
-      <div class="desc">掃除機の造形実験（改訂版）</div>
-      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="vacuum-v1/">
-      <div class="name">掃除機 v1</div>
-      <div class="desc">掃除機の造形実験（初版）</div>
-      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="flour-v2/">
-      <div class="name">粉と生地 v2</div>
-      <div class="desc">小麦粉の生地が裂ける造形実験（改訂版）</div>
-      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="flour-v1/">
-      <div class="name">粉と生地 v1</div>
-      <div class="desc">小麦粉の生地が裂ける造形実験（初版）</div>
-      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="trumpet-v2/">
-      <div class="name">トランペット v2</div>
-      <div class="desc">トランペットと手の造形実験（改訂版）</div>
-      <span class="badge">差し戻し S0×1・S1×6</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="trumpet-v1/">
-      <div class="name">トランペット v1</div>
-      <div class="desc">トランペットと手の造形実験（初版）</div>
-      <span class="badge">差し戻し S1×8</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="glass-v2/">
-      <div class="name">ガラス器 v2</div>
-      <div class="desc">脚付きガラス器の造形実験（改訂版）</div>
-      <span class="badge">差し戻し S0×1・S1×4</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="glass-v1/">
-      <div class="name">ガラス器 v1</div>
-      <div class="desc">脚付きガラス器の造形実験（初版）</div>
-      <span class="badge">差し戻し S0×1</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="nijiiro-pool/">
-      <div class="name">にじいろプール</div>
-      <div class="desc">虹色のプールのシーン実験</div>
-      <span class="badge">差し戻し S0×1・S1×9</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="brush-bench/">
-      <div class="name">ブラシベンチ</div>
-      <div class="desc">描画方式の性能測定ベンチ</div>
-      <span class="badge">差し戻し S1×1</span><span class="open">開く ›</span>
-    </a>
-  </div>
-</section>
-
-<section>
-  <h2>遠景・手法実験</h2>
-  <div class="grid">
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/autumn-valley/">
-      <div class="name">Autumn Valley</div>
-      <div class="desc">遠景の三角形数を98.8%削減する手法実験（手法検証用。見た目はローポリ）</div>
-      <span class="badge">手法検証用</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/voxel-hut-village/">
-      <div class="name">雪の山小屋集落</div>
-      <div class="desc">ボクセル貪欲メッシュ化で作る夕暮れの集落</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/splat-bamboo-grove/">
-      <div class="name">霧の竹林と石灯籠</div>
-      <div class="desc">ソフト粒子スプラットで霧を描く夜明けの竹林</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/cloth-rose-terrace/">
-      <div class="name">バラ園テラスのプリンセス</div>
-      <div class="desc">Verletクロスシミュレーション。風に揺れるベールとドレス、バラ園のテラス</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/lsystem-wisteria/">
-      <div class="name">藤棚ガーデンのプリンセス</div>
-      <div class="desc">L-system手続き生成で1,008株の植物が育つ藤棚の回廊</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/rd-shell-chapel/">
-      <div class="name">貝殻チャペルのプリンセス</div>
-      <div class="desc">Gray-Scott反応拡散で模様が育つ海辺の貝殻チャペル</div>
-      <span class="badge soon">公開中・検証中</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/sph-rose-court/">
-      <div class="name">SPHローズコート</div>
-      <div class="desc">SPH粒子法で水を解く3段噴水の庭（ChatGPT作）</div>
-      <span class="badge none">公開中・未検証</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/boids-sunwing/">
-      <div class="name">Sunwing</div>
-      <div class="desc">Boids群行動で舞う鳩と蝶の中庭（ChatGPT作）</div>
-      <span class="badge none">公開中・未検証</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/voronoi-glass/">
-      <div class="name">十二の太陽</div>
-      <div class="desc">Voronoi分割のステンドグラス薔薇窓と色光の投影（ChatGPT作）</div>
-      <span class="badge none">公開中・未検証</span><span class="open">開く ›</span>
-    </a>
-    <a class="card" href="https://zan72122.github.io/261225/codex-burn/wfc-lanternfall/">
-      <div class="name">Lanternfall</div>
-      <div class="desc">Wave Function Collapseで生成する夕暮れの丘の街（ChatGPT作）</div>
-      <span class="badge none">公開中・未検証</span><span class="open">開く ›</span>
-    </a>
-  </div>
-</section>
-
-<footer>
-  判定はすべて敵対的レビュー（実装者と評価者を分けた検証）の結果で、「差し戻し」は直すべき点が残っているという意味です。各作品は単体で開けます。B1・B2 は読み込みに少し時間がかかります。
-</footer>
-</body>
-</html>
+body{background:#171310;color:#f0e6da;font-family:sans-serif;margin:0;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:#b8a88f;font-size:13px;margin-bottom:14px}
+h2{font-size:17px;margin:22px 0 10px;color:#ffd9a0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tile{display:block;background:#241c15;border-radius:10px;overflow:hidden;text-decoration:none;color:#f0e6da}
+.tile img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.tile .nm{padding:6px 8px;font-size:13px;line-height:1.3}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<h1>3Dギャラリー</h1>
+<div class="sub">Codex（Astra）制作の3Dゲームと実験、全46作。画像をタップすると作品が開きます。</div>
+<h2>ゲーム</h2>
+<div class="grid">
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/voxel-lamplighter/"><img src="shots/games_voxel-lamplighter.jpg" alt=""><div class="nm">灯りの番人</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/bamboo-fireflies/"><img src="shots/games_bamboo-fireflies.jpg" alt=""><div class="nm">蛍の番人</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/cloth-petals/"><img src="shots/games_cloth-petals.jpg" alt=""><div class="nm">花びらのブーケ</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/wisteria-circuit/"><img src="shots/games_wisteria-circuit.jpg" alt=""><div class="nm">蜜の回路</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/rd-pattern-keeper/"><img src="shots/games_rd-pattern-keeper.jpg" alt=""><div class="nm">模様の番人</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/voronoi-sequence/"><img src="shots/games_voronoi-sequence.jpg" alt=""><div class="nm">光の記憶</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/sunwing-flock/"><img src="shots/games_sunwing-flock.jpg" alt=""><div class="nm">鳩の友</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/sph-routing/"><img src="shots/games_sph-routing.jpg" alt=""><div class="nm">水の番人</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/wfc-lamplighter/"><img src="shots/games_wfc-lamplighter.jpg" alt=""><div class="nm">夕闇の点灯夫</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/lamp-keeper/"><img src="shots/games_lamp-keeper.jpg" alt=""><div class="nm">真夜中の館の灯り番</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/vacuum-cleanup/"><img src="shots/games_vacuum-cleanup.jpg" alt=""><div class="nm">お掃除大作戦</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/flour-bakery/"><img src="shots/games_flour-bakery.jpg" alt=""><div class="nm">パン屋さんの朝</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/trumpet-fanfare/"><img src="shots/games_trumpet-fanfare.jpg" alt=""><div class="nm">城の目覚ましファンファーレ</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/glass-harp/"><img src="shots/games_glass-harp.jpg" alt=""><div class="nm">グラスハープの演奏会</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/guitar-garden/"><img src="shots/games_guitar-garden.jpg" alt=""><div class="nm">弦の庭</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/instrument-lab/"><img src="shots/games_instrument-lab.jpg" alt=""><div class="nm">楽器ラボの実験</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/nijiiro-pool-game/"><img src="shots/games_nijiiro-pool-game.jpg" alt=""><div class="nm">にじいろプール</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/brush-mural/"><img src="shots/games_brush-mural.jpg" alt=""><div class="nm">壁画の修復</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/games/valley-rings/"><img src="shots/games_valley-rings.jpg" alt=""><div class="nm">谷渡りの計測</div></a>
+</div>
+<h2>ゲームビルド</h2>
+<div class="grid">
+<a class="tile" href="b4-harbour/"><img src="shots/3d-gallery_b4-harbour.jpg" alt=""><div class="nm">B4 雪明かりの港町</div></a>
+<a class="tile" href="b1-game/"><img src="shots/3d-gallery_b1-game.jpg" alt=""><div class="nm">B1 海底宮殿</div></a>
+<a class="tile" href="b2-game/"><img src="shots/3d-gallery_b2-game.jpg" alt=""><div class="nm">B2 海底とサンゴ</div></a>
+</div>
+<h2>Astra 小物実験</h2>
+<div class="grid">
+<a class="tile" href="instrument-lab-v2/"><img src="shots/3d-gallery_instrument-lab-v2.jpg" alt=""><div class="nm">楽器ラボ v2</div></a>
+<a class="tile" href="guitar/"><img src="shots/3d-gallery_guitar.jpg" alt=""><div class="nm">ギター</div></a>
+<a class="tile" href="lamp-v2/"><img src="shots/3d-gallery_lamp-v2.jpg" alt=""><div class="nm">ランプ v2</div></a>
+<a class="tile" href="lamp-v1/"><img src="shots/3d-gallery_lamp-v1.jpg" alt=""><div class="nm">ランプ v1</div></a>
+<a class="tile" href="vacuum-v2/"><img src="shots/3d-gallery_vacuum-v2.jpg" alt=""><div class="nm">掃除機 v2</div></a>
+<a class="tile" href="vacuum-v1/"><img src="shots/3d-gallery_vacuum-v1.jpg" alt=""><div class="nm">掃除機 v1</div></a>
+<a class="tile" href="flour-v2/"><img src="shots/3d-gallery_flour-v2.jpg" alt=""><div class="nm">粉と生地 v2</div></a>
+<a class="tile" href="flour-v1/"><img src="shots/3d-gallery_flour-v1.jpg" alt=""><div class="nm">粉と生地 v1</div></a>
+<a class="tile" href="trumpet-v2/"><img src="shots/3d-gallery_trumpet-v2.jpg" alt=""><div class="nm">トランペット v2</div></a>
+<a class="tile" href="trumpet-v1/"><img src="shots/3d-gallery_trumpet-v1.jpg" alt=""><div class="nm">トランペット v1</div></a>
+<a class="tile" href="glass-v2/"><img src="shots/3d-gallery_glass-v2.jpg" alt=""><div class="nm">ガラス器 v2</div></a>
+<a class="tile" href="glass-v1/"><img src="shots/3d-gallery_glass-v1.jpg" alt=""><div class="nm">ガラス器 v1</div></a>
+<a class="tile" href="nijiiro-pool/"><img src="shots/3d-gallery_nijiiro-pool.jpg" alt=""><div class="nm">にじいろプール</div></a>
+<a class="tile" href="brush-bench/"><img src="shots/3d-gallery_brush-bench.jpg" alt=""><div class="nm">ブラシベンチ</div></a>
+</div>
+<h2>遠景・手法実験</h2>
+<div class="grid">
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/autumn-valley/"><img src="shots/autumn-valley.jpg" alt=""><div class="nm">Autumn Valley</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/voxel-hut-village/"><img src="shots/voxel-hut-village.jpg" alt=""><div class="nm">雪の山小屋集落</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/splat-bamboo-grove/"><img src="shots/splat-bamboo-grove.jpg" alt=""><div class="nm">霧の竹林と石灯籠</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/cloth-rose-terrace/"><img src="shots/cloth-rose-terrace.jpg" alt=""><div class="nm">バラ園テラスのプリンセス</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/lsystem-wisteria/"><img src="shots/lsystem-wisteria.jpg" alt=""><div class="nm">藤棚ガーデンのプリンセス</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/rd-shell-chapel/"><img src="shots/rd-shell-chapel.jpg" alt=""><div class="nm">貝殻チャペルのプリンセス</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/sph-rose-court/"><img src="shots/sph-rose-court.jpg" alt=""><div class="nm">SPHローズコート</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/boids-sunwing/"><img src="shots/boids-sunwing.jpg" alt=""><div class="nm">Sunwing</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/voronoi-glass/"><img src="shots/voronoi-glass.jpg" alt=""><div class="nm">十二の太陽</div></a>
+<a class="tile" href="https://zan72122.github.io/261225/codex-burn/wfc-lanternfall/"><img src="shots/wfc-lanternfall.jpg" alt=""><div class="nm">Lanternfall</div></a>
+</div>
+</body></html>
